@@ -10,9 +10,12 @@ import {
   UploadCloud,
   Library,
   Loader2,
+  LogOut,
+  Menu,
   MessageSquare,
+  X,
 } from "lucide-react";
-import { getSession, saveSession } from "@/lib/session";
+import { clearSession, getSession, saveSession } from "@/lib/session";
 import { apiClient } from "@/lib/api";
 
 const links = [
@@ -20,17 +23,17 @@ const links = [
   { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/upload-pdf", label: "Upload PDF", icon: UploadCloud },
   { href: "/admin/subjects", label: "Subjects", icon: Library },
-    { href: "/admin/feedback", label: "Feedback", icon: MessageSquare },
+  { href: "/admin/feedback", label: "Feedback", icon: MessageSquare },
 ];
 
 // Same black logo your Navbar uses
 const LOGO_SRC = "/images/logoblack.png";
 
-function Logo() {
+function Logo({ className = "h-12" }: { className?: string }) {
   return (
     <Link href="/" className="inline-flex items-center">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={LOGO_SRC} alt="MindMark" className="h-12 w-auto rounded-lg object-contain" />
+      <img src={LOGO_SRC} alt="MindMark" className={`${className} w-auto rounded-lg object-contain`} />
     </Link>
   );
 }
@@ -39,6 +42,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const router = useRouter();
   const pathname = usePathname();
   const [allowed, setAllowed] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   // Session lives in the browser, so check it after mount.
   // The real role comes from the backend, so an edited localStorage can't fake it.
@@ -69,6 +73,24 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     };
   }, [router]);
 
+  // Close the mobile drawer on route change
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
+  // Lock body scroll and close on Esc while the drawer is open
+  useEffect(() => {
+    if (!menuOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
   if (!allowed) {
     return (
       <div className="flex min-h-dvh items-center justify-center">
@@ -79,6 +101,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const isActive = (href: string) =>
     href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
+
+  const current = links.find((l) => isActive(l.href));
+  const mobileTitle = !current || current.href === "/admin" ? "Admin Dashboard" : current.label;
+
+  const handleLogout = () => {
+    clearSession();
+    setMenuOpen(false);
+    router.push("/");
+  };
 
   return (
     <div className="flex min-h-dvh flex-col bg-neutral-50 md:flex-row">
@@ -114,35 +145,87 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
       </aside>
 
-      {/* ---------- Mobile: top bar + tabs ---------- */}
-      <div className="border-b border-neutral-200 bg-white md:hidden">
-        <div className="flex items-center justify-between px-4 py-3">
-          <Logo />
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 rounded-full border border-neutral-300 px-3.5 py-2 text-sm font-semibold text-neutral-800"
+      {/* ---------- Mobile: top bar + slide-out drawer ---------- */}
+      <div className="md:hidden">
+        <div className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-neutral-200 bg-white px-4">
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Open menu"
+            aria-expanded={menuOpen}
+            className="text-neutral-800"
           >
-            <ArrowLeft className="h-4 w-4" />
-            Back to website
-          </Link>
+            <Menu className="h-6 w-6" />
+          </button>
+          <span className="text-sm font-semibold text-black">{mobileTitle}</span>
         </div>
-        <nav className="flex gap-2 overflow-x-auto px-3 pb-3">
-          {links.map(({ href, label, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold ${
-                isActive(href) ? "bg-black text-white" : "bg-neutral-100 text-neutral-700"
-              }`}
+
+        {/* Backdrop */}
+        <div
+          onClick={() => setMenuOpen(false)}
+          aria-hidden="true"
+          className={`fixed inset-0 z-40 bg-black/50 transition-opacity duration-300 ${
+            menuOpen ? "opacity-100" : "pointer-events-none opacity-0"
+          }`}
+        />
+
+        {/* Drawer */}
+        <aside
+          aria-label="Admin menu"
+          className={`fixed inset-y-0 left-0 z-50 flex w-[72%] max-w-xs flex-col bg-white shadow-2xl transition-transform duration-300 ${
+            menuOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          <div className="flex h-16 items-center justify-between border-b border-neutral-100 px-5">
+            <Logo className="h-10" />
+            <button
+              type="button"
+              onClick={() => setMenuOpen(false)}
+              aria-label="Close menu"
+              className="text-neutral-600"
             >
-              <Icon className="h-4 w-4" />
-              {label}
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+            {links.map(({ href, label, icon: Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                aria-current={isActive(href) ? "page" : undefined}
+                className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-colors ${
+                  isActive(href) ? "bg-black text-white" : "text-neutral-700 hover:bg-neutral-50"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+              </Link>
+            ))}
+          </nav>
+
+          <div className="space-y-1 border-t border-neutral-100 px-3 py-3">
+            <Link
+              href="/"
+              className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to website
             </Link>
-          ))}
-        </nav>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-red-600 hover:bg-red-50"
+            >
+              <LogOut className="h-4 w-4" />
+              Logout
+            </button>
+          </div>
+        </aside>
       </div>
 
-      <main className="min-w-0 flex-1 p-4 sm:p-8">{children}</main>
+      {/* pb-24 on mobile keeps content clear of the fixed bottom nav */}
+      <main className="min-w-0 flex-1 p-4 pb-24 sm:p-8 md:pb-8">{children}</main>
     </div>
   );
 }
