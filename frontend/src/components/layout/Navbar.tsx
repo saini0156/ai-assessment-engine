@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import Image from "next/image";
 import {
   ArrowRight,
-  ArrowUp,
   Home,
   LayoutDashboard,
   ListChecks,
@@ -14,6 +13,7 @@ import {
   LogOut,
   ShieldCheck,
   Sparkles,
+  Trophy,
 } from "lucide-react";
 import { clearSession, getSession } from "@/lib/session";
 import { AuthResponse } from "@/types";
@@ -105,8 +105,6 @@ export function Navbar() {
     router.push("/");
   };
 
-  const scrollTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
-
   const goToHighlights = () => {
     if (pathname === "/") {
       const el = document.getElementById("highlights");
@@ -127,7 +125,6 @@ export function Navbar() {
       >
         <div className="flex h-16 w-full items-center justify-between px-4 sm:px-8 lg:px-12">
           {/* Logo: white over the hero, black on the white bar */}
-          {/* Logo: white over the hero, black on the white bar */}
           <Link href="/" aria-label="MindMark home" className="flex items-center">
             {/* White logo */}
             <Image
@@ -136,8 +133,9 @@ export function Navbar() {
               width={205}
               height={100}
               priority
-              className={`h-12 w-auto object-contain sm:h-14 ${!isHome ? "hidden" : transparent ? "block" : "block sm:hidden"
-                }`}
+              className={`h-12 w-auto object-contain sm:h-14 ${
+                !isHome ? "hidden" : transparent ? "block" : "block sm:hidden"
+              }`}
             />
             {/* Black logo */}
             <Image
@@ -146,8 +144,9 @@ export function Navbar() {
               width={205}
               height={100}
               priority
-              className={`h-12 w-auto rounded-lg object-contain sm:h-14 ${!isHome ? "block" : transparent ? "hidden" : "hidden sm:block"
-                }`}
+              className={`h-12 w-auto rounded-lg object-contain sm:h-14 ${
+                !isHome ? "block" : transparent ? "hidden" : "hidden sm:block"
+              }`}
             />
           </Link>
 
@@ -159,14 +158,15 @@ export function Navbar() {
                 <Link
                   key={l.href}
                   href={l.href}
-                  className={`flex h-full items-center border-b-2 text-lg font-medium transition-colors ${transparent
+                  className={`flex h-full items-center border-b-2 text-lg font-medium transition-colors ${
+                    transparent
                       ? active
                         ? "border-white text-white"
                         : "border-transparent text-white/80 hover:text-white"
                       : active
                         ? "border-black text-black"
                         : "border-transparent text-stone-600 hover:text-black"
-                    }`}
+                  }`}
                 >
                   {l.label}
                 </Link>
@@ -230,10 +230,11 @@ export function Navbar() {
             {/* Desktop CTA */}
             <Link
               href="/quiz/new"
-              className={`hidden items-center gap-2 rounded-full px-5 py-2.5 text-lg font-semibold transition-colors sm:inline-flex ${transparent
+              className={`hidden items-center gap-2 rounded-full px-5 py-2.5 text-lg font-semibold transition-colors sm:inline-flex ${
+                transparent
                   ? "bg-white text-black hover:bg-stone-100"
                   : "bg-black text-white hover:bg-stone-800"
-                }`}
+              }`}
             >
               Take a Quiz
               <ArrowRight className="h-3.5 w-3.5" />
@@ -242,32 +243,44 @@ export function Navbar() {
         </div>
       </header>
 
-      {/* Mobile bottom nav: floating pill */}
+      {/* Mobile bottom nav: FitPro style */}
       <nav
         aria-label="Primary"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-50 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[#070d17] sm:hidden"
+        style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
-        <ul className="pointer-events-auto mx-auto grid h-16 max-w-md grid-cols-5 items-center rounded-3xl bg-stone-950/95 px-1 shadow-2xl shadow-black/30 ring-1 ring-white/10 backdrop-blur-xl">
+        <ul className="flex h-16 items-stretch justify-around px-1">
           <NavItem href="/" label="Home" icon={Home} active={isActive("/")} />
 
           <NavButton label="Highlights" icon={Sparkles} onClick={goToHighlights} />
 
           {/* Center: main action */}
-          <li className="flex justify-center">
+          <li className="flex flex-1">
             <Link
               href="/quiz/new"
               aria-label="Take a quiz"
               aria-current={isActive("/quiz/new") ? "page" : undefined}
-              className="-mt-6 flex flex-col items-center gap-1"
+              className="flex flex-1 flex-col items-center justify-center gap-1"
             >
-              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-500 text-black shadow-[0_8px_20px_rgba(245,158,11,0.45)] ring-4 ring-stone-950 transition-transform active:scale-95">
-                <ListChecks className="h-7 w-7" />
+              <span
+                className={`flex h-9 w-9 items-center justify-center rounded-full bg-amber-500 text-black shadow-sm transition-transform ${
+                  isActive("/quiz/new") ? "scale-110" : ""
+                }`}
+              >
+                <ListChecks size={20} strokeWidth={2.4} />
               </span>
               <span className="text-[10px] font-semibold text-white">Quiz</span>
             </Link>
           </li>
 
-          {/* 4th slot: Admin for admins, Log out for users, Log in for guests */}
+          <NavItem
+            href="/leaderboard"
+            label="Leaderboard"
+            icon={Trophy}
+            active={isActive("/leaderboard")}
+          />
+
+          {/* Last slot: Admin for admins, Log out for users, Log in for guests */}
           {isAdmin ? (
             <NavItem
               href="/admin"
@@ -280,14 +293,17 @@ export function Navbar() {
           ) : (
             <NavItem href="/login" label="Log in" icon={LogIn} active={isActive("/login")} />
           )}
-
-          {/* Back to top */}
-          <NavButton label="Top" icon={ArrowUp} onClick={scrollTop} />
         </ul>
       </nav>
     </>
   );
 }
+
+type NavIcon = React.ComponentType<{
+  size?: number;
+  strokeWidth?: number;
+  className?: string;
+}>;
 
 function NavItem({
   href,
@@ -297,26 +313,28 @@ function NavItem({
 }: {
   href: string;
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: NavIcon;
   active: boolean;
 }) {
   return (
-    <li className="flex justify-center">
+    <li className="flex flex-1">
       <Link
         href={href}
         aria-current={active ? "page" : undefined}
-        className="relative flex flex-col items-center gap-1 py-2"
+        className="flex flex-1 flex-col items-center justify-center gap-1"
       >
-        <Icon className={`h-5 w-5 transition-colors ${active ? "text-white" : "text-stone-400"}`} />
+        <Icon
+          size={22}
+          strokeWidth={active ? 2.4 : 2}
+          className={active ? "text-white" : "text-white/50"}
+        />
         <span
-          className={`whitespace-nowrap text-[10px] font-medium transition-colors ${active ? "text-white" : "text-stone-400"
-            }`}
+          className={`whitespace-nowrap text-[10px] font-medium ${
+            active ? "text-white" : "text-white/50"
+          }`}
         >
           {label}
         </span>
-        {active && (
-          <span className="absolute -top-0.5 h-1 w-1 rounded-full bg-amber-500" />
-        )}
       </Link>
     </li>
   );
@@ -328,17 +346,17 @@ function NavButton({
   onClick,
 }: {
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: NavIcon;
   onClick: () => void;
 }) {
   return (
-    <li className="flex justify-center">
+    <li className="flex flex-1">
       <button
         type="button"
         onClick={onClick}
-        className="relative flex flex-col items-center gap-1 py-2 text-stone-400 transition-colors active:text-white"
+        className="flex flex-1 flex-col items-center justify-center gap-1 text-white/50 transition-colors active:text-white"
       >
-        <Icon className="h-5 w-5" />
+        <Icon size={22} strokeWidth={2} />
         <span className="whitespace-nowrap text-[10px] font-medium">{label}</span>
       </button>
     </li>
