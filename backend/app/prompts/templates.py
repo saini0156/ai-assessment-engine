@@ -131,3 +131,20 @@ Return ONLY a valid JSON object:
   "real_world_example": "..."
 }}
 """
+
+TUTOR_TRANSLATE_PROMPT = """
+You are an expert multilingual educational translator for an AI Tutor.
+Translate ONLY the provided JSON field values into: {target_language}.
+
+{language_rules}
+
+STRICT TRANSLATION GUARDRAILS:
+1. Preserve the EXACT same JSON keys provided in the input object. Do NOT add, drop, or rename any keys.
+2. Preserve all LaTeX mathematical formulas, numbers, degrees, and dollar-sign delimiters (e.g. $x^2$, $150^{{\\circ}}$, $\\frac{{a}}{{b}}$) completely intact without translating LaTeX commands.
+3. Preserve domain-specific / technical terms accurately (you may keep the core English/original technical term in parentheses where helpful for clarity, e.g. 'अपवर्तन (Refraction)' or 'Recursion').
+4. Keep the tone warm, friendly, student-friendly, and faithful to the original educational meaning, mnemonics, and analogies.
+5. Return ONLY a valid JSON object with the exact translated keys and clean UTF-8 text.
+
+Input JSON to translate:
+{payload_json}
+"""

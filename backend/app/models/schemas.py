@@ -180,17 +180,184 @@ class QuizSubmitResponse(BaseModel):
 # --- 4. AI Tutor Models (Worst-Case Protected) ---
 # =========================================================================
 
+_LANGUAGE_ALIASES = {
+    "auto": "Auto",
+    "en": "English",
+    "eng": "English",
+    "english": "English",
+    "hi": "Hindi",
+    "hin": "Hindi",
+    "hindi": "Hindi",
+    "hinglish": "Hinglish",
+    "mr": "Marathi",
+    "marathi": "Marathi",
+    "bn": "Bengali",
+    "bengali": "Bengali",
+    "bangla": "Bengali",
+    "ta": "Tamil",
+    "tamil": "Tamil",
+    "te": "Telugu",
+    "telugu": "Telugu",
+    "gu": "Gujarati",
+    "gujarati": "Gujarati",
+    "kn": "Kannada",
+    "kannada": "Kannada",
+    "ml": "Malayalam",
+    "malayalam": "Malayalam",
+    "pa": "Punjabi",
+    "punjabi": "Punjabi",
+    "or": "Odia",
+    "odia": "Odia",
+    "oriya": "Odia",
+    "as": "Assamese",
+    "assamese": "Assamese",
+    "ur": "Urdu",
+    "urdu": "Urdu",
+    "sa": "Sanskrit",
+    "sanskrit": "Sanskrit",
+    "ne": "Nepali",
+    "nepali": "Nepali",
+    "es": "Spanish",
+    "spanish": "Spanish",
+    "fr": "French",
+    "french": "French",
+    "de": "German",
+    "german": "German",
+    "pt": "Portuguese",
+    "portuguese": "Portuguese",
+    "it": "Italian",
+    "italian": "Italian",
+    "ar": "Arabic",
+    "arabic": "Arabic",
+    "ru": "Russian",
+    "russian": "Russian",
+    "ja": "Japanese",
+    "japanese": "Japanese",
+    "ko": "Korean",
+    "korean": "Korean",
+    "zh": "Chinese",
+    "chinese": "Chinese",
+    "mandarin": "Chinese",
+}
+
+_SAFE_LANGUAGE_RE = re.compile(r"^[A-Za-z][A-Za-z \-()]{1,39}$")
+_INJECTION_WORDS = {
+    "ignore", "bypass", "override", "system", "prompt", "instruction",
+    "instructions", "rules", "forget", "disregard", "jailbreak", "secret",
+}
+
+
+def sanitize_language_name(value: Optional[str], *, allow_auto: bool = True) -> str:
+    """Validate and normalize a language name while blocking prompt injection characters."""
+    raw = value or ""
+    if re.search(r"[\r\n\t]", raw):
+        raise ValueError("Invalid language format: control characters and line breaks are not allowed.")
+
+    cleaned = re.sub(r" +", " ", raw.strip())
+    if not cleaned:
+        if allow_auto:
+            return "Auto"
+        raise ValueError("Target language is required.")
+
+    alias_match = _LANGUAGE_ALIASES.get(cleaned.lower())
+    if alias_match:
+        normalized = alias_match
+    else:
+        words = cleaned.lower().split()
+        if not _SAFE_LANGUAGE_RE.match(cleaned) or len(words) > 3 or any(w in _INJECTION_WORDS for w in words):
+            raise ValueError(
+                "Invalid language format. Use a plain language name like 'Hindi', 'Hinglish', 'Tamil', or 'Spanish'."
+            )
+        normalized = cleaned.title()
+
+    if not allow_auto and normalized == "Auto":
+        raise ValueError("Target language cannot be 'Auto'. Please specify a concrete language (e.g. 'Hindi', 'Hinglish', 'Tamil').")
+
+    return normalized
+
+
 class TutorExplainRequest(BaseModel):
     question: str
     selected_option: Optional[str] = None
     correct_option: str
     explanation: str
+    language: Optional[str] = Field(
+        default="Auto",
+        description="Target explanation language (e.g. 'Auto', 'English', 'Hindi', 'Hinglish', 'Tamil', 'Spanish', or any valid language name).",
+    )
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def validate_language(cls, v: Any) -> str:
+        if v is None:
+            return "Auto"
+        return sanitize_language_name(str(v), allow_auto=True)
 
 
 class TutorExplainResponse(BaseModel):
     simplified_explanation: str = Field(default="Explanation unavailable.")
     memory_tip: str = Field(default="Focus on the core concept.")
     real_world_example: str = Field(default="Consider how this applies in everyday systems.")
+
+
+class TutorTranslateRequest(BaseModel):
+    target_language: str = Field(
+        ...,
+        min_length=2,
+        max_length=40,
+        description="Target language for translating AI Tutor content (e.g. 'Hindi', 'Hinglish', 'Marathi', 'Tamil', 'Spanish').",
+    )
+    simplified_explanation: Optional[str] = Field(None, max_length=6000)
+    memory_tip: Optional[str] = Field(None, max_length=3000)
+    real_world_example: Optional[str] = Field(None, max_length=6000)
+    question: Optional[str] = Field(None, max_length=4000)
+    explanation: Optional[str] = Field(None, max_length=4000)
+    text: Optional[str] = Field(None, max_length=6000)
+
+    @field_validator("target_language", mode="before")
+    @classmethod
+    def validate_target_language(cls, v: Any) -> str:
+        if v is None:
+            raise ValueError("target_language is required.")
+        return sanitize_language_name(str(v), allow_auto=False)
+
+    @model_validator(mode="after")
+    def require_at_least_one_field(self) -> "TutorTranslateRequest":
+        fields = [
+            self.simplified_explanation,
+            self.memory_tip,
+            self.real_world_example,
+            self.question,
+            self.explanation,
+            self.text,
+        ]
+        if not any(isinstance(val, str) and val.strip() for val in fields):
+            raise ValueError(
+                "Provide at least one non-empty field to translate (e.g. simplified_explanation, memory_tip, real_world_example, question, explanation, or text)."
+            )
+        return self
+
+
+class TutorTranslateResponse(BaseModel):
+    target_language: str
+    simplified_explanation: Optional[str] = None
+    memory_tip: Optional[str] = None
+    real_world_example: Optional[str] = None
+    question: Optional[str] = None
+    explanation: Optional[str] = None
+    translated_text: Optional[str] = None
+
+
+class TutorLanguageItem(BaseModel):
+    code: str
+    label: str
+    native_name: str
+    script_group: Literal["auto", "latin", "indic", "other"]
+
+
+class TutorLanguagesResponse(BaseModel):
+    supports_custom_language: bool = True
+    languages: List[TutorLanguageItem]
 
 
 class QuizHistoryItem(BaseModel):

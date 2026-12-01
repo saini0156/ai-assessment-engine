@@ -597,8 +597,13 @@ class MockAIEngine:
         selected_option: Optional[str],
         correct_option: str,
         explanation: str,
+        language: str = "Auto",
     ) -> Dict[str, str]:
-        is_hindi = bool(re.search(r'[\u0900-\u097F]', f"{question} {explanation}"))
+        lang_clean = (language or "Auto").strip().lower()
+        is_hindi = lang_clean == "hindi" or (
+            lang_clean == "auto"
+            and bool(re.search(r"[\u0900-\u097F]", f"{question} {explanation}"))
+        )
         if is_hindi:
             return {
                 "simplified_explanation": (
@@ -609,12 +614,30 @@ class MockAIEngine:
                 "real_world_example": "व्यावहारिक उदाहरण: इस सिद्धांत को सही रूप से समझकर परीक्षा में नकारात्मक अंकों (negative marking) से बचा जा सकता है।",
             }
 
+        if lang_clean == "hinglish":
+            return {
+                "simplified_explanation": (
+                    f"Aapne Option {selected_option or 'None'} choose kiya tha, lekin sahi jawab Option {correct_option} hai. {explanation}"
+                ),
+                "memory_tip": f"Yaad rakho: Option {correct_option} is concept ka core rule follow karta hai.",
+                "real_world_example": "Real life me jab hum base rule ko step-by-step check karte hain toh aisi galti nahi hoti.",
+            }
+
+        prefix = f"[{language}] " if lang_clean not in ["auto", "english"] else ""
         return {
             "simplified_explanation": (
-                f"You selected Option {selected_option or 'None'}. "
+                f"{prefix}You selected Option {selected_option or 'None'}. "
                 f"The correct answer is Option {correct_option}. {explanation}"
             ),
-            "memory_tip": f"Remember: Option {correct_option} directly satisfies the underlying rule of this question.",
-            "real_world_example": "In practice, understanding this fundamental principle prevents errors and ensures correct results.",
+            "memory_tip": f"{prefix}Remember: Option {correct_option} directly satisfies the underlying rule of this question.",
+            "real_world_example": f"{prefix}In practice, understanding this fundamental principle prevents errors and ensures correct results.",
         }
+
+    @staticmethod
+    def translate_tutor_content(
+        target_language: str,
+        payload: Dict[str, str],
+    ) -> Dict[str, str]:
+        """Offline safety-net fallback when all external LLM providers are unavailable."""
+        return {k: f"[{target_language}] {v}" for k, v in payload.items()}
 
