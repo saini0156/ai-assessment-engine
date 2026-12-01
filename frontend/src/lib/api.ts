@@ -6,6 +6,9 @@ import {
   QuizSubmitResponse,
   TutorExplainRequest,
   TutorExplainResponse,
+  TutorLanguagesResponse,
+  TutorTranslateRequest,
+  TutorTranslateResponse,
   LoginRequest,
   SignupRequest,
   AuthResponse,
@@ -382,12 +385,30 @@ export const apiClient = {
     );
   },
 
-  /** Screen 5: AI Tutor - Explain My Mistake */
+  /** Screen 5: AI Tutor - Explain My Mistake (optional `language`, defaults to "Auto") */
   explainMistake: (data: TutorExplainRequest): Promise<TutorExplainResponse> =>
     request<TutorExplainResponse>(
       "/tutor/explain",
       { method: "POST", json: data },
       "Failed to retrieve AI tutor explanation"
+    ),
+
+  /** AI Tutor: language list for the dropdown */
+  getTutorLanguages: (): Promise<TutorLanguagesResponse> =>
+    request<TutorLanguagesResponse>(
+      "/tutor/languages",
+      {},
+      "Failed to load tutor languages"
+    ),
+
+  /** AI Tutor: translate already-loaded tutor fields in one call */
+  translateTutor: (
+    payload: TutorTranslateRequest
+  ): Promise<TutorTranslateResponse> =>
+    request<TutorTranslateResponse>(
+      "/tutor/translate",
+      { method: "POST", json: payload },
+      "Failed to translate tutor explanation"
     ),
 
   /** Auth: Login */
