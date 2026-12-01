@@ -17,11 +17,13 @@ from app.models.schemas import (
     TopicItem,
     InternalQuestion,
     InternalQuizSession,
+    TutorLanguageItem,
 )
 from app.prompts.templates import (
     TOPIC_EXTRACTION_PROMPT,
     QUIZ_GENERATION_PROMPT,
     TUTOR_EXPLAIN_PROMPT,
+    TUTOR_TRANSLATE_PROMPT,
     DIFFICULTY_DIRECTIVES,
     MODE_DIRECTIVES,
 )
@@ -1263,23 +1265,174 @@ class LLMService:
         )
 
     # -------------------------------------------------------------
-    # AI Tutor Explanation Cascade
+    # Multilingual AI Tutor & Translator Cascade
     # -------------------------------------------------------------
+    _LATIN_FAST_LANGUAGES = {
+        "english",
+        "spanish",
+        "french",
+        "german",
+        "portuguese",
+        "italian",
+    }
+
+    _NON_LATIN_SCRIPT_RE = re.compile(
+        r"[\u0900-\u0DFF\u0600-\u06FF\u0400-\u04FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]"
+    )
+
+    _SUPPORTED_TUTOR_LANGUAGES = [
+        TutorLanguageItem(code="Auto", label="Auto (Match Question)", native_name="Auto", script_group="auto"),
+        TutorLanguageItem(code="English", label="English", native_name="English", script_group="latin"),
+        TutorLanguageItem(code="Hindi", label="Hindi", native_name="हिंदी", script_group="indic"),
+        TutorLanguageItem(code="Hinglish", label="Hinglish", native_name="Hinglish", script_group="latin"),
+        TutorLanguageItem(code="Marathi", label="Marathi", native_name="मराठी", script_group="indic"),
+        TutorLanguageItem(code="Bengali", label="Bengali", native_name="বাংলা", script_group="indic"),
+        TutorLanguageItem(code="Tamil", label="Tamil", native_name="தமிழ்", script_group="indic"),
+        TutorLanguageItem(code="Telugu", label="Telugu", native_name="తెలుగు", script_group="indic"),
+        TutorLanguageItem(code="Gujarati", label="Gujarati", native_name="ગુજરાતી", script_group="indic"),
+        TutorLanguageItem(code="Kannada", label="Kannada", native_name="ಕನ್ನಡ", script_group="indic"),
+        TutorLanguageItem(code="Malayalam", label="Malayalam", native_name="മലയാളം", script_group="indic"),
+        TutorLanguageItem(code="Punjabi", label="Punjabi", native_name="ਪੰਜਾਬੀ", script_group="indic"),
+        TutorLanguageItem(code="Odia", label="Odia", native_name="ଓଡ଼ିଆ", script_group="indic"),
+        TutorLanguageItem(code="Assamese", label="Assamese", native_name="অসমীয়া", script_group="indic"),
+        TutorLanguageItem(code="Urdu", label="Urdu", native_name="اردو", script_group="other"),
+        TutorLanguageItem(code="Sanskrit", label="Sanskrit", native_name="संस्कृतम्", script_group="indic"),
+        TutorLanguageItem(code="Nepali", label="Nepali", native_name="नेपाली", script_group="indic"),
+        TutorLanguageItem(code="Spanish", label="Spanish", native_name="Español", script_group="latin"),
+        TutorLanguageItem(code="French", label="French", native_name="Français", script_group="latin"),
+        TutorLanguageItem(code="German", label="German", native_name="Deutsch", script_group="latin"),
+        TutorLanguageItem(code="Portuguese", label="Portuguese", native_name="Português", script_group="latin"),
+        TutorLanguageItem(code="Italian", label="Italian", native_name="Italiano", script_group="latin"),
+        TutorLanguageItem(code="Arabic", label="Arabic", native_name="العربية", script_group="other"),
+        TutorLanguageItem(code="Russian", label="Russian", native_name="Русский", script_group="other"),
+        TutorLanguageItem(code="Japanese", label="Japanese", native_name="日本語", script_group="other"),
+        TutorLanguageItem(code="Korean", label="Korean", native_name="한국어", script_group="other"),
+        TutorLanguageItem(code="Chinese", label="Chinese", native_name="中文", script_group="other"),
+    ]
+
+    def get_supported_tutor_languages(self) -> List[TutorLanguageItem]:
+        """Return curated languages for AI Tutor UI selectors (custom languages also supported)."""
+        return list(self._SUPPORTED_TUTOR_LANGUAGES)
+
+    def _get_tutor_tier_order(self, language: str, sample_text: str = "") -> List[str]:
+        """Route English/Latin-European to Groq first for speed, and Indic/non-Latin/Hinglish to Gemini first for script accuracy."""
+        lang_clean = (language or "Auto").strip().lower()
+        if lang_clean == "auto":
+            has_non_latin = bool(self._NON_LATIN_SCRIPT_RE.search(sample_text or ""))
+            return ["gemini", "groq"] if has_non_latin else ["groq", "gemini"]
+        if lang_clean in self._LATIN_FAST_LANGUAGES:
+            return ["groq", "gemini"]
+        return ["gemini", "groq"]
+
+    @staticmethod
+    def _build_tutor_language_rules(target_language: str, sample_text: str = "") -> str:
+        lang_clean = (target_language or "Auto").strip().lower()
+        if lang_clean == "auto":
+            if DEVANAGARI_RE.search(sample_text or ""):
+                lang_clean = "hindi"
+                target_language = "Hindi"
+            else:
+                lang_clean = "english"
+                target_language = "English"
+
+        if lang_clean == "hindi":
+            return (
+                "CRITICAL LANGUAGE DIRECTIVE: You MUST write strictly in warm, friendly, natural HINDI (हिंदी / Devanagari script).\n"
+                "- Keep technical English/scientific terms in parentheses where helpful (e.g. 'अपवर्तन (Refraction)').\n"
+                "- Preserve all mathematical formulas and $...$ LaTeX delimiters intact."
+            )
+        if lang_clean == "hinglish":
+            return (
+                "CRITICAL LANGUAGE DIRECTIVE: You MUST write in natural, conversational HINGLISH "
+                "(everyday Hindi written in Roman/English script mixed naturally with clear English technical terms, e.g. 'Dekho, yahan formula galat apply hua hai...').\n"
+                "- Do NOT use Devanagari script; write Hindi words clearly in Roman script.\n"
+                "- Preserve all mathematical formulas and $...$ LaTeX delimiters intact."
+            )
+        if lang_clean == "english":
+            return (
+                "LANGUAGE DIRECTIVE: Write in plain, warm, encouraging English without textbook jargon.\n"
+                "- Preserve all mathematical formulas and $...$ LaTeX delimiters intact."
+            )
+        return (
+            f"CRITICAL LANGUAGE DIRECTIVE: You MUST write ALL response fields strictly in natural, fluent {target_language} (using its standard native script).\n"
+            "- Keep key technical/domain terms clear (optionally keeping the original English term in parentheses).\n"
+            "- Preserve all mathematical formulas and $...$ LaTeX delimiters intact."
+        )
+
+    @staticmethod
+    def _extract_dict_with_keys(raw_data: Any, required_keys: List[str]) -> Optional[Dict[str, str]]:
+        """Extract a flat string dict containing all required_keys, handling wrapped dicts or single-item lists."""
+        if isinstance(raw_data, list) and len(raw_data) == 1 and isinstance(raw_data[0], dict):
+            raw_data = raw_data[0]
+        if not isinstance(raw_data, dict):
+            return None
+
+        def _ci_match(d: Dict[str, Any]) -> Optional[Dict[str, str]]:
+            lowered = {str(ck).strip().lower(): cv for ck, cv in d.items()}
+            resolved: Dict[str, str] = {}
+            for k in required_keys:
+                val = d.get(k)
+                if val is None:
+                    val = lowered.get(k.lower())
+                if not isinstance(val, str) or not val.strip():
+                    return None
+                resolved[k] = clean_math_text(val.strip())
+            return resolved
+
+        direct = _ci_match(raw_data)
+        if direct:
+            return direct
+
+        for val in raw_data.values():
+            if isinstance(val, dict):
+                nested = _ci_match(val)
+                if nested:
+                    return nested
+        return None
+
+    def _run_tutor_json_cascade(
+        self,
+        prompt: str,
+        required_keys: List[str],
+        tier_order: List[str],
+        action_label: str,
+        temperature: float = 0.5,
+    ) -> Optional[Dict[str, str]]:
+        """Shared Groq/Gemini JSON cascade for AI Tutor explain & translate calls."""
+        for provider in tier_order:
+            if provider == "groq" and self.groq_pool.total_keys() > 0:
+                try:
+                    data = self._call_groq(prompt, temperature=temperature)
+                    extracted = self._extract_dict_with_keys(data, required_keys)
+                    if extracted:
+                        logger.info("%s generated via Groq.", action_label)
+                        return extracted
+                except Exception as e_groq:
+                    logger.warning("Groq %s failed (%s). Continuing fallback...", action_label, e_groq)
+
+            elif provider == "gemini" and len(self.gemini_keys) > 0:
+                try:
+                    data = self._call_gemini(prompt, temperature=temperature)
+                    extracted = self._extract_dict_with_keys(data, required_keys)
+                    if extracted:
+                        logger.info("%s generated via Gemini.", action_label)
+                        return extracted
+                except Exception as e_gem:
+                    logger.warning("Gemini %s failed (%s). Continuing fallback...", action_label, e_gem)
+
+        return None
+
     def explain_mistake(
         self,
         question: str,
         selected_option: Optional[str],
         correct_option: str,
         explanation: str,
+        language: str = "Auto",
     ) -> Dict[str, str]:
-        is_hindi = bool(re.search(r'[\u0900-\u097F]', f"{question} {explanation}"))
-        if is_hindi:
-            lang_directive = (
-                "CRITICAL LANGUAGE DIRECTIVE: The student's question and explanation are in HINDI (हिंदी).\n"
-                "You MUST write 'simplified_explanation', 'memory_tip', and 'real_world_example' strictly in warm, friendly, natural HINDI (हिंदी / Devanagari script)."
-            )
-        else:
-            lang_directive = "LANGUAGE DIRECTIVE: Explain in plain, friendly English."
+        sample_text = f"{question} {explanation}"
+        lang_directive = self._build_tutor_language_rules(language, sample_text=sample_text)
+        tier_order = self._get_tutor_tier_order(language, sample_text=sample_text)
 
         prompt = TUTOR_EXPLAIN_PROMPT.format(
             question=question,
@@ -1290,44 +1443,55 @@ class LLMService:
         )
 
         required_keys = ["simplified_explanation", "memory_tip", "real_world_example"]
+        result = self._run_tutor_json_cascade(
+            prompt=prompt,
+            required_keys=required_keys,
+            tier_order=tier_order,
+            action_label=f"AI Tutor explanation ({language})",
+            temperature=0.6,
+        )
+        if result:
+            return result
 
-        # Tier 0: FreeLLMAPI Unified Gateway
-        if False and settings.FREELLMAPI_URL and settings.FREELLMAPI_KEY:
-            try:
-                target_model = "gemini-flash" if is_hindi else "qwen3.8-27b"
-                data = self._call_freellmapi(prompt, model=target_model)
-                if all(k in data and isinstance(data[k], str) and data[k].strip() for k in required_keys):
-                    logger.info("AI Tutor explanation generated via FreeLLMAPI (%s).", target_model)
-                    return {k: data[k].strip() for k in required_keys}
-            except Exception as e_free:
-                logger.warning("FreeLLMAPI tutor explanation failed (%s). Continuing direct fallback...", e_free)
+        return MockAIEngine.explain_mistake(
+            question, selected_option, correct_option, explanation, language=language
+        )
 
-        # Smart Language Routing for AI Tutor:
-        # Hindi -> Gemini 1st (Empathetic, authentic Hindi tutoring), Groq 2nd fallback
-        # English -> Groq 1st, Gemini 2nd fallback
-        tier_order = ["gemini", "groq"] if is_hindi else ["groq", "gemini"]
+    def translate_tutor_content(
+        self,
+        target_language: str,
+        fields: Dict[str, str],
+    ) -> Dict[str, str]:
+        """Translate structured AI Tutor fields (and/or question text) into any target language."""
+        clean_payload = {
+            k: v.strip()
+            for k, v in fields.items()
+            if isinstance(v, str) and v.strip()
+        }
+        if not clean_payload:
+            return {}
 
-        for provider in tier_order:
-            if provider == "groq" and self.groq_pool.total_keys() > 0:
-                try:
-                    data = self._call_groq(prompt)
-                    if all(k in data and isinstance(data[k], str) and data[k].strip() for k in required_keys):
-                        logger.info("AI Tutor explanation generated via Groq (%s).", "Fallback" if is_hindi else "Primary")
-                        return {k: data[k].strip() for k in required_keys}
-                except Exception as e_groq:
-                    logger.warning("Groq tutor explanation failed (%s). Continuing fallback...", e_groq)
+        language_rules = self._build_tutor_language_rules(target_language)
+        tier_order = self._get_tutor_tier_order(target_language)
 
-            elif provider == "gemini" and len(self.gemini_keys) > 0:
-                try:
-                    data = self._call_gemini(prompt)
-                    if all(k in data and isinstance(data[k], str) and data[k].strip() for k in required_keys):
-                        logger.info("AI Tutor explanation generated via Gemini (%s).", "Primary" if is_hindi else "Fallback")
-                        return {k: data[k].strip() for k in required_keys}
-                except Exception as e_gem:
-                    logger.warning("Gemini tutor explanation failed (%s). Continuing fallback...", e_gem)
+        prompt = TUTOR_TRANSLATE_PROMPT.format(
+            target_language=target_language,
+            language_rules=language_rules,
+            payload_json=json.dumps(clean_payload, ensure_ascii=False, indent=2),
+        )
 
-        # Tier 3: Mock Fallback
-        return MockAIEngine.explain_mistake(question, selected_option, correct_option, explanation)
+        required_keys = list(clean_payload.keys())
+        result = self._run_tutor_json_cascade(
+            prompt=prompt,
+            required_keys=required_keys,
+            tier_order=tier_order,
+            action_label=f"AI Tutor translation -> {target_language}",
+            temperature=0.2,
+        )
+        if result:
+            return result
+
+        return MockAIEngine.translate_tutor_content(target_language, clean_payload)
 
 
 llm_service = LLMService()

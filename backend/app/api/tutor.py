@@ -1,24 +1,73 @@
 from fastapi import APIRouter
-from app.models.schemas import TutorExplainRequest, TutorExplainResponse
+from app.models.schemas import (
+    TutorExplainRequest,
+    TutorExplainResponse,
+    TutorLanguagesResponse,
+    TutorTranslateRequest,
+    TutorTranslateResponse,
+)
 from app.services.llm_service import llm_service
 
 router = APIRouter(prefix="/tutor", tags=["AI Tutor"])
 
+
+@router.get("/languages", response_model=TutorLanguagesResponse)
+def list_tutor_languages():
+    """
+    Returns curated languages supported by the AI Tutor and Translator.
+    Custom valid language names are also accepted by /explain and /translate.
+    """
+    return TutorLanguagesResponse(
+        supports_custom_language=True,
+        languages=llm_service.get_supported_tutor_languages(),
+    )
+
+
 @router.post("/explain", response_model=TutorExplainResponse)
-async def explain_mistake(request: TutorExplainRequest):
+def explain_mistake(request: TutorExplainRequest):
     """
     AI Tutor: Explain My Mistake.
-    Provides an intuitive simplified explanation, a memorable mnemonic, and a real-world analogy.
+    Provides an intuitive simplified explanation, a memorable mnemonic, and a real-world analogy
+    in the requested language (defaults to 'Auto', matching the question's language).
     """
     tutoring = llm_service.explain_mistake(
         question=request.question,
         selected_option=request.selected_option,
         correct_option=request.correct_option,
-        explanation=request.explanation
+        explanation=request.explanation,
+        language=request.language or "Auto",
     )
-    
+
     return TutorExplainResponse(
         simplified_explanation=tutoring["simplified_explanation"],
         memory_tip=tutoring["memory_tip"],
-        real_world_example=tutoring["real_world_example"]
+        real_world_example=tutoring["real_world_example"],
+    )
+
+
+@router.post("/translate", response_model=TutorTranslateResponse)
+def translate_tutor_content(request: TutorTranslateRequest):
+    """
+    AI Tutor Translator: Translates tutor explanations, memory tips, analogies,
+    questions, or custom text into any requested language while preserving LaTeX math formulas.
+    """
+    fields_to_translate = {}
+    for field_name in ("simplified_explanation", "memory_tip", "real_world_example", "question", "explanation", "text"):
+        val = getattr(request, field_name, None)
+        if isinstance(val, str) and val.strip():
+            fields_to_translate[field_name] = val.strip()
+
+    translated = llm_service.translate_tutor_content(
+        target_language=request.target_language,
+        fields=fields_to_translate,
+    )
+
+    return TutorTranslateResponse(
+        target_language=request.target_language,
+        simplified_explanation=translated.get("simplified_explanation"),
+        memory_tip=translated.get("memory_tip"),
+        real_world_example=translated.get("real_world_example"),
+        question=translated.get("question"),
+        explanation=translated.get("explanation"),
+        translated_text=translated.get("text"),
     )
