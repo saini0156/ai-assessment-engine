@@ -1,10 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "@/lib/api";
-import { TutorExplainResponse } from "@/types";
+import { TutorExplainResponse, TutorLanguage } from "@/types";
 import { MathText } from "@/components/ui/MathText";
-import { Globe2, Lightbulb, RotateCcw, Sparkles, X } from "lucide-react";
+import {
+  Globe2,
+  Languages,
+  Lightbulb,
+  RotateCcw,
+  Sparkles,
+  X,
+} from "lucide-react";
 
 interface TutorModalProps {
   isOpen: boolean;
@@ -14,6 +21,23 @@ interface TutorModalProps {
   correctOption: string;
   explanation: string;
 }
+
+// Used only if GET /tutor/languages fails
+const FALLBACK_LANGUAGES: TutorLanguage[] = [
+  { code: "Auto", label: "Auto (Match Question)", native_name: "Auto", script_group: "auto" },
+  { code: "English", label: "English", native_name: "English", script_group: "latin" },
+  { code: "Hindi", label: "Hindi", native_name: "हिंदी", script_group: "indic" },
+  { code: "Hinglish", label: "Hinglish", native_name: "Hinglish", script_group: "latin" },
+];
+
+const CUSTOM = "__custom__";
+
+type TutorView = {
+  question: string;
+  simplified_explanation: string;
+  memory_tip: string;
+  real_world_example: string;
+};
 
 function RobotFace({ thinking }: { thinking: boolean }) {
   return (
@@ -82,12 +106,36 @@ export function TutorModal({
   const [shown, setShown] = useState(0); // how many reply bubbles are visible (0-3)
   const [attempt, setAttempt] = useState(0);
 
+  // --- language state ---
+  const [languages, setLanguages] = useState<TutorLanguage[]>(FALLBACK_LANGUAGES);
+  const [allowCustom, setAllowCustom] = useState(true);
+  const [language, setLanguage] = useState("Auto");
+  const [showCustom, setShowCustom] = useState(false);
+  const [customDraft, setCustomDraft] = useState("");
+  const [translations, setTranslations] = useState<Record<string, TutorView>>({});
+  const [translatingLang, setTranslatingLang] = useState<string | null>(null);
+  const [translateError, setTranslateError] = useState<{
+    lang: string;
+    message: string;
+  } | null>(null);
+
+  // Bumps on every fresh explain call so stale translate results are dropped
+  const sessionRef = useRef(0);
+  const languagesLoaded = useRef(false);
+
   const fetchReply = useCallback(
     async (isCancelled: () => boolean) => {
+      sessionRef.current += 1;
       setLoading(true);
       setError(null);
       setData(null);
       setShown(0);
+      setLanguage("Auto");
+      setShowCustom(false);
+      setCustomDraft("");
+      setTranslations({});
+      setTranslatingLang(null);
+      setTranslateError(null);
 
       try {
         const res = await apiClient.explainMistake({
@@ -116,7 +164,22 @@ export function TutorModal({
     };
   }, [isOpen, attempt, fetchReply]);
 
-  // Reveal the reply one bubble at a time
+  // Load the language list once; keep the fallback list if it fails
+  useEffect(() => {
+    if (!isOpen || languagesLoaded.current) return;
+    languagesLoaded.current = true;
+    apiClient
+      .getTutorLanguages()
+      .then((res) => {
+        if (res.languages?.length) setLanguages(res.languages);
+        setAllowCustom(!!res.supports_custom_language);
+      })
+      .catch(() => {
+        languagesLoaded.current = false; // retry next time the modal opens
+      });
+  }, [isOpen]);
+
+  // Reveal the reply one bubble at a time (only on a fresh explain response)
   useEffect(() => {
     if (!data) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -144,9 +207,82 @@ export function TutorModal({
     };
   }, [isOpen, onClose]);
 
+  const selectLanguage = useCallback(
+    async (lang: string) => {
+      setLanguage(lang);
+      setTranslateError(null);
+
+      // "Auto" = original response, no API call. Cached language = no API call.
+      if (lang === "Auto" || !data || translations[lang]) return;
+
+      const session = sessionRef.current;
+      setTranslatingLang(lang);
+      try {
+        const res = await apiClient.translateTutor({
+          target_language: lang,
+          question,
+          simplified_explanation: data.simplified_explanation,
+          memory_tip: data.memory_tip,
+          real_world_example: data.real_world_example,
+        });
+        if (session !== sessionRef.current) return;
+        setTranslations((prev) => ({
+          ...prev,
+          [lang]: {
+            question: res.question || question,
+            simplified_explanation: res.simplified_explanation || data.simplified_explanation,
+            memory_tip: res.memory_tip || data.memory_tip,
+            real_world_example: res.real_world_example || data.real_world_example,
+          },
+        }));
+      } catch (err: any) {
+        if (session !== sessionRef.current) return;
+        setTranslateError({ lang, message: err?.message || "Translation failed" });
+      } finally {
+        if (session === sessionRef.current) {
+          setTranslatingLang((cur) => (cur === lang ? null : cur));
+        }
+      }
+    },
+    [data, question, translations]
+  );
+
+  const onSelectChange = (value: string) => {
+    if (value === CUSTOM) {
+      setShowCustom(true);
+      return;
+    }
+    setShowCustom(false);
+    selectLanguage(value);
+  };
+
   if (!isOpen) return null;
 
-  const thinking = loading || (!!data && shown < 3);
+  const customName = customDraft.trim();
+  const customValid =
+    customName.length >= 2 &&
+    customName.length <= 40 &&
+    customName.toLowerCase() !== "auto";
+
+  const translating = language !== "Auto" && translatingLang === language;
+  const currentError =
+    translateError && translateError.lang === language ? translateError : null;
+
+  const view: TutorView | null = data
+    ? language !== "Auto" && translations[language]
+      ? translations[language]
+      : {
+          question,
+          simplified_explanation: data.simplified_explanation,
+          memory_tip: data.memory_tip,
+          real_world_example: data.real_world_example,
+        }
+    : null;
+
+  const thinking = loading || (!!data && shown < 3) || translating;
+  const selectValue = showCustom ? CUSTOM : language;
+  const selectIsListed =
+    showCustom || languages.some((l) => l.code === language);
 
   return (
     <div
@@ -189,7 +325,7 @@ export function TutorModal({
               </h2>
               <p className="flex items-center gap-1.5 text-xs text-stone-500">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                {thinking ? "Thinking..." : "Online"}
+                {translating ? "Translating..." : thinking ? "Thinking..." : "Online"}
               </p>
             </div>
           </div>
@@ -202,12 +338,66 @@ export function TutorModal({
           </button>
         </div>
 
+        {/* Language bar */}
+        <div className="border-b border-stone-200 bg-stone-50 px-4 py-2 sm:px-5">
+          <div className="flex items-center gap-2">
+            <Languages className="h-4 w-4 shrink-0 text-stone-500" aria-hidden="true" />
+            <label htmlFor="tutor-lang" className="sr-only">
+              Explanation language
+            </label>
+            <select
+              id="tutor-lang"
+              value={selectValue}
+              disabled={!data}
+              onChange={(e) => onSelectChange(e.target.value)}
+              className="min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800 disabled:opacity-50"
+            >
+              {languages.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.code === "Auto"
+                    ? "Original"
+                    : l.native_name && l.native_name !== l.label
+                    ? `${l.label} · ${l.native_name}`
+                    : l.label}
+                </option>
+              ))}
+              {!selectIsListed && <option value={language}>{language}</option>}
+              {allowCustom && <option value={CUSTOM}>Other language…</option>}
+            </select>
+          </div>
+
+          {showCustom && (
+            <form
+              className="mt-2 flex items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (customValid) selectLanguage(customName);
+              }}
+            >
+              <input
+                value={customDraft}
+                onChange={(e) => setCustomDraft(e.target.value)}
+                maxLength={40}
+                placeholder="e.g. Dutch, Turkish"
+                className="min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-2.5 py-1.5 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={!customValid || translating}
+                className="rounded-md bg-black px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+              >
+                Translate
+              </button>
+            </form>
+          )}
+        </div>
+
         {/* Chat */}
         <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
           <Bubble>
             <p className="font-semibold text-stone-900">Hi! Let&apos;s look at the one you missed.</p>
             <p className="mt-2 rounded-lg bg-white px-3 py-2 text-stone-700 ring-1 ring-stone-200">
-              <MathText text={question} />
+              <MathText text={view?.question ?? question} />
             </p>
             <p className="mt-2 text-xs">
               You chose{" "}
@@ -235,38 +425,62 @@ export function TutorModal({
             </Bubble>
           )}
 
-          {data && shown >= 1 && (
-            <Bubble>
-              <p className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">
-                Simplified explanation
-              </p>
-              <MathText text={data.simplified_explanation} />
-            </Bubble>
+          {data && view && (
+            <div
+              className={`space-y-3 transition-opacity ${translating ? "opacity-50" : ""}`}
+            >
+              {shown >= 1 && (
+                <Bubble>
+                  <p className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">
+                    Simplified explanation
+                  </p>
+                  <MathText text={view.simplified_explanation} />
+                </Bubble>
+              )}
+
+              {shown === 1 && <TypingDots />}
+
+              {shown >= 2 && (
+                <Bubble>
+                  <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-amber-600">
+                    <Lightbulb className="h-3.5 w-3.5" />
+                    Memory tip &amp; catchphrase
+                  </p>
+                  <span className="font-medium">
+                    <MathText text={view.memory_tip} />
+                  </span>
+                </Bubble>
+              )}
+
+              {shown === 2 && <TypingDots />}
+
+              {shown >= 3 && (
+                <Bubble>
+                  <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-sky-600">
+                    <Globe2 className="h-3.5 w-3.5" />
+                    Real-world analogy
+                  </p>
+                  <MathText text={view.real_world_example} />
+                </Bubble>
+              )}
+            </div>
           )}
 
-          {data && shown === 1 && <TypingDots />}
+          {translating && <TypingDots />}
 
-          {data && shown >= 2 && (
+          {currentError && (
             <Bubble>
-              <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-amber-600">
-                <Lightbulb className="h-3.5 w-3.5" />
-                Memory tip &amp; catchphrase
+              <p className="font-semibold text-red-600">
+                Couldn&apos;t translate to {language}.
               </p>
-              <span className="font-medium">
-                <MathText text={data.memory_tip} />
-              </span>
-            </Bubble>
-          )}
-
-          {data && shown === 2 && <TypingDots />}
-
-          {data && shown >= 3 && (
-            <Bubble>
-              <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-sky-600">
-                <Globe2 className="h-3.5 w-3.5" />
-                Real-world analogy
-              </p>
-              <MathText text={data.real_world_example} />
+              <p className="mt-1 text-stone-600">{currentError.message}</p>
+              <button
+                onClick={() => selectLanguage(language)}
+                className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-black px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-stone-800"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Try again
+              </button>
             </Bubble>
           )}
         </div>

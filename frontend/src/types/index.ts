@@ -73,18 +73,54 @@ export interface QuizSubmitResponse {
   ai_feedback: string;
 }
 
-// 4. AI Tutor: Explain My Mistake
+// 4. AI Tutor: Explain My Mistake, Languages, Translate
 export interface TutorExplainRequest {
   question: string;
   selected_option: string | null;
   correct_option: string;
   explanation: string;
+  /** Optional. Backend defaults to "Auto". */
+  language?: string;
 }
 
 export interface TutorExplainResponse {
   simplified_explanation: string;
   memory_tip: string;
   real_world_example: string;
+}
+
+export interface TutorLanguage {
+  code: string; // value sent as `language` / `target_language`
+  label: string;
+  native_name: string;
+  script_group: string; // "auto" | "latin" | "indic" | ...
+}
+
+export interface TutorLanguagesResponse {
+  supports_custom_language: boolean;
+  languages: TutorLanguage[];
+}
+
+export interface TutorTranslateRequest {
+  /** Cannot be "Auto". Custom names (2-40 chars) like "Dutch" are allowed. */
+  target_language: string;
+  // At least one of the fields below must be non-empty
+  simplified_explanation?: string;
+  memory_tip?: string;
+  real_world_example?: string;
+  question?: string;
+  explanation?: string;
+  text?: string;
+}
+
+export interface TutorTranslateResponse {
+  target_language: string;
+  simplified_explanation: string | null;
+  memory_tip: string | null;
+  real_world_example: string | null;
+  question: string | null;
+  explanation: string | null;
+  translated_text: string | null;
 }
 
 // 5. Authentication
