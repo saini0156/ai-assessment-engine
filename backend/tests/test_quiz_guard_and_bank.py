@@ -248,3 +248,24 @@ def test_bank_language_filtering(db):
 
     other_qs = db_service.get_bank_questions(subj_name, topic_name, "Medium", limit=10, user_id=user.id, language="Spanish")
     assert other_qs == []
+
+
+def test_mock_hindi_pool_scoped_by_subject():
+    from app.services.mock_data import MockAIEngine
+
+    astro_pool = MockAIEngine.get_pool(
+        "General Astrology and Reading Panchang",
+        "ज्योतिष शास्त्र का वर्गीकरण और त्रिस्कंध",
+    )
+    assert len(astro_pool) >= 5
+    astro_joined = " ".join(q["question"] for q in astro_pool)
+    assert "द्विघात समीकरण" not in astro_joined
+    assert "ओम का नियम" not in astro_joined
+    assert "ज्योतिष शास्त्र का वर्गीकरण और त्रिस्कंध" in astro_joined
+
+    astro_maths_pool = MockAIEngine.get_pool("Astro Maths", "सूर्य सिद्धांत")
+    assert "द्विघात समीकरण" not in " ".join(q["question"] for q in astro_maths_pool)
+
+    math_pool = MockAIEngine.get_pool("Mathematics", "द्विघात समीकरण")
+    assert any("द्विघात समीकरण" in q["question"] for q in math_pool)
+
