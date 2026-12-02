@@ -114,6 +114,7 @@ class InternalQuestion(BaseModel):
     correct_option: str
     explanation: str
     is_mock: bool = False
+    source_question_id: Optional[str] = None
 
     @field_validator("correct_option")
     @classmethod

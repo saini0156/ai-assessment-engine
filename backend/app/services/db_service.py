@@ -438,25 +438,42 @@ class DatabaseService:
 
             # 3. Prepare Question and QuizSessionQuestion snapshots for single bulk flush + commit
             q_diff = diff if diff in ["easy", "medium", "hard"] else "medium"
+            candidate_source_ids = [
+                getattr(iq, "source_question_id", None)
+                for iq in internal_session.questions.values()
+                if getattr(iq, "source_question_id", None)
+            ]
+            valid_source_ids = set()
+            if candidate_source_ids:
+                valid_source_ids = {
+                    r[0] for r in db.query(Question.id).filter(Question.id.in_(candidate_source_ids)).all()
+                }
+
             q_rows: List[Question] = []
             sq_rows: List[QuizSessionQuestion] = []
+            used_q_ids = set()
             for order, (q_id, internal_q) in enumerate(internal_session.questions.items(), start=1):
                 is_mock_q = bool(getattr(internal_q, "is_mock", False))
-                q_uuid = str(uuid.uuid4())
-                q_rows.append(Question(
-                    id=q_uuid,
-                    subject_id=subject.id,
-                    topic_id=topic.id,
-                    question_text=internal_q.question,
-                    options=internal_q.options,
-                    correct_option=internal_q.correct_option,
-                    explanation=internal_q.explanation,
-                    difficulty=q_diff,
-                    question_type="conceptual",
-                    source_type="ai_generated",
-                    status="draft" if is_mock_q else "approved",
-                    is_active=False if is_mock_q else True,
-                ))
+                src_qid = getattr(internal_q, "source_question_id", None)
+                if src_qid and src_qid in valid_source_ids and src_qid not in used_q_ids:
+                    q_uuid = src_qid
+                else:
+                    q_uuid = str(uuid.uuid4())
+                    q_rows.append(Question(
+                        id=q_uuid,
+                        subject_id=subject.id,
+                        topic_id=topic.id,
+                        question_text=internal_q.question,
+                        options=internal_q.options,
+                        correct_option=internal_q.correct_option,
+                        explanation=internal_q.explanation,
+                        difficulty=q_diff,
+                        question_type="conceptual",
+                        source_type="ai_generated",
+                        status="draft" if is_mock_q else "approved",
+                        is_active=False if is_mock_q else True,
+                    ))
+                used_q_ids.add(q_uuid)
 
                 sq_rows.append(QuizSessionQuestion(
                     id=str(uuid.uuid4()),
@@ -471,8 +488,9 @@ class DatabaseService:
                     question_type_snapshot="conceptual",
                 ))
 
-            db.add_all(q_rows)
-            # Flush parent QuizSession + Questions in one batch before linking QuizSessionQuestion FKs
+            if q_rows:
+                db.add_all(q_rows)
+            # Flush parent QuizSession + new Questions in one batch before linking QuizSessionQuestion FKs
             db.flush()
             db.add_all(sq_rows)
 
@@ -488,6 +506,24 @@ class DatabaseService:
         finally:
             db.close()
 
+    def get_quiz_session_status(self, quiz_session_id: str) -> Optional[Dict[str, Optional[str]]]:
+        """Lightweight ownership and submission-state check for a quiz session."""
+        db = SessionLocal()
+        try:
+            row = (
+                db.query(QuizSession.user_id, QuizSession.status)
+                .filter_by(id=quiz_session_id)
+                .first()
+            )
+            if not row:
+                return None
+            return {"user_id": row[0], "status": row[1]}
+        except Exception as e:
+            logger.warning(f"Failed to check status for session '{quiz_session_id}': {e}")
+            return None
+        finally:
+            db.close()
+
     def persist_quiz_submission(
         self,
         quiz_session_id: str,
@@ -499,12 +535,17 @@ class DatabaseService:
     ) -> bool:
         """
         Updates session status to 'submitted', records score and student answers in PostgreSQL.
+        Guards against duplicate submissions so scores and QuizAnswer rows cannot be overwritten.
         """
         db = SessionLocal()
         try:
             session = db.query(QuizSession).filter_by(id=quiz_session_id).first()
             if not session:
                 logger.warning(f"Session '{quiz_session_id}' not found in PostgreSQL during submission.")
+                return False
+
+            if session.status == "submitted":
+                logger.warning(f"Session '{quiz_session_id}' already submitted; duplicate write blocked.")
                 return False
 
             if user_id:
@@ -607,17 +648,40 @@ class DatabaseService:
         topic_name: str,
         difficulty: str,
         limit: int = 50,
+        user_id: Optional[str] = None,
+        language: str = "Auto",
     ) -> List[InternalQuestion]:
         """
-        Retrieves pre-generated, randomized questions from PostgreSQL in a single JOIN query.
+        Retrieves unseen, approved pre-generated questions from PostgreSQL for a student,
+        deduplicated by question ID and normalized question text to prevent repetition.
         """
+        lang_clean = (language or "Auto").strip().lower()
+        if lang_clean not in ("auto", "english", "hindi"):
+            return []
+
         db = SessionLocal()
         try:
+            import re
             diff = difficulty.strip().lower()
             if diff not in ["easy", "medium", "hard"]:
                 diff = "medium"
 
-            questions = (
+            seen_ids = set()
+            seen_texts = set()
+            if user_id:
+                seen_rows = (
+                    db.query(QuizSessionQuestion.question_id, QuizSessionQuestion.question_text_snapshot)
+                    .join(QuizSession, QuizSessionQuestion.session_id == QuizSession.id)
+                    .filter(QuizSession.user_id == user_id)
+                    .all()
+                )
+                for qid_row, qtext_row in seen_rows:
+                    if qid_row:
+                        seen_ids.add(qid_row)
+                    if qtext_row:
+                        seen_texts.add(qtext_row.strip().lower())
+
+            query = (
                 db.query(Question)
                 .join(Subject, Question.subject_id == Subject.id)
                 .join(Topic, Question.topic_id == Topic.id)
@@ -631,14 +695,38 @@ class DatabaseService:
                     ~Question.question_text.ilike("%last-in, first-out%"),
                     ~Question.question_text.ilike("%which oop principle%"),
                 )
-                .order_by(func.random())
-                .limit(limit)
-                .all()
             )
+            if 0 < len(seen_ids) <= 500:
+                query = query.filter(~Question.id.in_(seen_ids))
 
-            result = []
-            for idx, q in enumerate(questions, start=1):
+            fetch_limit = min(max(limit * 3, 60), 150)
+            questions = query.order_by(func.random()).limit(fetch_limit).all()
+
+            result: List[InternalQuestion] = []
+            picked_texts = set()
+            devanagari_re = re.compile(r"[\u0900-\u097F]")
+
+            for q in questions:
+                if len(result) >= limit:
+                    break
+                if q.id in seen_ids:
+                    continue
+                q_norm = (q.question_text or "").strip().lower()
+                if not q_norm or q_norm in seen_texts or q_norm in picked_texts:
+                    continue
+
+                is_devanagari = bool(devanagari_re.search(q.question_text or ""))
+                if lang_clean == "hindi" and not is_devanagari:
+                    continue
+                if lang_clean == "english" and is_devanagari:
+                    continue
+
                 clean_opts = q.options if isinstance(q.options, dict) else {}
+                if len(clean_opts) < 4:
+                    continue
+
+                picked_texts.add(q_norm)
+                idx = len(result) + 1
                 result.append(
                     InternalQuestion(
                         id=f"q_{idx}",
@@ -646,6 +734,7 @@ class DatabaseService:
                         options=clean_opts,
                         correct_option=q.correct_option or "A",
                         explanation=q.explanation or f"Option {q.correct_option} is the verified correct answer.",
+                        source_question_id=q.id,
                     )
                 )
             return result

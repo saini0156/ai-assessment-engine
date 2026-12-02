@@ -220,6 +220,7 @@ def shuffle_question_options(q):
         id=q.id, question=q.question, options=new_opts, correct_option=new_correct,
         explanation=remap_option_letters(q.explanation or "", mapping),
         is_mock=getattr(q, "is_mock", False),
+        source_question_id=getattr(q, "source_question_id", None),
     )
 
 # ======================================================================================
@@ -935,6 +936,7 @@ class LLMService:
         context: Optional[str] = None,
         is_full_syllabus: bool = False,
         mode: str = "hybrid",
+        user_id: Optional[str] = None,
     ) -> InternalQuizSession:
         """
         High-Performance Hybrid Quiz Generator (Question Bank + Parallel AI Fallback + Notes Grounding).
@@ -1026,44 +1028,48 @@ class LLMService:
         # ---------------------------------------------------------
         # Case B: Single Topic / Standard Quiz Mode
         # ---------------------------------------------------------
-        notes_context = context if mode_clean != "ai" else None
-        if not notes_context and mode_clean != "ai" and db_service:
-            try:
-                notes_context = db_service.get_notes_for_topic(subject, topic)
-                if notes_context:
-                    logger.info("Retrieved %d characters of notes context for '%s' -> '%s'.", len(notes_context), subject, topic)
-            except Exception as e_notes:
-                logger.warning("Could not fetch notes from DB: %s", e_notes)
-
         all_questions: List[InternalQuestion] = []
 
-        # Tier 0: Check existing Question Bank in PostgreSQL ($0 cost, 0ms latency)
-        if not force_fresh and db_service:
+        # Tier 0: Check unseen Question Bank in PostgreSQL first (skip notes/AI if bank fills count)
+        if not force_fresh and not context and db_service:
             try:
-                # Fetch up to 3x count from bank so we can randomly sample unique questions
                 bank_qs = db_service.get_bank_questions(
                     subject_name=subject,
                     topic_name=topic,
                     difficulty=difficulty,
-                    limit=count * 3
+                    limit=count * 2,
+                    user_id=user_id,
+                    language=language,
                 )
                 if bank_qs:
                     sample_size = min(count, len(bank_qs))
                     sampled = random.sample(bank_qs, sample_size)
-                    logger.info("Randomly sampled %d questions from %d bank candidates.", sample_size, len(bank_qs))
+                    logger.info("Sampled %d unseen questions from %d bank candidates.", sample_size, len(bank_qs))
                     all_questions.extend(sampled)
             except Exception as e_bank:
                 logger.warning("Question Bank lookup error: %s", e_bank)
 
-        # Fetch recent questions from DB to enforce anti-repetition across different user sessions
-        recent_questions: List[str] = []
-        if db_service:
-            try:
-                recent_questions = db_service.get_recent_question_texts(subject, topic, limit=12)
-            except Exception as e_rec:
-                logger.warning("Could not fetch recent questions: %s", e_rec)
-
         needed = count - len(all_questions)
+
+        notes_context = context if mode_clean != "ai" else None
+        recent_questions: List[str] = []
+        if needed > 0:
+            if not notes_context and mode_clean != "ai" and db_service:
+                try:
+                    notes_context = db_service.get_notes_for_topic(subject, topic)
+                    if notes_context:
+                        logger.info("Retrieved %d characters of notes context for '%s' -> '%s'.", len(notes_context), subject, topic)
+                except Exception as e_notes:
+                    logger.warning("Could not fetch notes from DB: %s", e_notes)
+
+            # Avoid both recently asked DB questions and any questions already picked from bank
+            if db_service:
+                try:
+                    recent_questions = db_service.get_recent_question_texts(subject, topic, limit=12)
+                except Exception as e_rec:
+                    logger.warning("Could not fetch recent questions: %s", e_rec)
+            bank_texts = [q.question for q in all_questions if q.question]
+            recent_questions = list(dict.fromkeys(bank_texts + recent_questions))[:15]
 
         # Tier 1: Generate remaining deficit in parallel batches of 5 with notes grounding
         if needed > 0:
@@ -1145,6 +1151,8 @@ class LLMService:
                 options=sq.options,
                 correct_option=sq.correct_option,
                 explanation=sq.explanation.strip(),
+                is_mock=getattr(sq, "is_mock", False),
+                source_question_id=getattr(sq, "source_question_id", None),
             )
 
         # If pool had fewer questions than count, fill remainder safely in micro-batches
