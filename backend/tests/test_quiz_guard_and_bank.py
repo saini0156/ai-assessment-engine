@@ -1,0 +1,250 @@
+import uuid
+from unittest.mock import patch
+
+from app.models.question import Question
+from app.models.quiz_answer import QuizAnswer
+from app.models.quiz_session import QuizSession
+from app.models.quiz_session_question import QuizSessionQuestion
+from app.models.schemas import InternalQuestion
+from app.models.subject import Subject
+from app.models.topic import Topic
+from app.models.user import User
+from app.services.auth_service import create_access_token, hash_password
+from app.services.db_service import db_service
+from app.services.llm_service import llm_service
+
+
+def _make_user(db, name="Student One", role="student"):
+    uid = str(uuid.uuid4())
+    user = User(
+        id=uid,
+        full_name=name,
+        email=f"u_{uid[:8]}@example.com",
+        hashed_password=hash_password("pass123"),
+        role=role,
+        is_active=True,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def _auth_header(user):
+    token = create_access_token({"sub": user.id, "email": user.email, "role": user.role})
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _seed_bank_questions(db, owner_id: str, subject_name: str, topic_name: str, count: int = 10, hindi: bool = False):
+    subj = db.query(Subject).filter_by(name=subject_name).first()
+    if not subj:
+        subj = Subject(
+            id=str(uuid.uuid4()),
+            name=subject_name,
+            description="Test subject",
+            created_by=owner_id,
+            is_published=True,
+        )
+        db.add(subj)
+        db.flush()
+
+    topic = db.query(Topic).filter_by(subject_id=subj.id, name=topic_name).first()
+    if not topic:
+        topic = Topic(
+            id=str(uuid.uuid4()),
+            subject_id=subj.id,
+            name=topic_name,
+            summary="Test topic",
+            subtopics=[],
+            source_type="manual",
+            is_approved=True,
+        )
+        db.add(topic)
+        db.flush()
+
+    rows = []
+    for i in range(1, count + 1):
+        prefix = "भचक्र प्रश्न" if hindi else "Bank Question"
+        rows.append(
+            Question(
+                id=str(uuid.uuid4()),
+                subject_id=subj.id,
+                topic_id=topic.id,
+                question_text=f"{prefix} #{i} about {topic_name}?",
+                options={"A": f"Opt A{i}", "B": f"Opt B{i}", "C": f"Opt C{i}", "D": f"Opt D{i}"},
+                correct_option="A",
+                explanation=f"Explanation for {i}",
+                difficulty="medium",
+                question_type="conceptual",
+                source_type="ai_generated",
+                status="approved",
+                is_active=True,
+            )
+        )
+    db.add_all(rows)
+    db.commit()
+    return subj, topic
+
+
+def test_duplicate_submit_blocked_and_cross_user_forbidden(client, db):
+    user_a = _make_user(db, "Student A")
+    user_b = _make_user(db, "Student B")
+    _seed_bank_questions(db, user_a.id, f"SubGuard_{uuid.uuid4().hex[:6]}", "GuardTopic", count=4)
+    subj = db.query(Subject).filter(Subject.created_by == user_a.id).first()
+
+    gen_resp = client.post(
+        "/api/v1/quiz/generate",
+        headers=_auth_header(user_a),
+        json={"subject": subj.name, "topic": "GuardTopic", "count": 4, "difficulty": "Medium"},
+    )
+    assert gen_resp.status_code == 200
+    session_id = gen_resp.json()["quiz_session_id"]
+
+    # User B cannot submit User A's session
+    cross_resp = client.post(
+        "/api/v1/quiz/submit",
+        headers=_auth_header(user_b),
+        json={"quiz_session_id": session_id, "answers": {"q_1": "A"}},
+    )
+    assert cross_resp.status_code == 403
+
+    # User A submits once -> 200 OK
+    sub1 = client.post(
+        "/api/v1/quiz/submit",
+        headers=_auth_header(user_a),
+        json={"quiz_session_id": session_id, "answers": {"q_1": "A", "q_2": "B"}},
+    )
+    assert sub1.status_code == 200
+    first_score = sub1.json()["score_percentage"]
+
+    ans_count_before = (
+        db.query(QuizAnswer)
+        .join(QuizSessionQuestion, QuizAnswer.session_question_id == QuizSessionQuestion.id)
+        .filter(QuizSessionQuestion.session_id == session_id)
+        .count()
+    )
+    assert ans_count_before == 4
+
+    # User A tries to re-submit same session -> 409 Conflict, no duplicate answers
+    sub2 = client.post(
+        "/api/v1/quiz/submit",
+        headers=_auth_header(user_a),
+        json={"quiz_session_id": session_id, "answers": {"q_1": "C"}},
+    )
+    assert sub2.status_code == 409
+
+    # Atomic DB layer also rejects duplicate persist_quiz_submission
+    assert db_service.persist_quiz_submission(session_id, 100.0, {"q_1": "A"}, user_id=user_a.id) is False
+
+    db.expire_all()
+    qs = db.query(QuizSession).filter_by(id=session_id).first()
+    assert qs.score_percentage == first_score
+    ans_count_after = (
+        db.query(QuizAnswer)
+        .join(QuizSessionQuestion, QuizAnswer.session_question_id == QuizSessionQuestion.id)
+        .filter(QuizSessionQuestion.session_id == session_id)
+        .count()
+    )
+    assert ans_count_after == 4
+
+
+def test_smart_question_bank_per_user_unseen_no_duplication(client, db):
+    user_1 = _make_user(db, "Bank Student 1")
+    user_2 = _make_user(db, "Bank Student 2")
+    subj_name = f"SmartBankSub_{uuid.uuid4().hex[:6]}"
+    topic_name = "Binary Trees"
+    subj, _ = _seed_bank_questions(db, user_1.id, subj_name, topic_name, count=10)
+
+    initial_q_count = db.query(Question).filter_by(subject_id=subj.id).count()
+    assert initial_q_count == 10
+
+    def _fail_if_ai_called(*args, **kwargs):
+        raise AssertionError("AI should NOT be called when unseen bank questions satisfy count!")
+
+    # 1. User 1 takes first 5-question quiz -> 0 AI calls, 5 distinct questions, 0 new Question rows
+    with patch.object(llm_service, "_generate_chunk", side_effect=_fail_if_ai_called):
+        r1 = client.post(
+            "/api/v1/quiz/generate",
+            headers=_auth_header(user_1),
+            json={"subject": subj_name, "topic": topic_name, "count": 5, "difficulty": "Medium"},
+        )
+    assert r1.status_code == 200
+    qs_1 = {q["question"] for q in r1.json()["questions"]}
+    assert len(qs_1) == 5
+    assert db.query(Question).filter_by(subject_id=subj.id).count() == 10
+
+    # 2. User 1 takes second 5-question quiz -> gets OTHER 5 unseen questions, still 0 AI calls!
+    with patch.object(llm_service, "_generate_chunk", side_effect=_fail_if_ai_called):
+        r2 = client.post(
+            "/api/v1/quiz/generate",
+            headers=_auth_header(user_1),
+            json={"subject": subj_name, "topic": topic_name, "count": 5, "difficulty": "Medium"},
+        )
+    assert r2.status_code == 200
+    qs_2 = {q["question"] for q in r2.json()["questions"]}
+    assert len(qs_2) == 5
+    assert qs_1.isdisjoint(qs_2)
+    assert db.query(Question).filter_by(subject_id=subj.id).count() == 10
+
+    # 3. User 2 takes 5-question quiz -> User 2 has seen 0, so gets bank instantly with 0 AI calls!
+    with patch.object(llm_service, "_generate_chunk", side_effect=_fail_if_ai_called):
+        r_u2 = client.post(
+            "/api/v1/quiz/generate",
+            headers=_auth_header(user_2),
+            json={"subject": subj_name, "topic": topic_name, "count": 5, "difficulty": "Medium"},
+        )
+    assert r_u2.status_code == 200
+    assert len(r_u2.json()["questions"]) == 5
+
+    # 4. User 1 has exhausted all 10 bank questions -> third quiz generates fresh via AI cleanly
+    fresh_ai_batch = [
+        InternalQuestion(
+            id=f"ai_{i}",
+            question=f"Fresh AI Binary Tree Question #{i}?",
+            options={"A": "A1", "B": "B1", "C": "C1", "D": "D1"},
+            correct_option="C",
+            explanation="Fresh AI explanation",
+        )
+        for i in range(1, 6)
+    ]
+    with patch.object(llm_service, "_generate_chunk", return_value=fresh_ai_batch) as mock_chunk:
+        r3 = client.post(
+            "/api/v1/quiz/generate",
+            headers=_auth_header(user_1),
+            json={"subject": subj_name, "topic": topic_name, "count": 5, "difficulty": "Medium"},
+        )
+    assert r3.status_code == 200
+    mock_chunk.assert_called_once()
+    qs_3 = {q["question"] for q in r3.json()["questions"]}
+    assert qs_3.isdisjoint(qs_1 | qs_2)
+    # 5 newly generated AI questions saved to bank for future students
+    assert db.query(Question).filter_by(subject_id=subj.id).count() == 15
+
+    # 5. User 2 explicitly sets fresh=True -> bypasses bank and uses AI
+    with patch.object(llm_service, "_generate_chunk", return_value=fresh_ai_batch) as mock_fresh:
+        r_fresh = client.post(
+            "/api/v1/quiz/generate",
+            headers=_auth_header(user_2),
+            json={"subject": subj_name, "topic": topic_name, "count": 5, "difficulty": "Medium", "fresh": True},
+        )
+    assert r_fresh.status_code == 200
+    mock_fresh.assert_called_once()
+
+
+def test_bank_language_filtering(db):
+    user = _make_user(db, "Lang Filter User")
+    subj_name = f"LangBank_{uuid.uuid4().hex[:6]}"
+    topic_name = "MixTopic"
+    _seed_bank_questions(db, user.id, subj_name, topic_name, count=3, hindi=True)
+    _seed_bank_questions(db, user.id, subj_name, topic_name, count=3, hindi=False)
+
+    hindi_qs = db_service.get_bank_questions(subj_name, topic_name, "Medium", limit=10, user_id=user.id, language="Hindi")
+    assert len(hindi_qs) == 3
+    assert all("भचक्र" in q.question for q in hindi_qs)
+
+    eng_qs = db_service.get_bank_questions(subj_name, topic_name, "Medium", limit=10, user_id=user.id, language="English")
+    assert len(eng_qs) == 3
+    assert all("Bank Question" in q.question for q in eng_qs)
+
+    other_qs = db_service.get_bank_questions(subj_name, topic_name, "Medium", limit=10, user_id=user.id, language="Spanish")
+    assert other_qs == []

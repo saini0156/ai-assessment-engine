@@ -43,8 +43,8 @@ def generate_quiz(
     """
     user_mode = getattr(request, "mode", "hybrid")
 
-    # Generate fresh AI questions by default so every student receives a unique quiz
-    force_fresh = not getattr(request, "use_bank", False)
+    # Use smart per-user unseen Question Bank by default; set fresh=True to bypass bank
+    force_fresh = bool(getattr(request, "fresh", False))
 
     internal_session = llm_service.generate_quiz(
         subject=request.subject,
@@ -58,6 +58,7 @@ def generate_quiz(
         or request.topic.strip().lower()
         in ["all topics", "full syllabus", "all", "entire syllabus"],
         mode=user_mode,
+        user_id=current_user.id if current_user else None,
     )
 
     # Store securely in server-side session store
@@ -96,82 +97,118 @@ def submit_quiz(
     current_user: User = Depends(get_current_user),
 ):
     """Submit student answers, grade the test, and release answer keys and explanations.
-    Saves the attempt against the logged-in user's user_id when authenticated.
+    Guards against duplicate submissions and cross-user submissions.
     """
-    session = session_store.get_session(request.quiz_session_id)
-    if not session:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Quiz session '{request.quiz_session_id}' not found or has expired.",
-        )
-
-    correct_count = 0
-    total_questions = len(session.questions)
-    reviews = []
-
-    for q_id, internal_q in session.questions.items():
-        user_answer = request.answers.get(q_id)
-        is_correct = (
-            user_answer.strip().upper() == internal_q.correct_option.strip().upper()
-            if user_answer
-            else False
-        )
-        if is_correct:
-            correct_count += 1
-
-        user_choice_key = user_answer.strip().upper() if user_answer else None
-        correct_choice_key = internal_q.correct_option.strip().upper() if internal_q.correct_option else ""
-        selected_text = internal_q.options.get(user_choice_key) if user_choice_key else None
-        correct_text = internal_q.options.get(correct_choice_key)
-
-        reviews.append(
-            QuestionReview(
-                question_id=q_id,
-                question=internal_q.question,
-                options=internal_q.options,
-                selected_option=user_answer,
-                selected_option_text=selected_text,
-                correct_option=internal_q.correct_option,
-                correct_option_text=correct_text,
-                is_correct=is_correct,
-                explanation=internal_q.explanation,
+    submit_lock = session_store.get_submit_lock(request.quiz_session_id)
+    with submit_lock:
+        if session_store.is_submitted(request.quiz_session_id):
+            raise HTTPException(
+                status_code=409,
+                detail="This quiz session has already been submitted.",
             )
+
+        if db_service:
+            db_state = db_service.get_quiz_session_status(request.quiz_session_id)
+            if db_state:
+                owner_id = db_state.get("user_id")
+                if owner_id and owner_id != "demo-student-id" and owner_id != current_user.id:
+                    raise HTTPException(
+                        status_code=403,
+                        detail="You are not authorized to submit this quiz session.",
+                    )
+                if db_state.get("status") == "submitted":
+                    session_store.mark_submitted(request.quiz_session_id)
+                    raise HTTPException(
+                        status_code=409,
+                        detail="This quiz session has already been submitted.",
+                    )
+
+        session = session_store.get_session(request.quiz_session_id)
+        if not session:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Quiz session '{request.quiz_session_id}' not found or has expired.",
+            )
+
+        correct_count = 0
+        total_questions = len(session.questions)
+        reviews = []
+
+        for q_id, internal_q in session.questions.items():
+            user_answer = request.answers.get(q_id)
+            is_correct = (
+                user_answer.strip().upper() == internal_q.correct_option.strip().upper()
+                if user_answer
+                else False
+            )
+            if is_correct:
+                correct_count += 1
+
+            user_choice_key = user_answer.strip().upper() if user_answer else None
+            correct_choice_key = internal_q.correct_option.strip().upper() if internal_q.correct_option else ""
+            selected_text = internal_q.options.get(user_choice_key) if user_choice_key else None
+            correct_text = internal_q.options.get(correct_choice_key)
+
+            reviews.append(
+                QuestionReview(
+                    question_id=q_id,
+                    question=internal_q.question,
+                    options=internal_q.options,
+                    selected_option=user_answer,
+                    selected_option_text=selected_text,
+                    correct_option=internal_q.correct_option,
+                    correct_option_text=correct_text,
+                    is_correct=is_correct,
+                    explanation=internal_q.explanation,
+                )
+            )
+
+        score_percentage = (
+            round((correct_count / total_questions) * 100, 1) if total_questions > 0 else 0.0
         )
 
-    score_percentage = (
-        round((correct_count / total_questions) * 100, 1) if total_questions > 0 else 0.0
-    )
+        # Encouraging feedback based on performance
+        if score_percentage >= 90:
+            feedback = "Outstanding! You demonstrated strong mastery of this topic."
+        elif score_percentage >= 70:
+            feedback = "Great job! A solid grasp of the core concepts with minor areas to polish."
+        elif score_percentage >= 50:
+            feedback = "Good effort! Review the missed questions with the AI tutor to boost your understanding."
+        else:
+            feedback = "Keep practicing! Use the 'Explain My Mistake' tutor on the questions you missed to master these fundamentals."
 
-    # Encouraging feedback based on performance
-    if score_percentage >= 90:
-        feedback = "Outstanding! You demonstrated strong mastery of this topic."
-    elif score_percentage >= 70:
-        feedback = "Great job! A solid grasp of the core concepts with minor areas to polish."
-    elif score_percentage >= 50:
-        feedback = "Good effort! Review the missed questions with the AI tutor to boost your understanding."
-    else:
-        feedback = "Keep practicing! Use the 'Explain My Mistake' tutor on the questions you missed to master these fundamentals."
+        if db_service:
+            try:
+                recorded = db_service.record_quiz_submission(
+                    quiz_session_id=session.quiz_session_id,
+                    answers=request.answers,
+                    reviews=reviews,
+                    score_percentage=score_percentage,
+                    user_id=current_user.id if current_user else None,
+                )
+                if not recorded:
+                    post_state = db_service.get_quiz_session_status(session.quiz_session_id)
+                    if post_state and post_state.get("status") == "submitted":
+                        session_store.mark_submitted(session.quiz_session_id)
+                        raise HTTPException(
+                            status_code=409,
+                            detail="This quiz session has already been submitted.",
+                        )
+            except HTTPException:
+                raise
+            except Exception as e:
+                logger.exception("Failed to record quiz submission to database: %s", e)
 
-    if db_service:
-        try:
-            db_service.record_quiz_submission(
-                quiz_session_id=session.quiz_session_id,
-                answers=request.answers,
-                reviews=reviews,
-                score_percentage=score_percentage,
-                user_id=current_user.id if current_user else None,
-            )
-        except Exception as e:
-            logger.exception("Failed to record quiz submission to database: %s", e)
+        session_store.mark_submitted(session.quiz_session_id)
 
-    return QuizSubmitResponse(
-        quiz_session_id=session.quiz_session_id,
-        score_percentage=score_percentage,
-        correct_count=correct_count,
-        total_questions=total_questions,
-        reviews=reviews,
-        ai_feedback=feedback,
-    )
+        return QuizSubmitResponse(
+            quiz_session_id=session.quiz_session_id,
+            score_percentage=score_percentage,
+            correct_count=correct_count,
+            total_questions=total_questions,
+            reviews=reviews,
+            ai_feedback=feedback,
+        )
 
 @router.get("/history", response_model=List[Any])
 def get_quiz_history(
