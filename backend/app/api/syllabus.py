@@ -1,7 +1,9 @@
 import logging
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, status
+from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, status
 from starlette.concurrency import run_in_threadpool
 from app.models.schemas import SyllabusUploadResponse
+from app.models.user import User
+from app.services.auth_service import get_current_admin
 from app.services.pdf_service import pdf_service
 from app.services.llm_service import llm_service
 
@@ -35,6 +37,7 @@ def get_subjects():
 async def upload_syllabus_pdf(
     subject: str = Form(..., description="Subject name, e.g. 'Computer Science'"),
     file: UploadFile = File(..., description="Syllabus PDF file"),
+    current_admin: User = Depends(get_current_admin),
 ):
     """
     Upload a syllabus PDF. Extracts text using pypdf and uses AI to extract topics and subtopics.

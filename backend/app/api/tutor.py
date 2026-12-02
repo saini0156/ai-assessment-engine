@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from app.models.schemas import (
     TutorExplainRequest,
     TutorExplainResponse,
@@ -6,6 +6,8 @@ from app.models.schemas import (
     TutorTranslateRequest,
     TutorTranslateResponse,
 )
+from app.models.user import User
+from app.services.auth_service import get_current_user
 from app.services.llm_service import llm_service
 
 router = APIRouter(prefix="/tutor", tags=["AI Tutor"])
@@ -24,7 +26,10 @@ def list_tutor_languages():
 
 
 @router.post("/explain", response_model=TutorExplainResponse)
-def explain_mistake(request: TutorExplainRequest):
+def explain_mistake(
+    request: TutorExplainRequest,
+    current_user: User = Depends(get_current_user),
+):
     """
     AI Tutor: Explain My Mistake.
     Provides an intuitive simplified explanation, a memorable mnemonic, and a real-world analogy
@@ -46,7 +51,10 @@ def explain_mistake(request: TutorExplainRequest):
 
 
 @router.post("/translate", response_model=TutorTranslateResponse)
-def translate_tutor_content(request: TutorTranslateRequest):
+def translate_tutor_content(
+    request: TutorTranslateRequest,
+    current_user: User = Depends(get_current_user),
+):
     """
     AI Tutor Translator: Translates tutor explanations, memory tips, analogies,
     questions, or custom text into any requested language while preserving LaTeX math formulas.
