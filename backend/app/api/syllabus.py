@@ -1,5 +1,6 @@
 import logging
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, status
+from starlette.concurrency import run_in_threadpool
 from app.models.schemas import SyllabusUploadResponse
 from app.services.pdf_service import pdf_service
 from app.services.llm_service import llm_service
@@ -65,7 +66,9 @@ async def upload_syllabus_pdf(
         pages_dict = {}
         if file.filename.lower().endswith(".pdf"):
             try:
-                cleaned_text, total_pages, pages_dict = pdf_service.extract_text_and_pages(content_bytes)
+                cleaned_text, total_pages, pages_dict = await run_in_threadpool(
+                    pdf_service.extract_text_and_pages, content_bytes
+                )
             except ValueError as ve:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -81,12 +84,13 @@ async def upload_syllabus_pdf(
             cleaned_text = f"Syllabus for {subject} covering foundational concepts."
             pages_dict = {1: cleaned_text}
 
-        topics = llm_service.extract_topics(subject=subject, text=cleaned_text)
+        topics = await run_in_threadpool(llm_service.extract_topics, subject=subject, text=cleaned_text)
 
         # Persist syllabus document, text chunks, and extracted topics to PostgreSQL database
         if db_service:
             try:
-                db_service.persist_uploaded_syllabus(
+                await run_in_threadpool(
+                    db_service.persist_uploaded_syllabus,
                     subject_name=subject,
                     file_name=file.filename,
                     file_bytes=content_bytes,

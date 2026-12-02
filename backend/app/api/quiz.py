@@ -33,7 +33,7 @@ from app.services.feedback_service import FeedbackService
 feedback_service = FeedbackService()
 
 @router.post("/generate", response_model=QuizGenerateResponse)
-async def generate_quiz(
+def generate_quiz(
     request: QuizGenerateRequest,
     current_user: User = Depends(get_current_user),
 ):
@@ -41,14 +41,7 @@ async def generate_quiz(
     ZERO-LEAK SECURITY: Correct answers and explanations are stored in backend memory
     and NEVER sent to the client browser until submission.
     """
-    # Generate full quiz session with internal answer keys and notes grounding
     user_mode = getattr(request, "mode", "hybrid")
-    has_notes = bool(getattr(request, "context", None))
-    if not has_notes and db_service and user_mode != "ai":
-        try:
-            has_notes = bool(db_service.get_notes_for_topic(request.subject, request.topic))
-        except Exception:
-            has_notes = False
 
     # Generate fresh AI questions by default so every student receives a unique quiz
     force_fresh = not getattr(request, "use_bank", False)
@@ -98,7 +91,7 @@ async def generate_quiz(
     )
 
 @router.post("/submit", response_model=QuizSubmitResponse)
-async def submit_quiz(
+def submit_quiz(
     request: QuizSubmitRequest,
     current_user: User = Depends(get_current_user),
 ):
@@ -209,7 +202,7 @@ def get_my_quiz_history(
     return db_service.get_user_quiz_history(user_id=current_user.id)
 
 @router.get("/{quiz_session_id}", response_model=QuizGenerateResponse)
-async def get_quiz_by_id(quiz_session_id: str):
+def get_quiz_by_id(quiz_session_id: str):
     """Fetch an active quiz by ID.
     ZERO-LEAK SECURITY: Returns public questions ONLY (no answers, no explanations).
     Allows quizzes to be shareable and refresh-proof.
@@ -240,7 +233,7 @@ async def get_quiz_by_id(quiz_session_id: str):
 # Feedback endpoint
 # ---------------------------------------------------------------------
 @router.post("/{quiz_session_id}/feedback", response_model=dict)
-async def submit_question_feedback(
+def submit_question_feedback(
     quiz_session_id: str,
     payload: QuizFeedbackCreate,
     current_user: Optional[User] = Depends(get_optional_current_user),
@@ -257,6 +250,6 @@ async def submit_question_feedback(
 
 
 @router.get("/{quiz_session_id}/feedback", response_model=List[dict])
-async def get_quiz_feedback(quiz_session_id: str):
+def get_quiz_feedback(quiz_session_id: str):
     """Retrieve feedback records for a given quiz session."""
     return feedback_service.list_feedback(quiz_session_id)

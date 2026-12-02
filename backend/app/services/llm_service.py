@@ -538,12 +538,12 @@ class LLMService:
             raise RuntimeError("No Gemini API keys configured.")
 
         last_error = None
-        # Active Gemini models: prioritize ultra-fast low-latency models first (~1.5s response)
+        # Active Gemini models: prioritize verified low-latency models first (~0.9s-1.1s)
         gemini_models = [
             "gemini-flash-lite-latest",
             "gemini-3.1-flash-lite",
-            "gemini-3.8-flash",
             "gemini-flash-latest",
+            "gemini-3.8-flash",
         ]
 
         for gemini_model in gemini_models:
@@ -566,7 +566,9 @@ class LLMService:
                             "maxOutputTokens": 3072,
                         }
                     }
-                    resp = self._groq_client.post(url, json=payload, headers=headers, timeout=12.0)
+                    resp = self._groq_client.post(
+                        url, json=payload, headers=headers, timeout=httpx.Timeout(12.0, connect=4.0)
+                    )
 
                     if resp.status_code == 404:
                         logger.warning("Gemini model %s returned 404 Not Found. Marking dead and skipping remaining keys.", gemini_model)
@@ -578,11 +580,9 @@ class LLMService:
                         continue  # Rotate to next key immediately
 
                     if resp.status_code == 503:
-                        logger.warning("Gemini REST model %s on key %s overloaded (503). Retrying in 1.5s...", gemini_model, masked)
-                        time.sleep(1.5)
-                        resp = self._groq_client.post(url, json=payload, headers=headers, timeout=12.0)
-                        if resp.status_code == 503:
-                            continue  # Try next key on persistent 503
+                        logger.warning("Gemini model %s overloaded (503). Cooldown 60s and switching model...", gemini_model)
+                        mark_model_dead(gemini_model, duration=60.0)
+                        break  # Immediately move to next healthy model instead of sleeping across keys!
 
                     resp.raise_for_status()
                     data = resp.json()
