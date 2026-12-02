@@ -81,97 +81,9 @@ class MockAIEngine:
         combined = f"{subject} {topic}".lower()
         diff = (difficulty or "Medium").capitalize()
 
-        # 0. Hindi Question Bank (strictly scoped to Math / Science topics; other Hindi topics use subject-aware Hindi pool)
+        # 0. Hindi Question Bank (clean topic-grounded fallback without hardcoded Class 10 Math/Physics clutter)
         is_hindi = bool(re.search(r'[\u0900-\u097F]', f"{subject} {topic}")) or "hindi" in combined
         is_astro_domain = any(k in combined for k in ["astro", "jyotish", "ज्योतिष", "panchang", "पंचांग", "कुंडली"])
-        is_hindi_math_science = any(
-            k in combined
-            for k in [
-                "math", "गणित", "संख्या", "समीकरण", "त्रिकोणमिति", "बहुपद",
-                "physic", "science", "chem", "bio", "विज्ञान", "भौतिक", "रसायन", "प्रकाश", "विद्युत", "लेंस", "class x", "class 10",
-            ]
-        ) and not is_astro_domain
-
-        if is_hindi and is_hindi_math_science:
-            return [
-                {
-                    "question": "यदि किसी द्विघात समीकरण ax^2 + bx + c = 0 का विविक्तकर (b^2 - 4ac) शून्य से बड़ा (> 0) हो, तो मूलों की प्रकृति कैसी होगी?",
-                    "options": {"A": "दो भिन्न वास्तविक मूल", "B": "दो बराबर वास्तविक मूल", "C": "कोई वास्तविक मूल नहीं", "D": "अवास्तविक (काल्पनिक) मूल"},
-                    "correct_option": "A",
-                    "explanation": "जब विविक्तकर (D > 0) धनात्मक होता है, तो द्विघात सूत्र के अनुसार दो भिन्न वास्तविक मूल प्राप्त होते हैं।"
-                },
-                {
-                    "question": "किसी वास्तविक कोण x के लिए sin^2(x) + cos^2(x) का मान क्या होगा?",
-                    "options": {"A": "0", "B": "1", "C": "tan(x)", "D": "2"},
-                    "correct_option": "B",
-                    "explanation": "sin^2(x) + cos^2(x) = 1 त्रिकोणमिति की मूलभूत सर्वसमिका है।"
-                },
-                {
-                    "question": "समतल दर्पण की फोकस दूरी (Focal Length) कितनी होती है?",
-                    "options": {"A": "शून्य", "B": "अनंत (Infinite)", "C": "25 सेमी", "D": "-25 सेमी"},
-                    "correct_option": "B",
-                    "explanation": "समतल दर्पण की वक्रता त्रिज्या अनंत होती है, इसलिए इसकी फोकस दूरी भी अनंत (Infinity) होती है।"
-                },
-                {
-                    "question": "विद्युत विभवांतर (Electric Potential Difference) का SI मात्रक क्या है?",
-                    "options": {"A": "एम्पीयर (Ampere)", "B": "वोल्ट (Volt)", "C": "ओम (Ohm)", "D": "जूल (Joule)"},
-                    "correct_option": "B",
-                    "explanation": "विद्युत विभवांतर का SI मात्रक 'वोल्ट' (V) है। 1 वोल्ट = 1 जूल प्रति कूलॉम होता है।"
-                },
-                {
-                    "question": "प्रकाश के अपवर्तन के दौरान जब प्रकाश की किरण विरल माध्यम से सघन माध्यम में प्रवेश करती है, तो वह:",
-                    "options": {
-                        "A": "अभिलंब की ओर झुकती है",
-                        "B": "अभिलंब से दूर हटती है",
-                        "C": "सीधे बिना मुड़े निकल जाती है",
-                        "D": "परावर्तित होकर वापस लौट जाती है"
-                    },
-                    "correct_option": "A",
-                    "explanation": "जब प्रकाश विरल माध्यम से सघन माध्यम में जाता है, तो चाल कम होने के कारण अभिलंब की ओर झुक जाता है।"
-                },
-                {
-                    "question": "ओम के नियम (Ohm's Law) के अनुसार विभवांतर (V) और धारा (I) के बीच सही संबंध क्या है?",
-                    "options": {"A": "V = I * R", "B": "V = I / R", "C": "V = R / I", "D": "V = I + R"},
-                    "correct_option": "A",
-                    "explanation": "ओम के नियम के अनुसार एक निश्चित ताप पर चालक के सिरों का विभवांतर उसमें प्रवाहित धारा के समानुपाती होता है (V = IR)।"
-                },
-                {
-                    "question": "एक लेंस की क्षमता (Power of Lens) +2.0 D है। इसकी फोकस दूरी क्या होगी?",
-                    "options": {"A": "+0.5 मीटर", "B": "+2.0 मीटर", "C": "-0.5 मीटर", "D": "+50 मीटर"},
-                    "correct_option": "A",
-                    "explanation": "लेंस की क्षमता P = 1/f (मीटर में) होती है। f = 1/2 = +0.5 मीटर (50 सेमी)।"
-                },
-                {
-                    "question": "अंकगणित की आधारभूत प्रमेय के अनुसार प्रत्येक भाज्य संख्या को किस रूप में व्यक्त किया जा सकता है?",
-                    "options": {"A": "अभाज्य संख्याओं के गुणनफल के रूप में", "B": "सम संख्याओं के योग के रूप में", "C": "विषम संख्याओं के रूप में", "D": "परिमेय संख्याओं के रूप में"},
-                    "correct_option": "A",
-                    "explanation": "अंकगणित की आधारभूत प्रमेय के अनुसार प्रत्येक भाज्य संख्या को अभाज्य संख्याओं के गुणनफल के रूप में व्यक्त किया जा सकता है।"
-                },
-                {
-                    "question": "समांतर श्रेणी (AP) 2, 7, 12, ... का 10-वां पद क्या होगा?",
-                    "options": {"A": "47", "B": "42", "C": "52", "D": "37"},
-                    "correct_option": "A",
-                    "explanation": "प्रथम पद a = 2, सार्व अंतर d = 5। 10-वां पद a_10 = 2 + (10 - 1)*5 = 2 + 45 = 47।"
-                },
-                {
-                    "question": "मानव नेत्र के किस भाग पर किसी वस्तु का वास्तविक प्रतिबिंब बनता है?",
-                    "options": {"A": "कॉर्निया (Cornea)", "B": "दृष्टिपटल (Retina)", "C": "पुतली (Pupil)", "D": "परितारिका (Iris)"},
-                    "correct_option": "B",
-                    "explanation": "मानव नेत्र में किसी वस्तु का वास्तविक तथा उल्टा प्रतिबिंब दृष्टिपटल (Retina) पर बनता है।"
-                },
-                {
-                    "question": "विद्युत धारा उत्पन्न करने की युक्ति को क्या कहते हैं?",
-                    "options": {"A": "विद्युत जनित्र (Generator)", "B": "गैल्वेनोमीटर", "C": "एमीटर", "D": "विद्युत मोटर"},
-                    "correct_option": "A",
-                    "explanation": "विद्युत जनित्र यांत्रिक ऊर्जा को विद्युत ऊर्जा में बदलकर विद्युत धारा उत्पन्न करता है।"
-                },
-                {
-                    "question": "निकट दृष्टि दोष (Myopia) को संशोधित करने के लिए किस लेंस का उपयोग किया जाता है?",
-                    "options": {"A": "अवतल लेंस (Concave Lens)", "B": "उत्तल लेंस (Convex Lens)", "C": "द्विफोकसी लेंस", "D": "बेलनाकार लेंस"},
-                    "correct_option": "A",
-                    "explanation": "निकट दृष्टि दोष को संशोधित करने के लिए उपयुक्त क्षमता का अवतल लेंस (Concave Lens) उपयोग किया जाता है।"
-                }
-            ]
 
         if is_hindi:
             subj_label = subject.strip() if subject else "पाठ्यक्रम"
