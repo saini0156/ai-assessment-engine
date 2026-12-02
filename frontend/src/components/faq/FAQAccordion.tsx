@@ -101,7 +101,7 @@ export default function FAQAccordion({
 
           <Reveal direction="up" delay={0.3}>
             <Link
-              href="/faqs"
+              href="/faq"
               className="mt-6 inline-flex w-fit items-center gap-2 rounded-full border border-[#ccd5e4] bg-white px-6 py-3 text-sm font-bold text-[#111827] shadow-sm transition hover:border-[#111827] hover:bg-[#111827] hover:text-white"
             >
               View All FAQs
