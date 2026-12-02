@@ -642,6 +642,86 @@ class DatabaseService:
         finally:
             db.close()
 
+    def get_quiz_results(self, quiz_session_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Fetches a submitted quiz session's full per-question review payload from PostgreSQL.
+        Returns ownership and status metadata when session exists so callers enforce 403/409.
+        """
+        db = SessionLocal()
+        try:
+            session_record = db.query(QuizSession).filter(QuizSession.id == quiz_session_id).first()
+            if not session_record:
+                return None
+
+            if session_record.status != "submitted":
+                return {
+                    "quiz_session_id": session_record.id,
+                    "user_id": session_record.user_id,
+                    "status": session_record.status,
+                }
+
+            rows = (
+                db.query(QuizSessionQuestion, QuizAnswer)
+                .outerjoin(QuizAnswer, QuizAnswer.session_question_id == QuizSessionQuestion.id)
+                .filter(QuizSessionQuestion.session_id == quiz_session_id)
+                .order_by(QuizSessionQuestion.question_order)
+                .all()
+            )
+
+            reviews: List[Dict[str, Any]] = []
+            correct_count = 0
+            for idx, (sq, ans) in enumerate(rows, start=1):
+                raw_opts = sq.options_snapshot if isinstance(sq.options_snapshot, dict) else {}
+                opts = {str(k).strip().upper(): str(v) for k, v in raw_opts.items()}
+                sel_key = (
+                    ans.selected_option.strip().upper()
+                    if (ans and isinstance(ans.selected_option, str) and ans.selected_option.strip())
+                    else None
+                )
+                corr_key = (sq.correct_option_snapshot or "").strip().upper()
+                is_correct = (
+                    bool(ans.is_correct)
+                    if (ans and ans.is_correct is not None)
+                    else (sel_key == corr_key if sel_key else False)
+                )
+                if is_correct:
+                    correct_count += 1
+
+                reviews.append({
+                    "question_id": f"q_{sq.question_order or idx}",
+                    "question": sq.question_text_snapshot,
+                    "options": opts,
+                    "selected_option": sel_key,
+                    "selected_option_text": opts.get(sel_key) if sel_key else None,
+                    "correct_option": corr_key,
+                    "correct_option_text": opts.get(corr_key),
+                    "is_correct": is_correct,
+                    "explanation": sq.explanation_snapshot or f"Option {corr_key} is the verified answer.",
+                })
+
+            total_questions = len(reviews) if reviews else int(session_record.total_questions or 0)
+            if session_record.score_percentage is not None:
+                score_percentage = round(float(session_record.score_percentage), 1)
+            elif total_questions > 0:
+                score_percentage = round((correct_count / total_questions) * 100, 1)
+            else:
+                score_percentage = 0.0
+
+            return {
+                "quiz_session_id": session_record.id,
+                "user_id": session_record.user_id,
+                "status": session_record.status,
+                "score_percentage": score_percentage,
+                "correct_count": correct_count,
+                "total_questions": total_questions,
+                "reviews": reviews,
+            }
+        except Exception as e:
+            logger.error(f"Failed to fetch quiz results for '{quiz_session_id}': {e}", exc_info=True)
+            raise
+        finally:
+            db.close()
+
     def get_bank_questions(
         self,
         subject_name: str,

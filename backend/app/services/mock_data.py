@@ -81,9 +81,18 @@ class MockAIEngine:
         combined = f"{subject} {topic}".lower()
         diff = (difficulty or "Medium").capitalize()
 
-        # 0. Hindi Question Bank (Class X Science & Mathematics)
+        # 0. Hindi Question Bank (strictly scoped to Math / Science topics; other Hindi topics use subject-aware Hindi pool)
         is_hindi = bool(re.search(r'[\u0900-\u097F]', f"{subject} {topic}")) or "hindi" in combined
-        if is_hindi:
+        is_astro_domain = any(k in combined for k in ["astro", "jyotish", "ज्योतिष", "panchang", "पंचांग", "कुंडली"])
+        is_hindi_math_science = any(
+            k in combined
+            for k in [
+                "math", "गणित", "संख्या", "समीकरण", "त्रिकोणमिति", "बहुपद",
+                "physic", "science", "chem", "bio", "विज्ञान", "भौतिक", "रसायन", "प्रकाश", "विद्युत", "लेंस", "class x", "class 10",
+            ]
+        ) and not is_astro_domain
+
+        if is_hindi and is_hindi_math_science:
             return [
                 {
                     "question": "यदि किसी द्विघात समीकरण ax^2 + bx + c = 0 का विविक्तकर (b^2 - 4ac) शून्य से बड़ा (> 0) हो, तो मूलों की प्रकृति कैसी होगी?",
@@ -164,8 +173,69 @@ class MockAIEngine:
                 }
             ]
 
+        if is_hindi:
+            subj_label = subject.strip() if subject else "पाठ्यक्रम"
+            top_label = topic.strip() if topic else "मूल सिद्धांत"
+            return [
+                {
+                    "question": f"{subj_label} के अंतर्गत '{top_label}' के अध्ययन का मुख्य आधारभूत उद्देश्य क्या है?",
+                    "options": {
+                        "A": f"{top_label} के प्रामाणिक सिद्धांतों और नियमों का व्यवस्थित विश्लेषण",
+                        "B": "बिना किसी शास्त्रीय आधार के मनमाने अनुमान लगाना",
+                        "C": "मूल परिभाषाओं और संदर्भ सामग्री की उपेक्षा करना",
+                        "D": "असंबंधित विषयों के नियमों को बिना परीक्षण लागू करना",
+                    },
+                    "correct_option": "A",
+                    "explanation": f"'{top_label}' की सही समझ {subj_label} के प्रामाणिक सिद्धांतों और व्यवस्थित विश्लेषण पर आधारित होती है।",
+                },
+                {
+                    "question": f"'{top_label}' से जुड़े किसी नियम या निष्कर्ष की सटीक पुष्टि ({subj_label}) में कैसे की जाती है?",
+                    "options": {
+                        "A": "निर्धारित मानकों और मूल ग्रंथों/संदर्भों से क्रमिक मिलान करके",
+                        "B": "केवल अपुष्ट धारणाओं को अंतिम सत्य मानकर",
+                        "C": "तुलनात्मक और विश्लेषणात्मक जांच को छोड़कर",
+                        "D": "प्रत्येक स्थिति में परस्पर विरोधी मापदंड अपनाकर",
+                    },
+                    "correct_option": "A",
+                    "explanation": f"{subj_label} में '{top_label}' की विश्वसनीयता स्थापित करने के लिए मानक संदर्भों से क्रमिक मिलान आवश्यक है।",
+                },
+                {
+                    "question": f"{subj_label} में '{top_label}' के उन्नत प्रयोग और व्याख्या के लिए क्या आवश्यक माना जाता है?",
+                    "options": {
+                        "A": "संबंधित मूल अवधारणाओं और संदर्भ स्थितियों का समन्वित ज्ञान",
+                        "B": "संदर्भ को समझे बिना केवल शब्दों को दोहराना",
+                        "C": "मूलभूत सिद्धांतों और सीमाओं की अनदेखी करना",
+                        "D": "बिना कारण विश्लेषण के निष्कर्ष निकालना",
+                    },
+                    "correct_option": "A",
+                    "explanation": f"'{top_label}' के सटीक अनुप्रयोग के लिए {subj_label} की मूल अवधारणाओं का समन्वित ज्ञान अनिवार्य है।",
+                },
+                {
+                    "question": f"'{top_label}' का विश्लेषण करते समय त्रुटियों से बचने का सबसे विश्वसनीय तरीका क्या है?",
+                    "options": {
+                        "A": "संदर्भ-आधारित सत्यापन और सुसंगत मानक विधियों का पालन",
+                        "B": "मूल्यांकन के बीच मूल मानदंडों को बार-बार बदलना",
+                        "C": "प्रमुख अपवादों और शर्तों को पूरी तरह छोड़ देना",
+                        "D": "अस्पष्ट और अप्रमाणित शब्दावली का उपयोग करना",
+                    },
+                    "correct_option": "A",
+                    "explanation": f"सुसंगत मानक विधियाँ और संदर्भ सत्यापन '{top_label}' में विश्लेषणात्मक त्रुटियों को रोकते हैं।",
+                },
+                {
+                    "question": f"{subj_label} के संदर्भ में '{top_label}' की प्रारंभिक और उन्नत समझ में मुख्य अंतर क्या है?",
+                    "options": {
+                        "A": "प्रारंभिक समझ मूल पहचान तक सीमित होती है, जबकि उन्नत समझ कारण-प्रभाव और अनुप्रयोग को जोड़ती है",
+                        "B": "उन्नत समझ में मूल सिद्धांतों की कोई आवश्यकता नहीं होती",
+                        "C": "दोनों स्तरों में केवल असत्यापित अनुमान ही उपयोगी होते हैं",
+                        "D": "प्रारंभिक और उन्नत स्तर में संदर्भ की कोई भूमिका नहीं होती",
+                    },
+                    "correct_option": "A",
+                    "explanation": f"'{top_label}' में उन्नत दक्षता तब आती है जब मूल परिभाषाओं को व्यावहारिक संदर्भ और कारण-प्रभाव से जोड़ा जाए।",
+                },
+            ]
+
         # 1. Mathematics Question Bank (20 Verified Questions)
-        if any(k in combined for k in ["math", "mathematics", "algebra", "geometry", "trig", "arithmetic", "calculus", "class x", "class 10"]):
+        if not is_astro_domain and any(k in combined for k in ["math", "mathematics", "algebra", "geometry", "trig", "arithmetic", "calculus", "class x", "class 10"]):
             raw_pool = [
                 {
                     "question": "If the discriminant (b^2 - 4ac) of a quadratic equation ax^2 + bx + c = 0 is greater than 0, what is the nature of its roots?",
