@@ -1,5 +1,6 @@
 import hashlib
 import logging
+import os
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -132,10 +133,14 @@ def get_user_by_id(db: Session, user_id: str) -> Optional[User]:
     return None
 
 
-def create_user(db: Session, req: UserRegisterRequest) -> User:
-    """Create a new user with hashed password."""
+def create_user(
+    db: Session,
+    req: UserRegisterRequest,
+    allow_privileged_role: bool = False,
+) -> User:
+    """Create a new user with hashed password. Public callers are always restricted to 'student'."""
     clean_email = req.email.strip().lower()
-    clean_role = req.role if req.role in ["admin", "student"] else "student"
+    clean_role = "admin" if (allow_privileged_role and req.role == "admin") else "student"
     hashed = hash_password(req.password)
     user_id = str(uuid.uuid4())
     now = datetime.now(timezone.utc)
@@ -171,9 +176,16 @@ def create_user(db: Session, req: UserRegisterRequest) -> User:
 
 
 def seed_default_users(db: Session):
-    """Ensure default admin and student accounts exist for immediate login."""
+    """Seed default accounts only when explicitly enabled via SEED_DEFAULT_USERS or TESTING."""
+    seed_enabled = os.getenv("SEED_DEFAULT_USERS", "").lower() in ("1", "true", "yes")
+    is_testing = os.getenv("TESTING", "").lower() in ("1", "true", "yes")
+    if not (seed_enabled or is_testing):
+        return
+
+    admin_email = (os.getenv("DEFAULT_ADMIN_EMAIL") or "admin@quizpro.ai").strip().lower()
+    admin_pass = os.getenv("DEFAULT_ADMIN_PASSWORD") or "admin123"
     defaults = [
-        ("Admin User", "admin@quizpro.ai", "admin123", "admin"),
+        ("Admin User", admin_email, admin_pass, "admin"),
         ("Student Demo", "student@quizpro.ai", "student123", "student"),
     ]
     for full_name, email, password, role in defaults:
@@ -187,6 +199,7 @@ def seed_default_users(db: Session):
                         password=password,
                         role=role,
                     ),
+                    allow_privileged_role=(role == "admin"),
                 )
             except Exception:
                 pass
@@ -209,8 +222,8 @@ def verify_google_id_token(credential: str) -> dict:
     """
     clean_cred = credential.strip()
 
-    # Mock / Testing token hook for local offline development & tests
-    if clean_cred.startswith("mock_google_"):
+    # Mock / Testing token hook strictly limited to automated tests
+    if os.getenv("TESTING", "").lower() in ("1", "true", "yes") and clean_cred.startswith("mock_google_"):
         tag = clean_cred.replace("mock_google_", "").strip() or "test"
         return {
             "sub": f"mock_google_sub_{tag}",

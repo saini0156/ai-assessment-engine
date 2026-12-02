@@ -11,6 +11,9 @@ if _env_path.exists():
 else:
     load_dotenv()
 
+DEFAULT_JWT_SECRET = "quizengine-jwt-super-secret-key-production-2026"
+
+
 class Settings:
     PROJECT_NAME: str = "AI-Powered Smart Assessment & Quiz Engine"
     VERSION: str = "1.0.0"
@@ -29,7 +32,7 @@ class Settings:
     DB_ECHO: bool = os.getenv("DB_ECHO", "false").lower() == "true"
 
     # Authentication & JWT Security
-    JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "quizengine-jwt-super-secret-key-production-2026")
+    JWT_SECRET_KEY: str = (os.getenv("JWT_SECRET_KEY", "") or "").strip() or DEFAULT_JWT_SECRET
     JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
     GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "")
