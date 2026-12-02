@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useMemo, useRef, Suspense } from "react";
@@ -241,6 +240,7 @@ function QuizConfigForm() {
   const [count, setCount] = useState(15);
   const [difficulty, setDifficulty] = useState("Medium");
   const [mode, setMode] = useState<QuizMode>("hybrid");
+  const [forceFresh, setForceFresh] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -321,6 +321,9 @@ function QuizConfigForm() {
         count: Number(count),
         difficulty,
         mode,
+        // Only send `fresh` when the user opts in; otherwise the backend
+        // default (unseen question bank first) applies.
+        ...(mode === "ai" && forceFresh ? { fresh: true } : {}),
       });
 
       sessionStorage.setItem(
@@ -341,7 +344,7 @@ function QuizConfigForm() {
       {/* LEFT / TOP: Image + Content */}
       <div className="relative min-h-[200px] shrink-0 bg-stone-300 sm:min-h-[260px] lg:h-full lg:w-[60%]">
         <Image
-          src="/images/quiz-bg1.jpg"
+          src="/images/quiz-bg1.webp"
           alt=""
           fill
           priority
@@ -506,7 +509,10 @@ function QuizConfigForm() {
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => setMode(m.id)}
+                  onClick={() => {
+                    setMode(m.id);
+                    if (m.id !== "ai") setForceFresh(false);
+                  }}
                   aria-pressed={mode === m.id}
                   className={optionClass(mode === m.id)}
                 >
@@ -519,6 +525,32 @@ function QuizConfigForm() {
               {MODES.find((m) => m.id === mode)?.hint}
             </p>
           </div>
+
+          {/* Force Fresh AI (AI mode only) */}
+          {mode === "ai" && (
+            <label
+              htmlFor="force-fresh"
+              className="flex cursor-pointer items-start gap-3 rounded-md border border-stone-200 bg-stone-50 p-3"
+            >
+              <input
+                id="force-fresh"
+                type="checkbox"
+                checked={forceFresh}
+                onChange={(e) => setForceFresh(e.target.checked)}
+                disabled={loading}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-black"
+              />
+              <span>
+                <span className="block text-sm font-bold text-black">
+                  Force fresh AI questions
+                </span>
+                <span className="block text-xs text-stone-500">
+                  Slower, but always brand-new questions. Leave off to use
+                  questions you haven&apos;t seen yet for an instant start.
+                </span>
+              </span>
+            </label>
+          )}
 
           {/* Error */}
           {error && (

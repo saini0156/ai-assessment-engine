@@ -80,7 +80,7 @@ export default function SignupPage() {
 
   return (
     <AuthShell
-      image="/images/auth-bg2.jpg"
+      image="/images/auth-bg2.webp"
       headline="Start practising smarter."
       text="Create your account to turn syllabus topics into quizzes, see your score right away and learn from every mistake with the AI tutor."
     >

@@ -64,6 +64,17 @@ export interface AdminFeedbackItem {
   [key: string]: unknown;
 }
 
+/** Error thrown for any non-2xx API response; carries the HTTP status. */
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 // ---------------------------------------------------------------
 // Unauthorized (401) handling
 //
@@ -151,7 +162,7 @@ async function request<T>(
     if (res.status === 401 && auth) {
       onUnauthorized?.();
     }
-    throw new Error(await parseError(res, fallback));
+    throw new ApiError(await parseError(res, fallback), res.status);
   }
 
   return res.json();
