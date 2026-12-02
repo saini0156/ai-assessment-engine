@@ -1,3 +1,6 @@
+import logging
+import os
+import threading
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -9,6 +12,8 @@ from app.api.quiz import router as quiz_router
 from app.api.tutor import router as tutor_router
 from app.api.topics import router as topics_router
 from app.api.leaderboard import router as leaderboard_router
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -41,23 +46,31 @@ app.include_router(tutor_router, prefix=settings.API_V1_PREFIX)
 app.include_router(topics_router, prefix=settings.API_V1_PREFIX)
 app.include_router(leaderboard_router, prefix=settings.API_V1_PREFIX)
 
-@app.on_event("startup")
-def on_startup():
-    """Auto-seed default users and ensure tables exist."""
-    import os
-    if os.getenv("TESTING", "").lower() in ["1", "true", "yes"]:
-        return
+def _bootstrap_db_background() -> None:
+    """Initialize schema and seed defaults without blocking server port binding on cold starts."""
     from app.database import Base, engine, SessionLocal
     from app.services.auth_service import seed_default_users
+    db = None
     try:
         Base.metadata.create_all(bind=engine)
         db = SessionLocal()
         seed_default_users(db)
-        db.close()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning("Background DB bootstrap skipped/failed: %s", e)
+    finally:
+        if db is not None:
+            db.close()
 
-@app.get("/")
+
+@app.on_event("startup")
+def on_startup():
+    """Spawn non-blocking DB initialization so health checks respond immediately on cold wake."""
+    if os.getenv("TESTING", "").lower() in ["1", "true", "yes"]:
+        return
+    threading.Thread(target=_bootstrap_db_background, daemon=True).start()
+
+
+@app.api_route("/", methods=["GET", "HEAD"])
 def root():
     return {
         "status": "online",
@@ -67,6 +80,7 @@ def root():
         "api_v1": settings.API_V1_PREFIX
     }
 
-@app.get("/health")
+
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health():
     return {"status": "healthy"}
