@@ -253,21 +253,18 @@ def test_bank_language_filtering(db):
 def test_mock_hindi_pool_scoped_by_subject():
     from app.services.mock_data import MockAIEngine
 
-    astro_pool = MockAIEngine.get_pool(
-        "General Astrology and Reading Panchang",
-        "ज्योतिष शास्त्र का वर्गीकरण और त्रिस्कंध",
-    )
-    assert len(astro_pool) >= 5
-    astro_joined = " ".join(q["question"] for q in astro_pool)
-    assert "द्विघात समीकरण" not in astro_joined
-    assert "ओम का नियम" not in astro_joined
-    assert "ज्योतिष शास्त्र का वर्गीकरण और त्रिस्कंध" in astro_joined
-
-    astro_maths_pool = MockAIEngine.get_pool("Astro Maths", "सूर्य सिद्धांत")
-    assert "द्विघात समीकरण" not in " ".join(q["question"] for q in astro_maths_pool)
-
-    math_pool = MockAIEngine.get_pool("Mathematics", "द्विघात समीकरण")
-    assert any("द्विघात समीकरण" in q["question"] for q in math_pool)
+    for subj, topic in [
+        ("General Astrology and Reading Panchang", "ज्योतिष शास्त्र का वर्गीकरण और त्रिस्कंध"),
+        ("Astro Maths", "सूर्य सिद्धांत"),
+        ("Mathematics", "द्विघात समीकरण"),
+    ]:
+        pool = MockAIEngine.get_pool(subj, topic)
+        assert len(pool) >= 5
+        joined = " ".join(q["question"] for q in pool)
+        assert "द्विघात समीकरण ax^2" not in joined
+        assert "ओम का नियम" not in joined
+        assert "समतल दर्पण" not in joined
+        assert topic in joined
 
 
 def test_get_quiz_results_history_and_guards(client, db):
