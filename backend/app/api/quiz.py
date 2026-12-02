@@ -32,6 +32,17 @@ router = APIRouter(prefix="/quiz", tags=["Quiz"])
 from app.services.feedback_service import FeedbackService
 feedback_service = FeedbackService()
 
+
+def _build_quiz_feedback(score_percentage: float) -> str:
+    """Return consistent summary feedback aligned with submit_quiz."""
+    if score_percentage >= 90:
+        return "Outstanding! You demonstrated strong mastery of this topic."
+    if score_percentage >= 70:
+        return "Great job! A solid grasp of the core concepts with minor areas to polish."
+    if score_percentage >= 50:
+        return "Good effort! Review the missed questions with the AI tutor to boost your understanding."
+    return "Keep practicing! Use the 'Explain My Mistake' tutor on the questions you missed to master these fundamentals."
+
 @router.post("/generate", response_model=QuizGenerateResponse)
 def generate_quiz(
     request: QuizGenerateRequest,
@@ -168,14 +179,7 @@ def submit_quiz(
         )
 
         # Encouraging feedback based on performance
-        if score_percentage >= 90:
-            feedback = "Outstanding! You demonstrated strong mastery of this topic."
-        elif score_percentage >= 70:
-            feedback = "Great job! A solid grasp of the core concepts with minor areas to polish."
-        elif score_percentage >= 50:
-            feedback = "Good effort! Review the missed questions with the AI tutor to boost your understanding."
-        else:
-            feedback = "Keep practicing! Use the 'Explain My Mistake' tutor on the questions you missed to master these fundamentals."
+        feedback = _build_quiz_feedback(score_percentage)
 
         if db_service:
             try:
@@ -264,6 +268,55 @@ def get_quiz_by_id(quiz_session_id: str):
         topic=session.topic,
         total_questions=len(public_questions),
         questions=public_questions,
+    )
+
+
+@router.get("/{quiz_session_id}/results", response_model=QuizSubmitResponse)
+def get_quiz_results(
+    quiz_session_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Fetch full per-question results for a submitted quiz session (for History review).
+    Guards:
+    - Auth required (401)
+    - Owner only (403 if session belongs to another user)
+    - 404 if session does not exist
+    - 409 if quiz session has not been submitted yet
+    """
+    if not db_service:
+        raise HTTPException(
+            status_code=503,
+            detail="Database service unavailable.",
+        )
+
+    result_data = db_service.get_quiz_results(quiz_session_id)
+    if not result_data:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Quiz session '{quiz_session_id}' not found.",
+        )
+
+    if result_data.get("user_id") != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to view results for this quiz session.",
+        )
+
+    if result_data.get("status") != "submitted":
+        raise HTTPException(
+            status_code=409,
+            detail="This quiz session has not been submitted yet.",
+        )
+
+    reviews = [QuestionReview(**item) for item in result_data["reviews"]]
+    score_percentage = result_data["score_percentage"]
+    return QuizSubmitResponse(
+        quiz_session_id=result_data["quiz_session_id"],
+        score_percentage=score_percentage,
+        correct_count=result_data["correct_count"],
+        total_questions=result_data["total_questions"],
+        reviews=reviews,
+        ai_feedback=_build_quiz_feedback(score_percentage),
     )
 
 # ---------------------------------------------------------------------

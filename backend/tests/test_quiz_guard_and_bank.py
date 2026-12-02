@@ -269,3 +269,93 @@ def test_mock_hindi_pool_scoped_by_subject():
     math_pool = MockAIEngine.get_pool("Mathematics", "द्विघात समीकरण")
     assert any("द्विघात समीकरण" in q["question"] for q in math_pool)
 
+
+def test_get_quiz_results_history_and_guards(client, db):
+    from app.services.session_store import session_store
+
+    owner = _make_user(db, "History Owner")
+    other_user = _make_user(db, "Other Student")
+    subj_name = f"ResultsSub_{uuid.uuid4().hex[:6]}"
+    _seed_bank_questions(db, owner.id, subj_name, "HistoryTopic", count=4)
+
+    gen_resp = client.post(
+        "/api/v1/quiz/generate",
+        headers=_auth_header(owner),
+        json={"subject": subj_name, "topic": "HistoryTopic", "count": 4, "difficulty": "Medium"},
+    )
+    assert gen_resp.status_code == 200
+    session_id = gen_resp.json()["quiz_session_id"]
+
+    # 1. Unauthenticated -> 401
+    assert client.get(f"/api/v1/quiz/{session_id}/results").status_code == 401
+
+    # 2. Non-existent session -> 404
+    assert client.get("/api/v1/quiz/quiz_missing_9999/results", headers=_auth_header(owner)).status_code == 404
+
+    # 3. Cross-user on unsubmitted session -> 403
+    assert client.get(f"/api/v1/quiz/{session_id}/results", headers=_auth_header(other_user)).status_code == 403
+
+    # 4. Unsubmitted session for owner -> 409
+    unsub_resp = client.get(f"/api/v1/quiz/{session_id}/results", headers=_auth_header(owner))
+    assert unsub_resp.status_code == 409
+
+    # 5. Submit partial answers (q_1, q_2 answered; q_3, q_4 unanswered)
+    submit_resp = client.post(
+        "/api/v1/quiz/submit",
+        headers=_auth_header(owner),
+        json={"quiz_session_id": session_id, "answers": {"q_1": "A", "q_2": "B"}},
+    )
+    assert submit_resp.status_code == 200
+    submit_body = submit_resp.json()
+
+    # Cross-user on submitted session -> 403
+    assert client.get(f"/api/v1/quiz/{session_id}/results", headers=_auth_header(other_user)).status_code == 403
+
+    # Clear in-memory session store to verify DB persistence across restarts
+    session_store._sessions.clear()
+
+    # 6. Owner fetches /results -> 200 OK matching submit response shape and my-history ID
+    history_resp = client.get("/api/v1/quiz/my-history", headers=_auth_header(owner))
+    assert history_resp.status_code == 200
+    history_items = history_resp.json()
+    assert len(history_items) == 1
+    history_id = history_items[0]["quiz_session_id"]
+    assert history_id == session_id
+
+    res_resp = client.get(f"/api/v1/quiz/{history_id}/results", headers=_auth_header(owner))
+    assert res_resp.status_code == 200
+    res_body = res_resp.json()
+
+    assert set(res_body.keys()) == {
+        "quiz_session_id",
+        "score_percentage",
+        "correct_count",
+        "total_questions",
+        "ai_feedback",
+        "reviews",
+    }
+    assert res_body["quiz_session_id"] == submit_body["quiz_session_id"]
+    assert res_body["score_percentage"] == submit_body["score_percentage"]
+    assert res_body["correct_count"] == submit_body["correct_count"]
+    assert res_body["total_questions"] == 4
+    assert res_body["ai_feedback"] == submit_body["ai_feedback"]
+    assert len(res_body["reviews"]) == 4
+
+    for rev, sub_rev in zip(res_body["reviews"], submit_body["reviews"]):
+        assert rev["question_id"] == sub_rev["question_id"]
+        assert rev["question"] == sub_rev["question"]
+        assert set(rev["options"].keys()) == {"A", "B", "C", "D"}
+        assert rev["selected_option"] == sub_rev["selected_option"]
+        assert rev["selected_option_text"] == sub_rev["selected_option_text"]
+        assert rev["correct_option"] == sub_rev["correct_option"]
+        assert rev["correct_option_text"] == sub_rev["correct_option_text"]
+        assert rev["is_correct"] == sub_rev["is_correct"]
+        assert rev["explanation"] == sub_rev["explanation"]
+
+    # Unanswered questions explicitly keep selected_option=None
+    assert res_body["reviews"][2]["selected_option"] is None
+    assert res_body["reviews"][2]["selected_option_text"] is None
+    assert res_body["reviews"][2]["is_correct"] is False
+    assert res_body["reviews"][3]["selected_option"] is None
+
+
