@@ -93,3 +93,13 @@ def test_ttl_cache_and_invalidation(monkeypatch):
     invalidate_curriculum_cache()
     assert _SUBJECTS_CACHE.get("all_subjects") is None
     assert _NOTES_CACHE.get(("s", "t")) is None
+
+
+def test_health_and_root_support_get_and_head(client):
+    for path in ("/", "/health"):
+        r_get = client.get(path)
+        assert r_get.status_code == 200
+        r_head = client.head(path)
+        assert r_head.status_code == 200
+
+    assert client.get("/health").json() == {"status": "healthy"}
