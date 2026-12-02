@@ -1,10 +1,9 @@
-
 "use client";
 
 import { useCallback, useEffect, useRef, useState, use } from "react";
 import { useRouter } from "next/navigation";
 import { QuizGenerateResponse, PublicQuestion } from "@/types";
-import { apiClient } from "@/lib/api";
+import { apiClient, ApiError } from "@/lib/api";
 import { MathText } from "@/components/ui/MathText";
 import {
   AlertCircle,
@@ -25,6 +24,19 @@ const SECONDS_PER_QUESTION = 30;
 const getTotalTime = (totalQuestions: number) =>
   totalQuestions * SECONDS_PER_QUESTION;
 
+// TODO: change to your real history route
+const HISTORY_ROUTE = "/quiz/history";
+
+type SavedQuizState = {
+  answers: Record<string, string>;
+  flagged: Record<string, boolean>;
+  currentIndex: number;
+  expiresAt: number; // epoch ms
+};
+
+const secondsLeftUntil = (expiresAt: number) =>
+  Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+
 const LEGEND = [
   { label: "Current", dot: "bg-black" },
   { label: "Answered", dot: "bg-emerald-400" },
@@ -42,6 +54,7 @@ export default function QuizPlayerPage({
   const router = useRouter();
   const resolvedParams = use(params);
   const quizId = resolvedParams.id;
+  const stateKey = `quiz_state_${quizId}`;
 
   const [quizData, setQuizData] =
     useState<QuizGenerateResponse | null>(null);
@@ -54,6 +67,7 @@ export default function QuizPlayerPage({
   const [submitting, setSubmitting] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [hydrated, setHydrated] = useState(false);
 
   // Per-question feedback state
   const [feedbackDrafts, setFeedbackDrafts] = useState<
@@ -70,30 +84,92 @@ export default function QuizPlayerPage({
 
   const answersRef = useRef<Record<string, string>>({});
   const submittingRef = useRef(false);
+  const expiresAtRef = useRef<number>(0);
 
-  // Load quiz and initialize dynamic timer
+  // Load quiz, restore saved progress, and compute the timer from expiresAt
   useEffect(() => {
+    // Already finished: go straight to results
+    if (sessionStorage.getItem(`results_${quizId}`)) {
+      router.replace(`/quiz/${quizId}/results`);
+      return;
+    }
+
     const raw = sessionStorage.getItem(`quiz_${quizId}`);
 
-    if (raw) {
-      try {
-        const parsedQuiz: QuizGenerateResponse = JSON.parse(raw);
-
-        setQuizData(parsedQuiz);
-
-        // Automatically allocate 30 seconds per question
-        setTimeLeft(
-          getTotalTime(parsedQuiz.total_questions)
-        );
-      } catch {
-        setError("Failed to parse quiz session data.");
-      }
-    } else {
+    if (!raw) {
       setError(
         "Quiz session not found or expired. Please generate a new quiz."
       );
+      return;
     }
-  }, [quizId]);
+
+    try {
+      const parsedQuiz: QuizGenerateResponse = JSON.parse(raw);
+
+      let saved: SavedQuizState | null = null;
+      try {
+        const s = sessionStorage.getItem(stateKey);
+        if (s) saved = JSON.parse(s);
+      } catch {
+        saved = null;
+      }
+
+      const expiresAt =
+        saved && typeof saved.expiresAt === "number"
+          ? saved.expiresAt
+          : Date.now() + getTotalTime(parsedQuiz.total_questions) * 1000;
+
+      expiresAtRef.current = expiresAt;
+
+      if (saved) {
+        const validIds = new Set(parsedQuiz.questions.map((q) => q.id));
+
+        const restoredAnswers = Object.fromEntries(
+          Object.entries(saved.answers ?? {}).filter(([id]) =>
+            validIds.has(id)
+          )
+        );
+        const restoredFlags = Object.fromEntries(
+          Object.entries(saved.flagged ?? {}).filter(([id]) =>
+            validIds.has(id)
+          )
+        );
+
+        answersRef.current = restoredAnswers;
+        setAnswers(restoredAnswers);
+        setFlagged(restoredFlags);
+        setCurrentIndex(
+          Math.min(
+            Math.max(0, Number(saved.currentIndex) || 0),
+            parsedQuiz.total_questions - 1
+          )
+        );
+      }
+
+      setQuizData(parsedQuiz);
+      setTimeLeft(secondsLeftUntil(expiresAt));
+      setHydrated(true);
+    } catch {
+      setError("Failed to parse quiz session data.");
+    }
+  }, [quizId, router, stateKey]);
+
+  // Persist progress (only after hydration, so we never overwrite saved data with empty state)
+  useEffect(() => {
+    if (!hydrated || submitting || error) return;
+
+    try {
+      const state: SavedQuizState = {
+        answers,
+        flagged,
+        currentIndex,
+        expiresAt: expiresAtRef.current,
+      };
+      sessionStorage.setItem(stateKey, JSON.stringify(state));
+    } catch {
+      /* storage full or unavailable: ignore */
+    }
+  }, [hydrated, submitting, error, answers, flagged, currentIndex, stateKey]);
 
   // Submit feedback for the current question
   const handleSubmitFeedback = async (questionId: string) => {
@@ -160,9 +236,35 @@ export default function QuizPlayerPage({
         `results_${quizId}`,
         JSON.stringify(response)
       );
+      sessionStorage.removeItem(stateKey);
 
       router.push(`/quiz/${quizId}/results`);
     } catch (err: unknown) {
+      const status = err instanceof ApiError ? err.status : undefined;
+
+      // 409: this quiz was already submitted
+      if (status === 409) {
+        sessionStorage.removeItem(stateKey);
+        router.replace(
+          sessionStorage.getItem(`results_${quizId}`)
+            ? `/quiz/${quizId}/results`
+            : HISTORY_ROUTE
+        );
+        return; // keep submittingRef true so nothing resubmits while navigating
+      }
+
+      // 403: this session belongs to someone else / is invalid
+      if (status === 403) {
+        sessionStorage.removeItem(stateKey);
+        sessionStorage.removeItem(`quiz_${quizId}`);
+        setError(
+          "This quiz session isn't valid for your account. Please generate a new quiz."
+        );
+        setSubmitting(false);
+        submittingRef.current = false;
+        return;
+      }
+
       setError(
         err instanceof Error
           ? err.message
@@ -172,14 +274,14 @@ export default function QuizPlayerPage({
       setSubmitting(false);
       submittingRef.current = false;
     }
-  }, [quizData, quizId, router]);
+  }, [quizData, quizId, router, stateKey]);
 
-  // Timer
+  // Timer (computed from expiresAt so refresh / background tabs don't drift)
   useEffect(() => {
     if (!quizData || submitting) return;
 
     const id = setInterval(() => {
-      setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
+      setTimeLeft(secondsLeftUntil(expiresAtRef.current));
     }, 1000);
 
     return () => clearInterval(id);

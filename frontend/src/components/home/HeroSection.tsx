@@ -9,7 +9,7 @@ export function HeroSection() {
     <section className="relative -mx-4 -mt-6 min-h-screen overflow-hidden bg-[#e6e0da] sm:-mx-8 lg:-mx-12">
       {/* Full background image */}
       <Image
-        src="/images/hero-bg.jpg"
+        src="/images/hero-bg.webp"
         alt=""
         fill
         priority

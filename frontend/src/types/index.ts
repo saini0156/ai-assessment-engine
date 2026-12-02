@@ -36,6 +36,8 @@ export interface QuizGenerateRequest {
   count: number;
   difficulty: "Easy" | "Medium" | "Hard" | string;
   mode: "notes" | "hybrid" | "ai";
+  /** true = skip the unseen-question bank and generate brand-new AI questions. Omit for default. */
+  fresh?: boolean;
 }
 
 export interface QuizGenerateResponse {

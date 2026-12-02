@@ -1,4 +1,3 @@
-
 import type { Metadata, Viewport } from "next";
 import { Playfair_Display, Noto_Sans_Devanagari } from "next/font/google";
 import "./globals.css";
@@ -6,6 +5,7 @@ import "./globals.css";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { HideOnAdmin, PageMain } from "@/components/admin/AdminAware";
+import { UnauthorizedHandler } from "@/components/auth/UnauthorizedHandler";
 
 const hindiFont = Noto_Sans_Devanagari({
   subsets: ["devanagari", "latin"],
@@ -41,6 +41,8 @@ export default function RootLayout({
       <body
         className={`${hindiFont.className} flex min-h-screen flex-col overflow-x-clip bg-[#fdfaf6] text-stone-900 antialiased`}
       >
+        <UnauthorizedHandler />
+
         <HideOnAdmin>
           <Navbar />
         </HideOnAdmin>

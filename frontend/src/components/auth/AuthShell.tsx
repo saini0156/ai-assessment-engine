@@ -12,7 +12,7 @@ export function AuthShell({
   headline,
   text,
   children,
-  image = "/images/auth-bg1.jpg",
+  image = "/images/auth-bg1.webp",
 }: AuthShellProps) {
   return (
     <div className="fixed inset-x-0 top-0 z-[60] flex h-dvh flex-col overflow-y-auto bg-white lg:flex-row lg:overflow-hidden">
