@@ -997,7 +997,6 @@ class LLMService:
                         except Exception as e_sharded:
                             logger.exception("Full syllabus sharded worker error: %r", e_sharded)
 
-                import random
                 deduped: List[InternalQuestion] = []
                 for q in all_generated_questions:
                     if not is_duplicate_question(q, deduped):
@@ -1137,7 +1136,6 @@ class LLMService:
                     all_questions.append(q)
 
         # Double-shuffle all questions so students never receive identical question sequences
-        import random
         random.shuffle(all_questions)
 
         # Assemble and cleanly re-index all generated questions with randomized option shuffling
