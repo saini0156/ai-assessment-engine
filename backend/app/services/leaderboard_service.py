@@ -3,10 +3,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple, Any
 from sqlalchemy import func
 
-from app.database import SessionLocal
+import app.database as database
 from app.models.quiz_session import QuizSession
-from app.models.quiz_answer import QuizAnswer
-from app.models.quiz_session_question import QuizSessionQuestion
 from app.models.user import User
 from app.models.subject import Subject
 from app.models.topic import Topic
@@ -16,6 +14,11 @@ from app.models.schemas import (
     TopicLeaderboardEntry,
     TopicLeaderboardResponse,
 )
+from app.services.db_service import get_correct_answer_counts
+
+
+def SessionLocal():
+    return database.SessionLocal()
 
 logger = logging.getLogger(__name__)
 
@@ -87,9 +90,10 @@ class LeaderboardService:
 
             sessions = query.all()
 
-            # Pre-load users
+            # Pre-load users and batched correct counts (eliminates N+1 queries)
             user_ids = {s.user_id for s in sessions if s.user_id}
             users_map = {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()} if user_ids else {}
+            correct_counts_map = get_correct_answer_counts(db, [s.id for s in sessions])
 
             # Calculate correct count and points for each session
             # Anti-farming: student best attempt per (subject_id, topic_id, difficulty)
@@ -103,13 +107,7 @@ class LeaderboardService:
                 diff = (s.difficulty or "medium").lower().strip()
                 weight = DIFFICULTY_WEIGHTS.get(diff, 2)
 
-                # Determine correct count
-                correct_count = (
-                    db.query(func.count(QuizAnswer.id))
-                    .join(QuizSessionQuestion, QuizAnswer.session_question_id == QuizSessionQuestion.id)
-                    .filter(QuizSessionQuestion.session_id == s.id, QuizAnswer.is_correct == True)
-                    .scalar()
-                ) or 0
+                correct_count = correct_counts_map.get(s.id, 0)
 
                 if correct_count == 0 and s.total_questions > 0 and s.score_percentage is not None:
                     correct_count = round((s.score_percentage / 100.0) * s.total_questions)
@@ -254,6 +252,7 @@ class LeaderboardService:
 
             user_ids = {s.user_id for s in sessions if s.user_id}
             users_map = {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()} if user_ids else {}
+            correct_counts_map = get_correct_answer_counts(db, [s.id for s in sessions])
 
             # Best attempt per student on this topic
             best_by_student: Dict[str, Dict[str, Any]] = {}
@@ -266,12 +265,7 @@ class LeaderboardService:
                 diff = (s.difficulty or "medium").lower().strip()
                 weight = DIFFICULTY_WEIGHTS.get(diff, 2)
 
-                correct_count = (
-                    db.query(func.count(QuizAnswer.id))
-                    .join(QuizSessionQuestion, QuizAnswer.session_question_id == QuizSessionQuestion.id)
-                    .filter(QuizSessionQuestion.session_id == s.id, QuizAnswer.is_correct == True)
-                    .scalar()
-                ) or 0
+                correct_count = correct_counts_map.get(s.id, 0)
 
                 if correct_count == 0 and s.total_questions > 0 and s.score_percentage is not None:
                     correct_count = round((s.score_percentage / 100.0) * s.total_questions)

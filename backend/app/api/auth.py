@@ -31,7 +31,7 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
     status_code=status.HTTP_201_CREATED,
     summary="Register a new student or admin account"
 )
-async def signup(
+def signup(
     payload: UserRegisterRequest,
     db: Session = Depends(get_db)
 ):
@@ -74,7 +74,7 @@ async def signup(
     response_model=AuthTokenResponse,
     summary="Sign in with email and password"
 )
-async def login(
+def login(
     payload: UserLoginRequest,
     db: Session = Depends(get_db)
 ):
@@ -116,7 +116,7 @@ async def login(
     response_model=AuthTokenResponse,
     summary="Sign in or sign up with Google Identity Services"
 )
-async def google_login(
+def google_login(
     payload: GoogleLoginRequest,
     db: Session = Depends(get_db)
 ):
@@ -156,7 +156,7 @@ async def google_login(
     response_model=UserProfileResponse,
     summary="Hydrate current authenticated user session"
 )
-async def get_me(
+def get_me(
     current_user: User = Depends(get_current_user)
 ):
     """

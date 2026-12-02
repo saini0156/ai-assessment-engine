@@ -1,7 +1,11 @@
 import logging
+import os
+import threading
+import time
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+from sqlalchemy import func
 import app.database as database
 
 def SessionLocal():
@@ -19,6 +23,77 @@ from app.models.feedback import Feedback
 from app.models.schemas import InternalQuizSession, QuestionReview, InternalQuestion
 
 logger = logging.getLogger(__name__)
+
+
+def get_correct_answer_counts(db, session_ids: List[str]) -> Dict[str, int]:
+    """Fetch correct QuizAnswer counts per session_id in batched GROUP BY SQL queries."""
+    if not session_ids:
+        return {}
+    counts: Dict[str, int] = {}
+    unique_ids = list(dict.fromkeys(session_ids))
+    # Chunk to respect SQL parameter limits cleanly across Postgres/SQLite
+    for i in range(0, len(unique_ids), 500):
+        batch = unique_ids[i : i + 500]
+        rows = (
+            db.query(QuizSessionQuestion.session_id, func.count(QuizAnswer.id))
+            .join(QuizAnswer, QuizAnswer.session_question_id == QuizSessionQuestion.id)
+            .filter(
+                QuizSessionQuestion.session_id.in_(batch),
+                QuizAnswer.is_correct == True,
+            )
+            .group_by(QuizSessionQuestion.session_id)
+            .all()
+        )
+        for sid, cnt in rows:
+            counts[sid] = int(cnt or 0)
+    return counts
+
+
+class _TTLCache:
+    """Thread-safe short-lived cache (bypassed during TESTING=1 so test isolation stays strict)."""
+
+    def __init__(self, ttl_seconds: float = 60.0):
+        self._ttl = ttl_seconds
+        self._lock = threading.Lock()
+        self._data: Dict[Any, Tuple[float, Any]] = {}
+
+    @staticmethod
+    def _disabled() -> bool:
+        return os.getenv("TESTING", "").lower() in ("1", "true", "yes")
+
+    def get(self, key: Any) -> Optional[Any]:
+        if self._disabled():
+            return None
+        with self._lock:
+            entry = self._data.get(key)
+            if not entry:
+                return None
+            expires_at, val = entry
+            if time.monotonic() > expires_at:
+                self._data.pop(key, None)
+                return None
+            return val
+
+    def set(self, key: Any, val: Any) -> None:
+        if self._disabled():
+            return
+        with self._lock:
+            self._data[key] = (time.monotonic() + self._ttl, val)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._data.clear()
+
+
+_SUBJECTS_CACHE = _TTLCache(ttl_seconds=60.0)
+_NOTES_CACHE = _TTLCache(ttl_seconds=60.0)
+
+
+def invalidate_curriculum_cache() -> None:
+    """Clear in-memory curriculum caches after syllabus/subject/topic mutations."""
+    _SUBJECTS_CACHE.clear()
+    _NOTES_CACHE.clear()
+
 
 class DatabaseService:
     """
@@ -108,13 +183,14 @@ class DatabaseService:
             db.add(doc)
             db.flush()
 
-            # 2. Insert DocumentChunks (page by page for full 100+ page indexing)
+            # 2. Insert DocumentChunks (bulk insert for page-by-page 100+ page indexing)
+            chunk_rows = []
             if pages_dict and isinstance(pages_dict, dict):
                 chunk_idx = 0
                 for p_num, p_text in sorted(pages_dict.items(), key=lambda x: int(x[0])):
                     p_clean = (p_text or "").strip()
                     if p_clean:
-                        db.add(DocumentChunk(
+                        chunk_rows.append(DocumentChunk(
                             id=str(uuid.uuid4()),
                             document_id=doc.id,
                             chunk_index=chunk_idx,
@@ -123,23 +199,26 @@ class DatabaseService:
                             content=p_clean
                         ))
                         chunk_idx += 1
-                db.flush()
             else:
                 clean_text = (text_content or "").strip()
                 if clean_text:
-                    chunk = DocumentChunk(
+                    chunk_rows.append(DocumentChunk(
                         id=str(uuid.uuid4()),
                         document_id=doc.id,
                         chunk_index=0,
                         page_number=1,
                         character_count=len(clean_text),
                         content=clean_text[:10000]
-                    )
-                    db.add(chunk)
-                    db.flush()
+                    ))
+            if chunk_rows:
+                db.add_all(chunk_rows)
+                db.flush()
 
             # 3. Insert each extracted topic with page range metadata
-            import re
+            existing_topic_names = {
+                row[0] for row in db.query(Topic.name).filter_by(subject_id=subject.id).all()
+            }
+            new_topic_rows = []
             for t in topics:
                 t_name = getattr(t, "topic_name", "") or (t.get("topic_name") if isinstance(t, dict) else "")
                 t_subtopics = getattr(t, "subtopics", []) or (t.get("subtopics") if isinstance(t, dict) else [])
@@ -147,7 +226,7 @@ class DatabaseService:
                 start_p = getattr(t, "start_page", 1) or (t.get("start_page", 1) if isinstance(t, dict) else 1)
                 end_p = getattr(t, "end_page", 1) or (t.get("end_page", 1) if isinstance(t, dict) else 1)
 
-                if not t_name:
+                if not t_name or t_name in existing_topic_names:
                     continue
 
                 if start_p and end_p and f"[Pages {start_p}-{end_p}]" not in t_summary:
@@ -155,21 +234,21 @@ class DatabaseService:
                 else:
                     stored_summary = t_summary or f"Topic for {t_name}"
 
-                existing_topic = db.query(Topic).filter_by(subject_id=subject.id, name=t_name).first()
-                if not existing_topic:
-                    new_topic = Topic(
-                        id=str(uuid.uuid4()),
-                        subject_id=subject.id,
-                        name=t_name,
-                        summary=stored_summary,
-                        subtopics=t_subtopics if isinstance(t_subtopics, list) else [],
-                        source_type="syllabus",
-                        is_approved=True
-                    )
-                    db.add(new_topic)
-                    db.flush()
+                existing_topic_names.add(t_name)
+                new_topic_rows.append(Topic(
+                    id=str(uuid.uuid4()),
+                    subject_id=subject.id,
+                    name=t_name,
+                    summary=stored_summary,
+                    subtopics=t_subtopics if isinstance(t_subtopics, list) else [],
+                    source_type="syllabus",
+                    is_approved=True
+                ))
+            if new_topic_rows:
+                db.add_all(new_topic_rows)
 
             db.commit()
+            invalidate_curriculum_cache()
             logger.info(f"Syllabus for '{subject_name}' ({len(topics)} topics) permanently stored in PostgreSQL.")
             return doc.id
         except Exception as e:
@@ -182,36 +261,42 @@ class DatabaseService:
     def get_notes_for_topic(self, subject_name: str, topic_name: str) -> str:
         """
         Retrieves note chunks grounded in the requested topic for that subject.
-        Uses topic start_page and end_page metadata for 100+ page documents.
+        Uses a short TTL cache and batched DB queries to minimize remote round-trips.
         """
+        cache_key = ((subject_name or "").strip().lower(), (topic_name or "").strip().lower())
+        cached = _NOTES_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+
         db = SessionLocal()
         try:
-            subject = db.query(Subject).filter_by(name=subject_name).first()
-            if not subject:
-                return ""
-
-            doc = (
-                db.query(Document)
-                .filter_by(subject_id=subject.id, is_active=True)
+            row = (
+                db.query(Document.id, Topic.summary)
+                .join(Subject, Document.subject_id == Subject.id)
+                .outerjoin(
+                    Topic,
+                    (Topic.subject_id == Subject.id) & (Topic.name == topic_name),
+                )
+                .filter(Subject.name == subject_name, Document.is_active == True)
                 .order_by(Document.created_at.desc())
                 .first()
             )
-            if not doc:
+            if not row:
+                _NOTES_CACHE.set(cache_key, "")
                 return ""
 
-            topic = db.query(Topic).filter_by(subject_id=subject.id, name=topic_name).first()
-
+            doc_id, topic_summary = row
             start_page, end_page = 1, 999
-            if topic and topic.summary:
+            if topic_summary:
                 import re
-                m = re.search(r'\[Pages\s+(\d+)\s*-\s*(\d+)\]', topic.summary)
+                m = re.search(r'\[Pages\s+(\d+)\s*-\s*(\d+)\]', topic_summary)
                 if m:
                     start_page, end_page = int(m.group(1)), int(m.group(2))
 
             chunks = (
-                db.query(DocumentChunk)
+                db.query(DocumentChunk.content)
                 .filter(
-                    DocumentChunk.document_id == doc.id,
+                    DocumentChunk.document_id == doc_id,
                     DocumentChunk.page_number >= start_page,
                     DocumentChunk.page_number <= end_page,
                 )
@@ -220,17 +305,20 @@ class DatabaseService:
             )
 
             if chunks:
-                merged = "\n\n".join([c.content for c in chunks])
-                return merged[:16000]
+                merged = "\n\n".join([c[0] for c in chunks])[:16000]
+                _NOTES_CACHE.set(cache_key, merged)
+                return merged
 
             fallback_chunks = (
-                db.query(DocumentChunk)
-                .filter_by(document_id=doc.id)
+                db.query(DocumentChunk.content)
+                .filter_by(document_id=doc_id)
                 .order_by(DocumentChunk.chunk_index)
                 .limit(5)
                 .all()
             )
-            return "\n\n".join([c.content for c in fallback_chunks])[:16000]
+            merged = "\n\n".join([c[0] for c in fallback_chunks])[:16000]
+            _NOTES_CACHE.set(cache_key, merged)
+            return merged
         except Exception as e:
             logger.warning("Failed to fetch notes for topic '%s': %s", topic_name, e)
             return ""
@@ -264,15 +352,22 @@ class DatabaseService:
 
     def get_all_subjects(self) -> List[Dict[str, Any]]:
         """
-        Retrieves all persistent subjects and their topics from PostgreSQL.
+        Retrieves all persistent subjects and their topics from PostgreSQL in 2 flat queries + TTL cache.
         """
+        cached = _SUBJECTS_CACHE.get("all_subjects")
+        if cached is not None:
+            return cached
+
         db = SessionLocal()
         try:
             subjects = db.query(Subject).all()
-            output = []
-            for s in subjects:
-                topics = db.query(Topic).filter_by(subject_id=s.id).all()
-                output.append({
+            topics = db.query(Topic).all()
+            topics_by_subject: Dict[str, List[Topic]] = {}
+            for t in topics:
+                topics_by_subject.setdefault(t.subject_id, []).append(t)
+
+            output = [
+                {
                     "id": s.id,
                     "name": s.name,
                     "topics": [
@@ -280,11 +375,14 @@ class DatabaseService:
                             "id": t.id,
                             "name": t.name,
                             "subtopics": t.subtopics or [],
-                            "summary": t.summary
+                            "summary": t.summary,
                         }
-                        for t in topics
-                    ]
-                })
+                        for t in topics_by_subject.get(s.id, [])
+                    ],
+                }
+                for s in subjects
+            ]
+            _SUBJECTS_CACHE.set("all_subjects", output)
             return output
         except Exception as e:
             logger.error(f"Failed to fetch subjects from DB: {e}", exc_info=True)
@@ -299,7 +397,7 @@ class DatabaseService:
         user_id: Optional[str] = None
     ) -> Optional[str]:
         """
-        Saves full quiz session and question snapshots to PostgreSQL.
+        Saves full quiz session and question snapshots to PostgreSQL using bulk inserts.
         """
         db = SessionLocal()
         try:
@@ -309,8 +407,15 @@ class DatabaseService:
                 user = db.query(User).filter_by(id=user_id).first()
             if not user:
                 user = self.get_or_create_demo_user(db)
-            subject = self.get_or_create_subject(db, internal_session.subject, user.id)
-            topic = self.get_or_create_topic(db, subject.id, internal_session.topic)
+            subject = db.query(Subject).filter_by(name=internal_session.subject).first()
+            created_curriculum = False
+            if not subject:
+                subject = self.get_or_create_subject(db, internal_session.subject, user.id)
+                created_curriculum = True
+            topic = db.query(Topic).filter_by(subject_id=subject.id, name=internal_session.topic).first()
+            if not topic:
+                topic = self.get_or_create_topic(db, subject.id, internal_session.topic)
+                created_curriculum = True
 
             diff = difficulty.strip().lower()
             if diff not in ["easy", "medium", "hard", "mixed"]:
@@ -330,33 +435,33 @@ class DatabaseService:
                 started_at=datetime.now(timezone.utc)
             )
             db.add(quiz_session)
-            db.flush()
 
-            # 3. Insert Questions and Session Question Snapshots
+            # 3. Prepare Question and QuizSessionQuestion snapshots for single bulk flush + commit
+            q_diff = diff if diff in ["easy", "medium", "hard"] else "medium"
+            q_rows: List[Question] = []
+            sq_rows: List[QuizSessionQuestion] = []
             for order, (q_id, internal_q) in enumerate(internal_session.questions.items(), start=1):
                 is_mock_q = bool(getattr(internal_q, "is_mock", False))
-                q_row = Question(
-                    id=str(uuid.uuid4()),
+                q_uuid = str(uuid.uuid4())
+                q_rows.append(Question(
+                    id=q_uuid,
                     subject_id=subject.id,
                     topic_id=topic.id,
                     question_text=internal_q.question,
                     options=internal_q.options,
                     correct_option=internal_q.correct_option,
                     explanation=internal_q.explanation,
-                    difficulty=diff if diff in ["easy", "medium", "hard"] else "medium",
+                    difficulty=q_diff,
                     question_type="conceptual",
                     source_type="ai_generated",
                     status="draft" if is_mock_q else "approved",
                     is_active=False if is_mock_q else True,
-                )
-                db.add(q_row)
-                db.flush()
+                ))
 
-                # Session Question Snapshot (Immutable exam record)
-                session_q = QuizSessionQuestion(
+                sq_rows.append(QuizSessionQuestion(
                     id=str(uuid.uuid4()),
                     session_id=quiz_session.id,
-                    question_id=q_row.id,
+                    question_id=q_uuid,
                     question_order=order,
                     question_text_snapshot=internal_q.question,
                     options_snapshot=internal_q.options,
@@ -364,10 +469,16 @@ class DatabaseService:
                     explanation_snapshot=internal_q.explanation,
                     difficulty_snapshot=diff,
                     question_type_snapshot="conceptual",
-                )
-                db.add(session_q)
+                ))
+
+            db.add_all(q_rows)
+            # Flush parent QuizSession + Questions in one batch before linking QuizSessionQuestion FKs
+            db.flush()
+            db.add_all(sq_rows)
 
             db.commit()
+            if created_curriculum:
+                _SUBJECTS_CACHE.clear()
             logger.info(f"QuizSession '{internal_session.quiz_session_id}' successfully recorded in PostgreSQL.")
             return quiz_session.id
         except Exception as e:
@@ -401,26 +512,30 @@ class DatabaseService:
                 if user_record:
                     session.user_id = user_record.id
 
+            now = datetime.now(timezone.utc)
             session.status = "submitted"
             session.score_percentage = score_percentage
-            session.submitted_at = datetime.now(timezone.utc)
+            session.submitted_at = now
 
             # Get question snapshot mappings
             session_questions = db.query(QuizSessionQuestion).filter_by(session_id=quiz_session_id).order_by(QuizSessionQuestion.question_order).all()
 
+            ans_rows: List[QuizAnswer] = []
             for idx, sq in enumerate(session_questions, start=1):
                 q_key = f"q_{idx}"
                 chosen = answers.get(q_key)
                 is_correct = (chosen.strip().upper() == sq.correct_option_snapshot.strip().upper()) if chosen else False
 
-                ans_record = QuizAnswer(
+                ans_rows.append(QuizAnswer(
                     id=str(uuid.uuid4()),
                     session_question_id=sq.id,
                     selected_option=chosen.strip().upper() if chosen else None,
                     is_correct=is_correct,
-                    answered_at=datetime.now(timezone.utc)
-                )
-                db.add(ans_record)
+                    answered_at=now
+                ))
+
+            if ans_rows:
+                db.add_all(ans_rows)
 
             db.commit()
             logger.info(f"Submission for session '{quiz_session_id}' successfully recorded in PostgreSQL.")
@@ -494,31 +609,21 @@ class DatabaseService:
         limit: int = 50,
     ) -> List[InternalQuestion]:
         """
-        Retrieves pre-generated, randomized questions from PostgreSQL for instant 0-cost quiz delivery.
+        Retrieves pre-generated, randomized questions from PostgreSQL in a single JOIN query.
         """
         db = SessionLocal()
         try:
-            from sqlalchemy import func
             diff = difficulty.strip().lower()
             if diff not in ["easy", "medium", "hard"]:
                 diff = "medium"
 
-            subj = db.query(Subject).filter(func.lower(Subject.name) == subject_name.strip().lower()).first()
-            if not subj:
-                return []
-
-            topic = db.query(Topic).filter(
-                Topic.subject_id == subj.id,
-                func.lower(Topic.name) == topic_name.strip().lower()
-            ).first()
-            if not topic:
-                return []
-
             questions = (
                 db.query(Question)
+                .join(Subject, Question.subject_id == Subject.id)
+                .join(Topic, Question.topic_id == Topic.id)
                 .filter(
-                    Question.subject_id == subj.id,
-                    Question.topic_id == topic.id,
+                    func.lower(Subject.name) == subject_name.strip().lower(),
+                    func.lower(Topic.name) == topic_name.strip().lower(),
                     Question.difficulty == diff,
                     Question.is_active == True,
                     Question.status == "approved",
@@ -557,26 +662,17 @@ class DatabaseService:
         limit: int = 15,
     ) -> List[str]:
         """
-        Retrieves the most recent question texts for a subject and topic to prevent question repetition.
+        Retrieves the most recent question texts for a subject and topic in a single JOIN query.
         """
         db = SessionLocal()
         try:
-            from sqlalchemy import func
-            subj = db.query(Subject).filter(func.lower(Subject.name) == subject_name.strip().lower()).first()
-            if not subj:
-                return []
-            topic = db.query(Topic).filter(
-                Topic.subject_id == subj.id,
-                func.lower(Topic.name) == topic_name.strip().lower()
-            ).first()
-            if not topic:
-                return []
-
             rows = (
                 db.query(Question.question_text)
+                .join(Subject, Question.subject_id == Subject.id)
+                .join(Topic, Question.topic_id == Topic.id)
                 .filter(
-                    Question.subject_id == subj.id,
-                    Question.topic_id == topic.id,
+                    func.lower(Subject.name) == subject_name.strip().lower(),
+                    func.lower(Topic.name) == topic_name.strip().lower(),
                 )
                 .order_by(Question.created_at.desc())
                 .limit(limit)
@@ -680,11 +776,10 @@ class DatabaseService:
 
     def get_user_quiz_history(self, user_id: str) -> List[Dict[str, Any]]:
         """
-        Retrieves one user's quiz attempt history (newest first).
+        Retrieves one user's quiz attempt history (newest first) using a batched answer-count query.
         """
         db = SessionLocal()
         try:
-            from sqlalchemy import func
             sessions = (
                 db.query(QuizSession, Subject.name, Topic.name)
                 .outerjoin(Subject, QuizSession.subject_id == Subject.id)
@@ -694,14 +789,13 @@ class DatabaseService:
                 .all()
             )
 
+            correct_counts_map = get_correct_answer_counts(
+                db, [qs.id for qs, _, _ in sessions]
+            )
+
             history = []
             for qs, subj_name, topic_name in sessions:
-                ans_count = (
-                    db.query(func.count(QuizAnswer.id))
-                    .join(QuizSessionQuestion, QuizAnswer.session_question_id == QuizSessionQuestion.id)
-                    .filter(QuizSessionQuestion.session_id == qs.id, QuizAnswer.is_correct == True)
-                    .scalar()
-                ) or 0
+                ans_count = correct_counts_map.get(qs.id, 0)
 
                 if ans_count == 0 and qs.total_questions > 0 and qs.score_percentage is not None:
                     ans_count = round((qs.score_percentage / 100.0) * qs.total_questions)
