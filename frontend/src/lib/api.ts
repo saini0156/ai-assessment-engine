@@ -516,6 +516,18 @@ export const apiClient = {
       "Failed to load quiz history"
     ),
 
+  /**
+   * Student: full review of one past attempt (per-question answers + explanations).
+   * GET /quiz/{quiz_session_id}/results -> same shape as POST /quiz/submit.
+   * 401 bad token, 403 not your session, 404 not found, 409 not submitted yet.
+   */
+  getQuizResult: (quizSessionId: string): Promise<QuizSubmitResponse> =>
+    request<QuizSubmitResponse>(
+      `/quiz/${encodeURIComponent(quizSessionId)}/results`,
+      {},
+      "Failed to load quiz review"
+    ),
+
   /** Leaderboard: total points */
   getLeaderboard: async (
     period: LeaderboardPeriod

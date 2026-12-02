@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, use } from "react";
 import { useRouter } from "next/navigation";
 import { QuizGenerateResponse, PublicQuestion } from "@/types";
 import { apiClient, ApiError } from "@/lib/api";
+import { saveResultLocally } from "@/lib/resultsCache";
 import { MathText } from "@/components/ui/MathText";
 import {
   AlertCircle,
@@ -25,7 +26,7 @@ const getTotalTime = (totalQuestions: number) =>
   totalQuestions * SECONDS_PER_QUESTION;
 
 // TODO: change to your real history route
-const HISTORY_ROUTE = "/quiz/history";
+const HISTORY_ROUTE = "/history";
 
 type SavedQuizState = {
   answers: Record<string, string>;
@@ -237,6 +238,7 @@ export default function QuizPlayerPage({
         JSON.stringify(response)
       );
       sessionStorage.removeItem(stateKey);
+      saveResultLocally(quizId, response); // lets the history page reopen this attempt later
 
       router.push(`/quiz/${quizId}/results`);
     } catch (err: unknown) {

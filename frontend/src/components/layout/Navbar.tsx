@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import Image from "next/image";
 import {
   ArrowRight,
+  History,
   Home,
   LayoutDashboard,
   ListChecks,
@@ -123,9 +124,9 @@ export function Navbar() {
       <header
         className={`${position} inset-x-0 top-0 z-50 w-full transition-all duration-300 ${surface}`}
       >
-        <div className="flex h-16 w-full items-center justify-between px-4 sm:px-8 lg:px-12">
+        <div className="flex h-16 w-full items-center justify-between px-4 sm:px-5 md:px-8 lg:px-12">
           {/* Logo: white over the hero, black on the white bar */}
-          <Link href="/" aria-label="MindMark home" className="flex items-center">
+          <Link href="/" aria-label="MindMark home" className="flex shrink-0 items-center">
             {/* White logo */}
             <Image
               src="/images/logowhite.png"
@@ -150,15 +151,15 @@ export function Navbar() {
             />
           </Link>
 
-          {/* Desktop links */}
-          <nav className="hidden h-full items-center gap-8 sm:flex">
+          {/* Desktop links (tighter spacing and smaller text on tablets) */}
+          <nav className="hidden h-full items-center gap-4 sm:flex md:gap-8">
             {links.map((l) => {
               const active = isActive(l.href);
               return (
                 <Link
                   key={l.href}
                   href={l.href}
-                  className={`flex h-full items-center border-b-2 text-lg font-medium transition-colors ${
+                  className={`flex h-full items-center whitespace-nowrap border-b-2 text-base font-medium transition-colors md:text-lg ${
                     transparent
                       ? active
                         ? "border-white text-white"
@@ -175,7 +176,7 @@ export function Navbar() {
           </nav>
 
           {/* Right side: account + desktop CTA */}
-          <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex shrink-0 items-center gap-3 sm:gap-3 md:gap-4">
             {session ? (
               <div ref={menuRef} className="relative">
                 <button
@@ -195,6 +196,16 @@ export function Navbar() {
                       </p>
                       <p className="truncate text-xs text-stone-500">{session.user.email}</p>
                     </div>
+
+                    {/* Past quiz attempts */}
+                    <Link
+                      href="/history"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50"
+                    >
+                      <History className="h-4 w-4" />
+                      My history
+                    </Link>
 
                     {/* Admins only */}
                     {isAdmin && (
@@ -221,7 +232,7 @@ export function Navbar() {
             ) : (
               <Link
                 href="/login"
-                className={`text-base font-semibold transition-colors sm:text-lg ${loginColor}`}
+                className={`whitespace-nowrap text-base font-semibold transition-colors md:text-lg ${loginColor}`}
               >
                 Log in
               </Link>
@@ -230,7 +241,7 @@ export function Navbar() {
             {/* Desktop CTA */}
             <Link
               href="/quiz/new"
-              className={`hidden items-center gap-2 rounded-full px-5 py-2.5 text-lg font-semibold transition-colors sm:inline-flex ${
+              className={`hidden items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-base font-semibold transition-colors sm:inline-flex md:px-5 md:py-2.5 md:text-lg ${
                 transparent
                   ? "bg-white text-black hover:bg-stone-100"
                   : "bg-black text-white hover:bg-stone-800"
