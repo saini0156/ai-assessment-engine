@@ -52,6 +52,13 @@ class QuizGenerateRequest(BaseModel):
     is_full_syllabus: Optional[bool] = Field(False, description="Set True to distribute questions evenly across all syllabus topics")
     mode: Optional[str] = Field("hybrid", description="Quiz mode: 'notes' (100% textbook notes), 'hybrid' (notes theory + AI real-world application), or 'ai' (broad AI curriculum knowledge)")
 
+    @field_validator("language", mode="before")
+    @classmethod
+    def validate_language(cls, v: Any) -> str:
+        if v is None:
+            return "Auto"
+        return sanitize_language_name(str(v), allow_auto=True)
+
     @field_validator("mode")
     @classmethod
     def normalize_mode(cls, v: Optional[str]) -> str:
@@ -102,6 +109,7 @@ class QuizGenerateResponse(BaseModel):
     quiz_session_id: str
     subject: str
     topic: str
+    language: str = "Auto"
     total_questions: int
     questions: List[PublicQuestion]
 
@@ -131,6 +139,7 @@ class InternalQuizSession(BaseModel):
     subject: str
     topic: str
     difficulty: str
+    language: str = "Auto"
     questions: Dict[str, InternalQuestion]
 
 
@@ -230,15 +239,6 @@ _LANGUAGE_ALIASES = {
     "italian": "Italian",
     "ar": "Arabic",
     "arabic": "Arabic",
-    "ru": "Russian",
-    "russian": "Russian",
-    "ja": "Japanese",
-    "japanese": "Japanese",
-    "ko": "Korean",
-    "korean": "Korean",
-    "zh": "Chinese",
-    "chinese": "Chinese",
-    "mandarin": "Chinese",
 }
 
 _SAFE_LANGUAGE_RE = re.compile(r"^[A-Za-z][A-Za-z \-()]{1,39}$")

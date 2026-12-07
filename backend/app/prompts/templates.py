@@ -148,3 +148,31 @@ STRICT TRANSLATION GUARDRAILS:
 Input JSON to translate:
 {payload_json}
 """
+
+QUIZ_TRANSLATE_PROMPT = """
+You are an expert multilingual exam translator.
+Translate ONLY the text values in the provided quiz JSON array into: {target_language}.
+
+{language_rules}
+
+ANTI-HALLUCINATION & STRICT FIDELITY RULES:
+1. Preserve the EXACT order and exact "id" of every question object.
+2. Preserve the EXACT option keys "A", "B", "C", "D". Translate each option's text into the SAME key — NEVER swap or reorder options.
+3. Translate meaning faithfully: DO NOT add, invent, omit, or alter any facts, concepts, conditions, numbers, units, or code snippets.
+4. Preserve all numbers, units, chemical symbols, code identifiers, and LaTeX math formulas enclosed in $...$ verbatim (do NOT translate LaTeX commands).
+5. All 4 translated options (A, B, C, D) for each question MUST remain non-empty and distinct.
+6. Return ONLY a valid JSON object matching this exact schema:
+{{
+  "questions": [
+    {{
+      "id": "q_1",
+      "question": "...",
+      "options": {{"A": "...", "B": "...", "C": "...", "D": "..."}},
+      "explanation": "..."
+    }}
+  ]
+}}
+
+Input Quiz JSON to translate:
+{payload_json}
+"""

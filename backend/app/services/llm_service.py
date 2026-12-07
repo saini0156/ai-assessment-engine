@@ -6,6 +6,7 @@ import random
 import re
 import threading
 import time
+import unicodedata
 import uuid
 from typing import Any, Dict, List, Optional
 
@@ -22,6 +23,7 @@ from app.models.schemas import (
 from app.prompts.templates import (
     TOPIC_EXTRACTION_PROMPT,
     QUIZ_GENERATION_PROMPT,
+    QUIZ_TRANSLATE_PROMPT,
     TUTOR_EXPLAIN_PROMPT,
     TUTOR_TRANSLATE_PROMPT,
     DIFFICULTY_DIRECTIVES,
@@ -29,6 +31,129 @@ from app.prompts.templates import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+class QuizTranslationError(RuntimeError):
+    """Raised when quiz translation fails integrity or script verification across all providers."""
+
+
+_SCRIPT_VALIDATORS: Dict[str, re.Pattern] = {
+    "hindi": re.compile(r"[\u0900-\u097F]"),
+    "marathi": re.compile(r"[\u0900-\u097F]"),
+    "sanskrit": re.compile(r"[\u0900-\u097F]"),
+    "nepali": re.compile(r"[\u0900-\u097F]"),
+    "bengali": re.compile(r"[\u0980-\u09FF]"),
+    "assamese": re.compile(r"[\u0980-\u09FF]"),
+    "tamil": re.compile(r"[\u0B80-\u0BFF]"),
+    "telugu": re.compile(r"[\u0C00-\u0C7F]"),
+    "gujarati": re.compile(r"[\u0A80-\u0AFF]"),
+    "kannada": re.compile(r"[\u0C80-\u0CFF]"),
+    "malayalam": re.compile(r"[\u0D00-\u0D7F]"),
+    "punjabi": re.compile(r"[\u0A00-\u0A7F]"),
+    "odia": re.compile(r"[\u0B00-\u0B7F]"),
+    "urdu": re.compile(r"[\u0600-\u06FF]"),
+    "arabic": re.compile(r"[\u0600-\u06FF]"),
+}
+
+_LATIN_SCRIPT_RE = re.compile(r"[A-Za-z]")
+_MATH_SPAN_RE = re.compile(r"\$([^$]+)\$")
+
+
+def _normalize_digits(text: str) -> str:
+    """Convert Unicode decimal digits (e.g. Devanagari/Arabic numerals) to ASCII 0-9."""
+    out = []
+    for ch in text or "":
+        if ch.isdigit() and not ("0" <= ch <= "9"):
+            try:
+                out.append(str(unicodedata.digit(ch)))
+                continue
+            except (TypeError, ValueError):
+                pass
+        out.append(ch)
+    return "".join(out)
+
+
+def _extract_numbers(text: str) -> List[str]:
+    return re.findall(r"\d+(?:\.\d+)?", _normalize_digits(text))
+
+
+def _matches_target_script(text: str, target_language: str) -> bool:
+    """Verify translated text uses the expected writing system for target_language."""
+    lang = (target_language or "").strip().lower()
+    if not text or not text.strip():
+        return False
+    if lang == "hinglish":
+        return bool(_LATIN_SCRIPT_RE.search(text)) and not bool(DEVANAGARI_RE.search(text))
+    if lang in _SCRIPT_VALIDATORS:
+        return bool(_SCRIPT_VALIDATORS[lang].search(text))
+    if lang in {"english", "spanish", "french", "german", "portuguese", "italian"}:
+        return bool(_LATIN_SCRIPT_RE.search(text))
+    return True
+
+
+def _validate_translated_question(
+    src: InternalQuestion,
+    raw_item: Any,
+    target_language: str,
+) -> Optional[InternalQuestion]:
+    """Validate a translated question item and lock id/correct_option from src."""
+    if not isinstance(raw_item, dict):
+        return None
+
+    q_text = clean_math_text(str(raw_item.get("question") or "").strip())
+    expl_text = clean_math_text(str(raw_item.get("explanation") or "").strip())
+    raw_opts = raw_item.get("options")
+    if not q_text or not expl_text or not isinstance(raw_opts, dict):
+        return None
+
+    opts: Dict[str, str] = {}
+    for key in LETTERS:
+        val = raw_opts.get(key, raw_opts.get(key.lower()))
+        if val is None or not str(val).strip():
+            return None
+        opts[key] = clean_math_text(str(val).strip())
+
+    # Reject collapsed/duplicate options
+    if len({v.strip().lower() for v in opts.values()}) != 4:
+        return None
+
+    # Verify target script purity across question + options
+    combined = f"{q_text} " + " ".join(opts.values())
+    if not _matches_target_script(combined, target_language):
+        return None
+
+    # Preserve exact numeric values in options (critical for STEM/calculations)
+    for key in LETTERS:
+        src_opt = src.options.get(key, "")
+        src_opt_nums = sorted(_extract_numbers(src_opt))
+        tr_opt_nums = sorted(_extract_numbers(opts[key]))
+        if src_opt_nums and src_opt_nums != tr_opt_nums:
+            return None
+        if "$" in src_opt and "$" not in opts[key]:
+            return None
+
+    # Preserve LaTeX math spans and multi-digit/decimal numbers in the question stem
+    src_math = _MATH_SPAN_RE.findall(src.question)
+    if src_math and "$" not in q_text:
+        return None
+    src_q_strict_nums = sorted(
+        n for n in _extract_numbers(src.question) if len(n) >= 2 or "." in n
+    )
+    if src_q_strict_nums:
+        tr_q_nums = _extract_numbers(q_text)
+        for num in src_q_strict_nums:
+            if num not in tr_q_nums:
+                return None
+
+    return InternalQuestion(
+        id=src.id,
+        question=q_text,
+        options=opts,
+        correct_option=src.correct_option,
+        explanation=expl_text,
+        is_mock=src.is_mock,
+        source_question_id=src.source_question_id,
+    )
 
 TOPIC_LIST_ADAPTER = TypeAdapter(List[TopicItem])
 
@@ -533,19 +658,32 @@ class LLMService:
     # -------------------------------------------------------------
     # High-Performance Gemini API Caller (Active 3.x Models + 404 Fast-Fail + 503 Auto-Retry)
     # -------------------------------------------------------------
-    def _call_gemini(self, prompt: str, temperature: float = 0.7) -> Any:
+    def _call_gemini(
+        self,
+        prompt: str,
+        temperature: float = 0.7,
+        prefer_accuracy: bool = False,
+    ) -> Any:
         keys_to_try = list(self.gemini_keys)
         if not keys_to_try:
             raise RuntimeError("No Gemini API keys configured.")
 
         last_error = None
-        # Active Gemini models: prioritize verified low-latency models first (~0.9s-1.1s)
-        gemini_models = [
-            "gemini-flash-lite-latest",
-            "gemini-3.1-flash-lite",
-            "gemini-flash-latest",
-            "gemini-3.8-flash",
-        ]
+        if prefer_accuracy:
+            gemini_models = [
+                "gemini-flash-latest",
+                "gemini-3.8-flash",
+                "gemini-flash-lite-latest",
+                "gemini-3.1-flash-lite",
+            ]
+        else:
+            # Active Gemini models: prioritize verified low-latency models first (~0.9s-1.1s)
+            gemini_models = [
+                "gemini-flash-lite-latest",
+                "gemini-3.1-flash-lite",
+                "gemini-flash-latest",
+                "gemini-3.8-flash",
+            ]
 
         for gemini_model in gemini_models:
             if is_model_dead(gemini_model):
@@ -922,6 +1060,142 @@ class LLMService:
             chunk_questions.append(q_cand)
         return chunk_questions
 
+    def _resolve_quiz_language(
+        self,
+        language: str,
+        subject: str,
+        topic: str,
+        context: Optional[str] = None,
+    ) -> str:
+        """Resolve 'Auto' into a concrete language upfront so bank, generation, and translation stay consistent."""
+        clean = (language or "Auto").strip()
+        if clean and clean.lower() != "auto":
+            return clean
+        sample = f"{subject} {topic} {(context or '')[:2000]}"
+        if (
+            DEVANAGARI_RE.search(sample)
+            or "hindi" in (subject or "").lower()
+            or "hindi" in (topic or "").lower()
+        ):
+            return "Hindi"
+        return "English"
+
+    def _translate_quiz_batch(
+        self,
+        batch: List[InternalQuestion],
+        target_language: str,
+    ) -> List[InternalQuestion]:
+        """Translate a small batch of grounded questions with strict Python integrity verification."""
+        payload = [
+            {
+                "id": q.id,
+                "question": q.question,
+                "options": q.options,
+                "explanation": q.explanation,
+            }
+            for q in batch
+        ]
+        language_rules = self._build_tutor_language_rules(target_language)
+        prompt = QUIZ_TRANSLATE_PROMPT.format(
+            target_language=target_language,
+            language_rules=language_rules,
+            payload_json=json.dumps(payload, ensure_ascii=False, indent=2),
+        )
+        tier_order = self._get_tutor_tier_order(target_language)
+        last_reason = "no configured LLM provider succeeded"
+
+        for provider in tier_order:
+            raw_data = None
+            try:
+                if provider == "gemini" and len(self.gemini_keys) > 0:
+                    raw_data = self._call_gemini(
+                        prompt,
+                        temperature=0.15,
+                        prefer_accuracy=True,
+                    )
+                elif provider == "groq" and self.groq_pool.total_keys() > 0:
+                    raw_data = self._call_groq(
+                        prompt,
+                        system_message=(
+                            "You are a precision exam translator. Output ONLY valid JSON "
+                            "matching the requested schema without altering facts, numbers, or option keys."
+                        ),
+                        temperature=0.15,
+                    )
+                else:
+                    continue
+            except Exception as exc:
+                last_reason = f"{provider} call failed: {exc}"
+                logger.warning("Quiz translation via %s failed: %s", provider, exc)
+                continue
+
+            if isinstance(raw_data, list):
+                items = raw_data
+            elif isinstance(raw_data, dict):
+                items = next((v for v in raw_data.values() if isinstance(v, list)), [])
+            else:
+                items = []
+
+            by_id = {
+                str(item.get("id")): item
+                for item in items
+                if isinstance(item, dict) and item.get("id") is not None
+            }
+
+            validated: List[InternalQuestion] = []
+            batch_valid = True
+            for idx, src in enumerate(batch):
+                candidate = by_id.get(src.id)
+                if candidate is None and len(items) == len(batch):
+                    candidate = items[idx]
+                tr_q = _validate_translated_question(src, candidate, target_language)
+                if not tr_q:
+                    batch_valid = False
+                    last_reason = f"{provider} failed translation integrity/script check on {src.id}"
+                    logger.warning(
+                        "Quiz translation integrity check failed for %s -> %s (%s)",
+                        src.id,
+                        target_language,
+                        provider,
+                    )
+                    break
+                validated.append(tr_q)
+
+            if batch_valid and len(validated) == len(batch):
+                return validated
+
+        raise QuizTranslationError(
+            f"Could not reliably translate quiz into '{target_language}' ({last_reason})."
+        )
+
+    def _translate_quiz_questions(
+        self,
+        questions_dict: Dict[str, InternalQuestion],
+        target_language: str,
+    ) -> Dict[str, InternalQuestion]:
+        """Translate assembled quiz questions in parallel batches of 5."""
+        items = list(questions_dict.values())
+        if not items:
+            return questions_dict
+
+        batches = [items[i:i + 5] for i in range(0, len(items), 5)]
+        translated_by_id: Dict[str, InternalQuestion] = {}
+
+        if len(batches) == 1:
+            for tq in self._translate_quiz_batch(batches[0], target_language):
+                translated_by_id[tq.id] = tq
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(batches))) as executor:
+                futures = [
+                    executor.submit(self._translate_quiz_batch, b, target_language)
+                    for b in batches
+                ]
+                for f in futures:
+                    for tq in f.result(timeout=45.0):
+                        translated_by_id[tq.id] = tq
+
+        return {qid: translated_by_id[qid] for qid in questions_dict if qid in translated_by_id}
+
     # -------------------------------------------------------------
     # Quiz Generation Cascade (Handles 5, 10, 20 to 50 Questions in Parallel & Notes Grounding)
     # -------------------------------------------------------------
@@ -945,6 +1219,7 @@ class LLMService:
         3. Supports Notes Grounding: Questions strictly anchored to uploaded notes text.
         4. Checks PostgreSQL Question Bank first for instant 0-cost retrieval (<50ms).
         5. If deficit exists, generates remaining questions via parallel micro-chunks.
+        6. For non-English/Hindi languages, translates grounded questions at low temperature with integrity checks.
         """
         try:
             from app.services.db_service import db_service
@@ -952,6 +1227,9 @@ class LLMService:
             db_service = None
 
         mode_clean = (mode or "hybrid").strip().lower()
+        target_language = self._resolve_quiz_language(language, subject, topic, context)
+        needs_translation = target_language.lower() not in ("english", "hindi")
+        gen_language = target_language if not needs_translation else "English"
 
         # ---------------------------------------------------------
         # Case A: Full Syllabus Sharded Mode (e.g. 50-Question Exam)
@@ -960,7 +1238,7 @@ class LLMService:
         if is_full and db_service:
             all_topics = db_service.get_all_topics_for_subject(subject)
             if len(all_topics) >= 2:
-                logger.info("Generating Full Syllabus test across %d topics for '%s' (mode: %s).", len(all_topics), subject, mode_clean)
+                logger.info("Generating Full Syllabus test across %d topics for '%s' (mode: %s, lang: %s).", len(all_topics), subject, mode_clean, target_language)
                 num_topics = len(all_topics)
                 base_per_topic = count // num_topics
                 extra = count % num_topics
@@ -984,7 +1262,7 @@ class LLMService:
                             difficulty=difficulty,
                             chunk_index=1,
                             total_chunks=1,
-                            language=language,
+                            language=gen_language,
                             context=t_context or (context if mode_clean != "ai" else None),
                             mode=mode_clean,
                         )
@@ -1016,11 +1294,14 @@ class LLMService:
                     )
 
                 if len(questions_dict) >= count:
+                    if needs_translation:
+                        questions_dict = self._translate_quiz_questions(questions_dict, target_language)
                     return InternalQuizSession(
                         quiz_session_id=f"quiz_{uuid.uuid4().hex[:10]}",
                         subject=subject,
                         topic="Full Syllabus",
                         difficulty=difficulty,
+                        language=target_language,
                         questions=questions_dict,
                     )
 
@@ -1038,7 +1319,7 @@ class LLMService:
                     difficulty=difficulty,
                     limit=count * 2,
                     user_id=user_id,
-                    language=language,
+                    language=gen_language,
                 )
                 if bank_qs:
                     sample_size = min(count, len(bank_qs))
@@ -1080,7 +1361,7 @@ class LLMService:
                     difficulty,
                     1,
                     1,
-                    language=language,
+                    language=gen_language,
                     context=notes_context,
                     mode=mode_clean,
                     avoid_questions=recent_questions,
@@ -1095,7 +1376,7 @@ class LLMService:
                     rem -= c
 
                 total_chunks = len(chunks)
-                logger.info("Generating %d questions via %d parallel batches (mode: %s).", needed, total_chunks, mode_clean)
+                logger.info("Generating %d questions via %d parallel batches (mode: %s, lang: %s).", needed, total_chunks, mode_clean, target_language)
 
                 generated: List[InternalQuestion] = []
                 futures_dict = {}
@@ -1109,7 +1390,7 @@ class LLMService:
                             difficulty=difficulty,
                             chunk_index=idx,
                             total_chunks=total_chunks,
-                            language=language,
+                            language=gen_language,
                             context=notes_context,
                             mode=mode_clean,
                             avoid_questions=recent_questions,
@@ -1158,7 +1439,7 @@ class LLMService:
         while len(questions_dict) < count and deficit_attempts < 3:
             deficit_attempts += 1
             micro_deficit = min(8, count - len(questions_dict))
-            is_hindi_lang = (language or "").strip().lower() == "hindi" or bool(re.search(r'[\u0900-\u097F]', f"{subject} {topic}"))
+            is_hindi_lang = gen_language.strip().lower() == "hindi" or bool(re.search(r'[\u0900-\u097F]', f"{subject} {topic}"))
             fill_lang_directive = (
                 "CRITICAL HINDI LANGUAGE GUIDELINES (NCERT / CBSE STANDARD):\n"
                 "- Generate ALL questions, options, and explanations strictly in fluent NCERT standard Hindi with parenthetical English terms."
@@ -1255,11 +1536,15 @@ class LLMService:
                 if variant_seed > 15:
                     break
 
+        if needs_translation and questions_dict:
+            questions_dict = self._translate_quiz_questions(questions_dict, target_language)
+
         logger.info(
-            "Successfully delivered %d questions for '%s' -> '%s'.",
+            "Successfully delivered %d questions for '%s' -> '%s' (lang: %s).",
             len(questions_dict),
             subject,
             topic,
+            target_language,
         )
 
         return InternalQuizSession(
@@ -1267,6 +1552,7 @@ class LLMService:
             subject=subject,
             topic=topic,
             difficulty=difficulty,
+            language=target_language,
             questions=questions_dict,
         )
 
@@ -1310,10 +1596,6 @@ class LLMService:
         TutorLanguageItem(code="Portuguese", label="Portuguese", native_name="Português", script_group="latin"),
         TutorLanguageItem(code="Italian", label="Italian", native_name="Italiano", script_group="latin"),
         TutorLanguageItem(code="Arabic", label="Arabic", native_name="العربية", script_group="other"),
-        TutorLanguageItem(code="Russian", label="Russian", native_name="Русский", script_group="other"),
-        TutorLanguageItem(code="Japanese", label="Japanese", native_name="日本語", script_group="other"),
-        TutorLanguageItem(code="Korean", label="Korean", native_name="한국어", script_group="other"),
-        TutorLanguageItem(code="Chinese", label="Chinese", native_name="中文", script_group="other"),
     ]
 
     def get_supported_tutor_languages(self) -> List[TutorLanguageItem]:
