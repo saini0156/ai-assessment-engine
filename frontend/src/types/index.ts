@@ -38,6 +38,8 @@ export interface QuizGenerateRequest {
   mode: "notes" | "hybrid" | "ai";
   /** true = skip the unseen-question bank and generate brand-new AI questions. Omit for default. */
   fresh?: boolean;
+  /** Optional. Backend defaults to "Auto". */
+  language?: string;
 }
 
 export interface QuizGenerateResponse {
@@ -45,6 +47,7 @@ export interface QuizGenerateResponse {
   subject: string;
   topic: string;
   total_questions: number;
+  language?: string;
   questions: PublicQuestion[];
 }
 

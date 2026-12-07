@@ -21,6 +21,7 @@ export default function QuizResultsPage({ params }: { params: Promise<{ id: stri
   const [ringOn, setRingOn] = useState(false);
   const [filter, setFilter] = useState<"all" | "missed">("all");
   const [activeTutorReview, setActiveTutorReview] = useState<QuestionReview | null>(null);
+  const [quizLanguage, setQuizLanguage] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     const raw = sessionStorage.getItem(`results_${quizId}`);
@@ -31,6 +32,19 @@ export default function QuizResultsPage({ params }: { params: Promise<{ id: stri
         console.error("Failed to parse results:", e);
       }
     }
+
+    const rawQuiz = sessionStorage.getItem(`quiz_${quizId}`);
+    if (rawQuiz) {
+      try {
+        const parsed = JSON.parse(rawQuiz);
+        if (typeof parsed?.language === "string" && parsed.language.trim()) {
+          setQuizLanguage(parsed.language.trim());
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+
     setLoaded(true);
   }, [quizId]);
 
@@ -82,13 +96,13 @@ export default function QuizResultsPage({ params }: { params: Promise<{ id: stri
       <div className="grid gap-6 lg:grid-cols-[360px_1fr] lg:items-start lg:gap-8">
         {/* ====================== Scorecard (left) ====================== */}
         <aside className="space-y-4 lg:sticky lg:top-24">
-          <div className="rounded-2xl border border-stone-200 bg-white p-6 text-center shadow-sm sm:p-8">
+          <div className="rounded-2xl border border-stone-200 bg-white p-5 text-center shadow-sm sm:p-8">
             <p className="text-xs font-bold uppercase tracking-widest text-stone-500">
               Assessment complete
             </p>
 
             {/* Mastery ring */}
-            <div className="relative mx-auto mt-5 h-40 w-40 sm:h-44 sm:w-44">
+            <div className="relative mx-auto mt-4 h-32 w-32 sm:mt-5 sm:h-44 sm:w-44">
               <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
                 <circle
                   cx="60"
@@ -111,10 +125,10 @@ export default function QuizResultsPage({ params }: { params: Promise<{ id: stri
                 />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-4xl font-black tracking-tight text-stone-900 sm:text-5xl">
+                <span className="text-3xl font-black tracking-tight text-stone-900 sm:text-5xl">
                   {score}%
                 </span>
-                <span className="mt-0.5 text-[11px] font-bold uppercase tracking-wider text-stone-400">
+                <span className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-400 sm:text-[11px]">
                   Mastery score
                 </span>
               </div>
@@ -176,12 +190,12 @@ export default function QuizResultsPage({ params }: { params: Promise<{ id: stri
 
         {/* ====================== Question review (right) ====================== */}
         <section className="min-w-0 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="sticky top-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-b border-stone-200/70 bg-[#fdfaf6]/95 px-4 py-2.5 backdrop-blur-sm sm:static sm:mx-0 sm:border-b-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
             <div>
-              <h2 className="text-2xl font-extrabold tracking-tight text-stone-900">
+              <h2 className="text-xl font-extrabold tracking-tight text-stone-900 sm:text-2xl">
                 Question Review
               </h2>
-              <p className="mt-0.5 text-sm text-stone-500">
+              <p className="mt-0.5 hidden text-sm text-stone-500 sm:block">
                 Tap &apos;Explain My Mistake&apos; on any missed question.
               </p>
             </div>
@@ -290,7 +304,7 @@ export default function QuizResultsPage({ params }: { params: Promise<{ id: stri
                 <div className="mt-4 flex sm:justify-end">
                   <button
                     onClick={() => setActiveTutorReview(rev)}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-black px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-stone-800 sm:w-auto"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-black px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-stone-800 active:scale-[0.99] sm:w-auto"
                   >
                     <Sparkles className="h-4 w-4" />
                     Learn with AI Tutor
@@ -329,6 +343,7 @@ export default function QuizResultsPage({ params }: { params: Promise<{ id: stri
           selectedOption={activeTutorReview.selected_option}
           correctOption={activeTutorReview.correct_option}
           explanation={activeTutorReview.explanation}
+          initialLanguage={quizLanguage}
         />
       )}
     </div>

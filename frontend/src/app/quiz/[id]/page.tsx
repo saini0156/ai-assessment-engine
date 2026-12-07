@@ -13,6 +13,7 @@ import {
   CheckCircle,
   Flag,
   GraduationCap,
+  LayoutGrid,
   Loader2,
   MessageSquare,
   Timer,
@@ -83,9 +84,13 @@ export default function QuizPlayerPage({
     Record<string, FeedbackStatus | undefined>
   >({});
 
+  const [feedbackOpen, setFeedbackOpen] = useState<Record<string, boolean>>({});
+  const [showMobilePalette, setShowMobilePalette] = useState(false);
+
   const answersRef = useRef<Record<string, string>>({});
   const submittingRef = useRef(false);
   const expiresAtRef = useRef<number>(0);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   // Load quiz, restore saved progress, and compute the timer from expiresAt
   useEffect(() => {
@@ -330,10 +335,11 @@ export default function QuizPlayerPage({
 
       if (e.key === "Escape") {
         setShowConfirmModal(false);
+        setShowMobilePalette(false);
         return;
       }
 
-      if (showConfirmModal) return;
+      if (showConfirmModal || showMobilePalette) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       const target = e.target as HTMLElement;
@@ -364,7 +370,7 @@ export default function QuizPlayerPage({
     window.addEventListener("keydown", onKey);
 
     return () => window.removeEventListener("keydown", onKey);
-  }, [quizData, currentIndex, showConfirmModal, submitting]);
+  }, [quizData, currentIndex, showConfirmModal, showMobilePalette, submitting]);
 
   // Format time
   const formatTime = (seconds: number) => {
@@ -447,6 +453,38 @@ export default function QuizPlayerPage({
       return "border-emerald-300 bg-emerald-100 text-emerald-800";
 
     return "border-stone-300 bg-white text-stone-600 hover:border-stone-500";
+  };
+
+  const onCardTouchStart = (e: React.TouchEvent) => {
+    const target = e.target as HTMLElement;
+    if (
+      target.closest(".katex-display") ||
+      target.tagName === "TEXTAREA" ||
+      target.tagName === "INPUT"
+    ) {
+      touchStartRef.current = null;
+      return;
+    }
+    const t = e.touches[0];
+    touchStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const onCardTouchEnd = (e: React.TouchEvent) => {
+    if (!touchStartRef.current || submitting || showConfirmModal || showMobilePalette) {
+      return;
+    }
+    const t = e.changedTouches[0];
+    const dx = t.clientX - touchStartRef.current.x;
+    const dy = t.clientY - touchStartRef.current.y;
+    touchStartRef.current = null;
+
+    if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      if (dx < 0) {
+        setCurrentIndex((prev) => Math.min(total - 1, prev + 1));
+      } else {
+        setCurrentIndex((prev) => Math.max(0, prev - 1));
+      }
+    }
   };
 
   return (
@@ -583,14 +621,27 @@ export default function QuizPlayerPage({
             ))}
           </div>
 
-          <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-6">
+          <div
+            onTouchStart={onCardTouchStart}
+            onTouchEnd={onCardTouchEnd}
+            className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-6"
+          >
 
             {/* Question header */}
 
             <div className="flex shrink-0 items-center justify-between gap-3">
-              <p className="text-xs font-bold uppercase tracking-widest text-stone-500">
+              <p className="hidden text-xs font-bold uppercase tracking-widest text-stone-500 lg:block">
                 Question {currentIndex + 1} of {total}
               </p>
+
+              <button
+                type="button"
+                onClick={() => setShowMobilePalette(true)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs font-bold uppercase tracking-wider text-stone-700 transition active:scale-95 lg:hidden"
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                Question {currentIndex + 1} of {total}
+              </button>
 
               <button
                 onClick={() => toggleFlag(currentQ.id)}
@@ -632,7 +683,7 @@ export default function QuizPlayerPage({
                       key={key}
                       onClick={() => setAnswer(currentQ.id, key)}
                       aria-pressed={isSelected}
-                      className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-all active:bg-stone-100 sm:gap-3.5 sm:px-4 sm:py-3 ${
+                      className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-all active:scale-[0.99] active:bg-stone-100 sm:gap-3.5 sm:px-4 sm:py-3 ${
                         isSelected
                           ? "border-black bg-stone-50 ring-1 ring-black"
                           : "border-stone-200 bg-white hover:border-stone-400 hover:bg-stone-50"
@@ -665,18 +716,59 @@ export default function QuizPlayerPage({
                 </button>
               )}
 
-              {/* Per-question feedback */}
+              {/* Per-question feedback (collapsed on mobile until tapped; always open on sm+) */}
 
-              <div className="mt-5 border-t border-stone-100 pt-4">
-                <div className="mb-2 flex items-center gap-2">
-                  <MessageSquare className="h-4 w-4 text-stone-500" />
-
-                  <label
-                    htmlFor={`feedback-${currentQ.id}`}
-                    className="text-sm font-semibold text-stone-800"
+              {!feedbackOpen[currentQ.id] && (
+                <div className="mt-4 border-t border-stone-100 pt-3 sm:hidden">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFeedbackOpen((prev) => ({
+                        ...prev,
+                        [currentQ.id]: true,
+                      }))
+                    }
+                    className="inline-flex items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-semibold text-stone-600 transition active:scale-95"
                   >
-                    Your feedback about this question
-                  </label>
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    {feedbackStatus[currentQ.id] === "success"
+                      ? "Feedback sent (add more)"
+                      : "Report or give feedback"}
+                  </button>
+                </div>
+              )}
+
+              <div
+                className={`${
+                  feedbackOpen[currentQ.id]
+                    ? "mt-4 border-t border-stone-100 pt-3"
+                    : "hidden"
+                } sm:mt-5 sm:block sm:border-t sm:border-stone-100 sm:pt-4`}
+              >
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <MessageSquare className="h-4 w-4 text-stone-500" />
+
+                    <label
+                      htmlFor={`feedback-${currentQ.id}`}
+                      className="text-sm font-semibold text-stone-800"
+                    >
+                      Your feedback about this question
+                    </label>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFeedbackOpen((prev) => ({
+                        ...prev,
+                        [currentQ.id]: false,
+                      }))
+                    }
+                    className="text-xs font-medium text-stone-500 underline underline-offset-2 sm:hidden"
+                  >
+                    Hide
+                  </button>
                 </div>
 
                 <textarea
@@ -792,6 +884,70 @@ export default function QuizPlayerPage({
           </div>
         </main>
       </div>
+
+      {/* --------------------- Mobile Question Grid --------------------- */}
+
+      {showMobilePalette && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Question navigator"
+          onClick={() => setShowMobilePalette(false)}
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/55 backdrop-blur-sm lg:hidden"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[80dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-extrabold text-stone-900">
+                  All Questions
+                </h3>
+                <p className="text-xs text-stone-500">
+                  {answeredCount} of {total} answered
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowMobilePalette(false)}
+                aria-label="Close question navigator"
+                className="rounded-md p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-5 gap-2.5">
+              {quizData.questions.map((q, idx) => (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => {
+                    setCurrentIndex(idx);
+                    setShowMobilePalette(false);
+                  }}
+                  aria-label={`Go to question ${idx + 1}`}
+                  aria-current={idx === currentIndex ? "step" : undefined}
+                  className={`flex aspect-square items-center justify-center rounded-lg border text-sm font-bold transition active:scale-95 ${paletteClass(idx, q)}`}
+                >
+                  {idx + 1}
+                </button>
+              ))}
+            </div>
+
+            <ul className="mt-5 grid grid-cols-2 gap-2 border-t border-stone-100 pt-4 text-xs text-stone-600">
+              {LEGEND.map((l) => (
+                <li key={l.label} className="flex items-center gap-2">
+                  <span className={`h-3 w-3 shrink-0 rounded-sm ${l.dot}`} />
+                  {l.label}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
 
       {/* --------------------- Submit confirmation --------------------- */}
 

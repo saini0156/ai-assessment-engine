@@ -263,7 +263,16 @@ export function Navbar() {
         <ul className="flex h-16 items-stretch justify-around px-1">
           <NavItem href="/" label="Home" icon={Home} active={isActive("/")} />
 
-          <NavButton label="Highlights" icon={Sparkles} onClick={goToHighlights} />
+          {session ? (
+            <NavItem
+              href="/history"
+              label="History"
+              icon={History}
+              active={isActive("/history")}
+            />
+          ) : (
+            <NavButton label="Highlights" icon={Sparkles} onClick={goToHighlights} />
+          )}
 
           {/* Center: main action */}
           <li className="flex flex-1">
@@ -271,7 +280,7 @@ export function Navbar() {
               href="/quiz/new"
               aria-label="Take a quiz"
               aria-current={isActive("/quiz/new") ? "page" : undefined}
-              className="flex flex-1 flex-col items-center justify-center gap-1"
+              className="flex flex-1 flex-col items-center justify-center gap-1 transition-transform active:scale-95"
             >
               <span
                 className={`flex h-9 w-9 items-center justify-center rounded-full bg-amber-500 text-black shadow-sm transition-transform ${
@@ -332,7 +341,7 @@ function NavItem({
       <Link
         href={href}
         aria-current={active ? "page" : undefined}
-        className="flex flex-1 flex-col items-center justify-center gap-1"
+        className="flex flex-1 flex-col items-center justify-center gap-1 transition-transform active:scale-95"
       >
         <Icon
           size={22}
@@ -365,7 +374,7 @@ function NavButton({
       <button
         type="button"
         onClick={onClick}
-        className="flex flex-1 flex-col items-center justify-center gap-1 text-white/50 transition-colors active:text-white"
+        className="flex flex-1 flex-col items-center justify-center gap-1 text-white/50 transition-all active:scale-95 active:text-white"
       >
         <Icon size={22} strokeWidth={2} />
         <span className="whitespace-nowrap text-[10px] font-medium">{label}</span>

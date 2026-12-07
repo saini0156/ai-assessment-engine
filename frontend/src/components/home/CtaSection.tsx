@@ -35,7 +35,7 @@ export function CtaSection() {
         <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
           <Link
             href="/quiz/new"
-            className="inline-flex items-center gap-3 rounded-full bg-white px-7 py-4 text-sm font-semibold text-gray-950 shadow-lg transition-all duration-300 hover:-translate-y-1 hover:bg-gray-100"
+            className="inline-flex w-full items-center justify-center gap-3 rounded-full bg-white px-7 py-4 text-sm font-semibold text-gray-950 shadow-lg transition-all duration-300 hover:-translate-y-1 hover:bg-gray-100 active:scale-[0.99] sm:w-auto"
           >
             Take a Practice Quiz
             <ArrowRight className="h-4 w-4" />
@@ -43,7 +43,7 @@ export function CtaSection() {
 
           <Link
             href="/admin"
-            className="inline-flex items-center gap-3 rounded-full border border-white/60 bg-white/10 px-7 py-4 text-sm font-semibold text-white backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:bg-white/20"
+            className="inline-flex w-full items-center justify-center gap-3 rounded-full border border-white/60 bg-white/10 px-7 py-4 text-sm font-semibold text-white backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:bg-white/20 active:scale-[0.99] sm:w-auto"
           >
             <Upload className="h-4 w-4" />
             Upload Syllabus

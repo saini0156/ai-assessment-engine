@@ -6,11 +6,13 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { apiClient } from "@/lib/api";
 import { getSession } from "@/lib/session";
+import type { TutorLanguage } from "@/types";
 import {
   ArrowLeft,
   BookOpen,
   Check,
   ChevronDown,
+  Languages,
   Layers,
   Loader2,
   Sparkles,
@@ -20,6 +22,15 @@ import {
 
 const COUNTS = [10, 15, 20];
 const LEVELS = ["Easy", "Medium", "Hard"];
+const CUSTOM_LANGUAGE = "__custom__";
+
+// Used only if GET /quiz/languages fails
+const FALLBACK_LANGUAGES: TutorLanguage[] = [
+  { code: "Auto", label: "Auto (Match Question)", native_name: "Auto", script_group: "auto" },
+  { code: "English", label: "English", native_name: "English", script_group: "latin" },
+  { code: "Hindi", label: "Hindi", native_name: "हिंदी", script_group: "indic" },
+  { code: "Hinglish", label: "Hinglish", native_name: "Hinglish", script_group: "latin" },
+];
 
 type QuizMode = "notes" | "hybrid" | "ai";
 
@@ -241,6 +252,11 @@ function QuizConfigForm() {
   const [difficulty, setDifficulty] = useState("Medium");
   const [mode, setMode] = useState<QuizMode>("hybrid");
   const [forceFresh, setForceFresh] = useState(false);
+  const [languages, setLanguages] = useState<TutorLanguage[]>(FALLBACK_LANGUAGES);
+  const [allowCustomLanguage, setAllowCustomLanguage] = useState(true);
+  const [language, setLanguage] = useState("Auto");
+  const [useCustomLanguage, setUseCustomLanguage] = useState(false);
+  const [customLanguage, setCustomLanguage] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -295,6 +311,26 @@ function QuizConfigForm() {
     };
   }, []);
 
+  // Load supported quiz languages; keep fallback list if it fails
+  useEffect(() => {
+    let cancelled = false;
+
+    apiClient
+      .getQuizLanguages()
+      .then((res) => {
+        if (cancelled) return;
+        if (res.languages?.length) setLanguages(res.languages);
+        setAllowCustomLanguage(!!res.supports_custom_language);
+      })
+      .catch(() => {
+        /* keep fallback languages */
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const handleSubjectChange = (name: string) => {
     setSubject(name);
     setTopic(entries.find((e) => e.name === name)?.topics[0] ?? "");
@@ -315,12 +351,17 @@ function QuizConfigForm() {
     setError(null);
 
     try {
+      const selectedLanguage = useCustomLanguage
+        ? customLanguage.trim()
+        : language;
+
       const data = await apiClient.generateQuiz({
         subject,
         topic,
         count: Number(count),
         difficulty,
         mode,
+        language: selectedLanguage || "Auto",
         // Only send `fresh` when the user opts in; otherwise the backend
         // default (unseen question bank first) applies.
         ...(mode === "ai" && forceFresh ? { fresh: true } : {}),
@@ -526,6 +567,66 @@ function QuizConfigForm() {
             </p>
           </div>
 
+          {/* Language */}
+          <div>
+            <label
+              htmlFor="quiz-language"
+              className="block text-sm font-bold text-black"
+            >
+              Language
+            </label>
+
+            <div className="relative mt-1.5">
+              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400">
+                <Languages className="h-5 w-5" />
+              </span>
+
+              <select
+                id="quiz-language"
+                value={useCustomLanguage ? CUSTOM_LANGUAGE : language}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === CUSTOM_LANGUAGE) {
+                    setUseCustomLanguage(true);
+                  } else {
+                    setUseCustomLanguage(false);
+                    setLanguage(val);
+                  }
+                }}
+                disabled={loading}
+                className={`${inputClass} appearance-none pr-11 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400`}
+              >
+                {languages.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.code === "Auto"
+                      ? "Original"
+                      : l.native_name && l.native_name !== l.label
+                        ? `${l.label} · ${l.native_name}`
+                        : l.label}
+                  </option>
+                ))}
+                {allowCustomLanguage && (
+                  <option value={CUSTOM_LANGUAGE}>Other language…</option>
+                )}
+              </select>
+
+              <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-stone-400" />
+            </div>
+
+            {useCustomLanguage && (
+              <input
+                type="text"
+                value={customLanguage}
+                onChange={(e) => setCustomLanguage(e.target.value)}
+                maxLength={40}
+                disabled={loading}
+                placeholder="e.g. Dutch, Turkish"
+                aria-label="Custom quiz language"
+                className="mt-2 w-full rounded-md border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 transition focus:border-black focus:outline-none focus:ring-1 focus:ring-black disabled:opacity-60"
+              />
+            )}
+          </div>
+
           {/* Force Fresh AI (AI mode only) */}
           {mode === "ai" && (
             <label
@@ -565,7 +666,12 @@ function QuizConfigForm() {
           {/* Generate Quiz */}
           <button
             type="submit"
-            disabled={loading || !subject || !topic}
+            disabled={
+              loading ||
+              !subject ||
+              !topic ||
+              (useCustomLanguage && !customLanguage.trim())
+            }
             className="inline-flex w-full items-center justify-center gap-2.5 rounded-md bg-black py-3 lg:py-2.5 text-base font-semibold text-white transition hover:bg-stone-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? (

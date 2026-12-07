@@ -57,21 +57,21 @@ const PERIOD_ICONS: Record<LeaderboardPeriod, LucideIcon> = {
 const PODIUM = [
   {
     place: 2,
-    height: "h-32 sm:h-36",
+    height: "h-28 sm:h-36",
     block: "from-slate-100 to-slate-300 border-slate-300/80",
     pill: "bg-slate-400",
     ring: "ring-slate-300",
   },
   {
     place: 1,
-    height: "h-40 sm:h-48",
+    height: "h-36 sm:h-48",
     block: "from-amber-100 via-amber-200 to-amber-300 border-amber-300",
     pill: "bg-amber-500",
     ring: "ring-amber-300 shadow-[0_0_40px_rgba(251,191,36,0.55)]",
   },
   {
     place: 3,
-    height: "h-28 sm:h-32",
+    height: "h-24 sm:h-32",
     block: "from-orange-100 to-orange-300 border-orange-300/80",
     pill: "bg-orange-500",
     ring: "ring-orange-300",
@@ -330,7 +330,7 @@ function Board({ data }: { data: BoardData }) {
                 <Avatar
                   name={r.name}
                   dark
-                  className={`relative z-10 h-20 w-20 text-2xl ring-4 sm:h-24 sm:w-24 sm:text-3xl ${p.ring}`}
+                  className={`relative z-10 h-16 w-16 text-xl ring-4 sm:h-24 sm:w-24 sm:text-3xl ${p.ring}`}
                 />
                 <span
                   className={`relative z-10 -mt-3.5 rounded-full px-3 py-0.5 text-sm font-extrabold text-white shadow ring-2 ring-white ${p.pill}`}
@@ -506,7 +506,7 @@ export default function LeaderboardPage() {
 
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-8 lg:px-12">
         {/* Hero */}
-        <div className="relative flex items-center py-6 md:py-8">
+        <div className="relative flex items-center py-5 md:py-8">
           <Confetti className="left-[42%] top-6" />
           <Sparkle className="left-[46%] top-12 h-4 w-4" />
 
@@ -515,7 +515,7 @@ export default function LeaderboardPage() {
               <Trophy className="h-4 w-4 fill-amber-400 text-amber-400" />
               Leaderboard
             </span>
-            <h1 className="text-5xl font-black tracking-tight text-neutral-950 sm:text-6xl lg:text-7xl">
+            <h1 className="text-4xl font-black tracking-tight text-neutral-950 sm:text-6xl lg:text-7xl">
               Who&apos;s on{" "}
               <span className="bg-gradient-to-r from-orange-500 to-amber-400 bg-clip-text text-transparent">
                 top?
