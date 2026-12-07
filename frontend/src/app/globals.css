@@ -21,6 +21,17 @@ body {
 html,
 body {
   font-family: var(--font-hindi), sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
+}
+
+button,
+a,
+[role="button"],
+select,
+input,
+label {
+  touch-action: manipulation;
 }
 
 .hindi-text {

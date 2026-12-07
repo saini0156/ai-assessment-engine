@@ -353,6 +353,14 @@ export const apiClient = {
   getSubjects: () =>
     request("/syllabus/subjects", {}, "Failed to fetch subjects from database"),
 
+  /** Screen 3: Supported quiz languages (no auth required) */
+  getQuizLanguages: (): Promise<TutorLanguagesResponse> =>
+    request<TutorLanguagesResponse>(
+      "/quiz/languages",
+      { auth: false },
+      "Failed to load quiz languages"
+    ),
+
   /** Screen 3: Generate Quiz */
   generateQuiz: (params: QuizGenerateRequest): Promise<QuizGenerateResponse> =>
     request<QuizGenerateResponse>(

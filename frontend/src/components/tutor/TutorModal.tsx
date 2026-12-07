@@ -20,6 +20,7 @@ interface TutorModalProps {
   selectedOption: string | null;
   correctOption: string;
   explanation: string;
+  initialLanguage?: string;
 }
 
 // Used only if GET /tutor/languages fails
@@ -99,6 +100,7 @@ export function TutorModal({
   selectedOption,
   correctOption,
   explanation,
+  initialLanguage,
 }: TutorModalProps) {
   const [data, setData] = useState<TutorExplainResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -125,12 +127,14 @@ export function TutorModal({
 
   const fetchReply = useCallback(
     async (isCancelled: () => boolean) => {
+      const startLanguage = initialLanguage?.trim() || "Auto";
+
       sessionRef.current += 1;
       setLoading(true);
       setError(null);
       setData(null);
       setShown(0);
-      setLanguage("Auto");
+      setLanguage(startLanguage);
       setShowCustom(false);
       setCustomDraft("");
       setTranslations({});
@@ -143,6 +147,7 @@ export function TutorModal({
           selected_option: selectedOption,
           correct_option: correctOption,
           explanation,
+          ...(startLanguage !== "Auto" ? { language: startLanguage } : {}),
         });
         if (!isCancelled()) setData(res);
       } catch (err: any) {
@@ -151,7 +156,7 @@ export function TutorModal({
         if (!isCancelled()) setLoading(false);
       }
     },
-    [question, selectedOption, correctOption, explanation]
+    [question, selectedOption, correctOption, explanation, initialLanguage]
   );
 
   // Fetch when the modal opens (or when "Try again" is pressed)

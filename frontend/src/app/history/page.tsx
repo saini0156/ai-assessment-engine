@@ -504,6 +504,7 @@ function PerformanceOverview({
                         key={i}
                         type="button"
                         style={{ left: `${xs[i]}%`, top: `${ys[i]}%` }}
+                        onClick={() => setHover((prev) => (prev === i ? null : i))}
                         onMouseEnter={() => setHover(i)}
                         onMouseLeave={() => setHover(null)}
                         onFocus={() => setHover(i)}
@@ -869,11 +870,11 @@ function DetailPanel({
           type="button"
           onClick={() => setFeedbackVisible(true)}
           className="
-            fixed bottom-5 left-5 z-50
+            fixed bottom-24 left-4 z-50 sm:bottom-5 sm:left-5
             inline-flex items-center gap-2
             rounded-full bg-[#17382d] px-4 py-3
             text-sm font-semibold text-white
-            shadow-xl transition hover:bg-[#245440]
+            shadow-xl transition hover:bg-[#245440] active:scale-95
             focus:outline-none focus-visible:ring-2
             focus-visible:ring-[#e8b43c]
             focus-visible:ring-offset-2

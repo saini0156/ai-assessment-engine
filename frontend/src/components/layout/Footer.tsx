@@ -17,7 +17,7 @@ export function Footer() {
   // No footer on login, signup, the quiz builder and the test player
   if (/^\/(login|signup)$|^\/quiz\/[^/]+$/.test(pathname)) return null;
   return (
-    <footer className="border-t border-stone-200 bg-stone-50">
+    <footer className="border-t border-stone-200 bg-stone-50 pb-20 sm:pb-0">
       <div className="mx-auto max-w-full px-6 py-12 sm:px-8 lg:px-12">
         {/* Main Footer */}
         <div className="flex flex-col justify-between gap-10 md:flex-row md:items-start">

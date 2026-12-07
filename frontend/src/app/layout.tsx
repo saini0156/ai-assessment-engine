@@ -23,12 +23,21 @@ export const metadata: Metadata = {
   title: "MindMark | Syllabus to Practice Quizzes",
   description:
     "Turn a syllabus into practice quizzes with instant, plain-language explanations.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "MindMark",
+  },
+  icons: {
+    apple: "/icons/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: "#070d17",
 };
 
 export default function RootLayout({
