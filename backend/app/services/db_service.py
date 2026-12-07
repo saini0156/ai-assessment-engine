@@ -452,6 +452,8 @@ class DatabaseService:
             q_rows: List[Question] = []
             sq_rows: List[QuizSessionQuestion] = []
             used_q_ids = set()
+            session_lang = (getattr(internal_session, "language", "Auto") or "Auto").strip().lower()
+            allow_bank_approval = session_lang in ("auto", "english", "hindi")
             for order, (q_id, internal_q) in enumerate(internal_session.questions.items(), start=1):
                 is_mock_q = bool(getattr(internal_q, "is_mock", False))
                 src_qid = getattr(internal_q, "source_question_id", None)
@@ -459,6 +461,7 @@ class DatabaseService:
                     q_uuid = src_qid
                 else:
                     q_uuid = str(uuid.uuid4())
+                    approve_row = (not is_mock_q) and allow_bank_approval
                     q_rows.append(Question(
                         id=q_uuid,
                         subject_id=subject.id,
@@ -470,8 +473,8 @@ class DatabaseService:
                         difficulty=q_diff,
                         question_type="conceptual",
                         source_type="ai_generated",
-                        status="draft" if is_mock_q else "approved",
-                        is_active=False if is_mock_q else True,
+                        status="approved" if approve_row else "draft",
+                        is_active=approve_row,
                     ))
                 used_q_ids.add(q_uuid)
 
@@ -785,6 +788,7 @@ class DatabaseService:
             result: List[InternalQuestion] = []
             picked_texts = set()
             devanagari_re = re.compile(r"[\u0900-\u097F]")
+            non_latin_re = re.compile(r"[\u0900-\u0DFF\u0600-\u06FF]")
 
             for q in questions:
                 if len(result) >= limit:
@@ -798,7 +802,7 @@ class DatabaseService:
                 is_devanagari = bool(devanagari_re.search(q.question_text or ""))
                 if lang_clean == "hindi" and not is_devanagari:
                     continue
-                if lang_clean == "english" and is_devanagari:
+                if lang_clean == "english" and non_latin_re.search(q.question_text or ""):
                     continue
 
                 clean_opts = q.options if isinstance(q.options, dict) else {}

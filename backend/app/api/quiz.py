@@ -15,11 +15,12 @@ from app.models.schemas import (
     QuizSubmitResponse,
     QuestionReview,
     QuizFeedbackCreate,
+    TutorLanguagesResponse,
 )
 
 from app.models.user import User
 from app.services.auth_service import get_optional_current_user, get_current_user
-from app.services.llm_service import llm_service
+from app.services.llm_service import llm_service, QuizTranslationError
 from app.services.session_store import session_store
 try:
     from app.services.db_service import db_service
@@ -43,6 +44,15 @@ def _build_quiz_feedback(score_percentage: float) -> str:
         return "Good effort! Review the missed questions with the AI tutor to boost your understanding."
     return "Keep practicing! Use the 'Explain My Mistake' tutor on the questions you missed to master these fundamentals."
 
+@router.get("/languages", response_model=TutorLanguagesResponse)
+def list_quiz_languages():
+    """Return curated languages supported for quiz generation (custom valid languages also accepted)."""
+    return TutorLanguagesResponse(
+        supports_custom_language=True,
+        languages=llm_service.get_supported_tutor_languages(),
+    )
+
+
 @router.post("/generate", response_model=QuizGenerateResponse)
 def generate_quiz(
     request: QuizGenerateRequest,
@@ -57,20 +67,23 @@ def generate_quiz(
     # Use smart per-user unseen Question Bank by default; set fresh=True to bypass bank
     force_fresh = bool(getattr(request, "fresh", False))
 
-    internal_session = llm_service.generate_quiz(
-        subject=request.subject,
-        topic=request.topic,
-        count=request.count,
-        difficulty=request.difficulty,
-        language=getattr(request, "language", "Auto"),
-        force_fresh=force_fresh,
-        context=getattr(request, "context", None),
-        is_full_syllabus=getattr(request, "is_full_syllabus", False)
-        or request.topic.strip().lower()
-        in ["all topics", "full syllabus", "all", "entire syllabus"],
-        mode=user_mode,
-        user_id=current_user.id if current_user else None,
-    )
+    try:
+        internal_session = llm_service.generate_quiz(
+            subject=request.subject,
+            topic=request.topic,
+            count=request.count,
+            difficulty=request.difficulty,
+            language=getattr(request, "language", "Auto"),
+            force_fresh=force_fresh,
+            context=getattr(request, "context", None),
+            is_full_syllabus=getattr(request, "is_full_syllabus", False)
+            or request.topic.strip().lower()
+            in ["all topics", "full syllabus", "all", "entire syllabus"],
+            mode=user_mode,
+            user_id=current_user.id if current_user else None,
+        )
+    except QuizTranslationError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
 
     # Store securely in server-side session store
     session_store.save_session(internal_session)
@@ -98,6 +111,7 @@ def generate_quiz(
         quiz_session_id=internal_session.quiz_session_id,
         subject=internal_session.subject,
         topic=internal_session.topic,
+        language=getattr(internal_session, "language", "Auto"),
         total_questions=len(public_questions),
         questions=public_questions,
     )
@@ -266,6 +280,7 @@ def get_quiz_by_id(quiz_session_id: str):
         quiz_session_id=session.quiz_session_id,
         subject=session.subject,
         topic=session.topic,
+        language=getattr(session, "language", "Auto"),
         total_questions=len(public_questions),
         questions=public_questions,
     )
