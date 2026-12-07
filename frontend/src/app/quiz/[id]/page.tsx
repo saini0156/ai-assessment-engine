@@ -666,9 +666,9 @@ export default function QuizPlayerPage({
 
             {/* Question + options + feedback */}
 
-            <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+            <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1 pt-2">
 
-              <h3 className="quiz-question-text text-lg font-bold text-stone-900 sm:text-xl lg:text-2xl">
+              <h3 className="quiz-question-text pt-1 text-lg font-bold text-stone-900 sm:text-xl lg:text-2xl">
                 <MathText text={currentQ.question} />
               </h3>
 
