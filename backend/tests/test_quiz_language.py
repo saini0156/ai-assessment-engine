@@ -434,6 +434,74 @@ def test_quiz_generate_rate_limiter_blocks_excess_fresh_requests(client, db):
         settings.QUIZ_FRESH_RATE_LIMIT_PER_MIN = orig_limit
 
 
+def test_inactive_user_cannot_login_and_auth_tutor_rate_limiters_work(client, db):
+    from app.api.auth import auth_rate_limiter
+    from app.api.tutor import tutor_rate_limiter
+    from app.config import settings
+
+    uid = str(uuid.uuid4())
+    inactive = User(
+        id=uid,
+        full_name="Inactive User",
+        email=f"inactive_{uid[:8]}@example.com",
+        hashed_password=hash_password("Secret123!"),
+        role="student",
+        is_active=False,
+    )
+    db.add(inactive)
+    db.commit()
+
+    # Deactivated account cannot sign in
+    login_resp = client.post(
+        "/api/v1/auth/login",
+        json={"email": inactive.email, "password": "Secret123!"},
+    )
+    assert login_resp.status_code == 401
+
+    # Rate limit on /auth/login
+    orig_auth_limit = settings.AUTH_LOGIN_RATE_LIMIT_PER_MIN
+    auth_rate_limiter._hits.clear()
+    auth_rate_limiter.enabled_in_tests = True
+    settings.AUTH_LOGIN_RATE_LIMIT_PER_MIN = 2
+    try:
+        for _ in range(2):
+            assert client.post(
+                "/api/v1/auth/login",
+                json={"email": "nobody@example.com", "password": "wrong"},
+            ).status_code == 401
+        assert client.post(
+            "/api/v1/auth/login",
+            json={"email": "nobody@example.com", "password": "wrong"},
+        ).status_code == 429
+    finally:
+        auth_rate_limiter.enabled_in_tests = False
+        auth_rate_limiter._hits.clear()
+        settings.AUTH_LOGIN_RATE_LIMIT_PER_MIN = orig_auth_limit
+
+    # Rate limit on /tutor/translate
+    headers = _make_student_headers(db)
+    orig_tutor_limit = settings.TUTOR_RATE_LIMIT_PER_MIN
+    tutor_rate_limiter._hits.clear()
+    tutor_rate_limiter.enabled_in_tests = True
+    settings.TUTOR_RATE_LIMIT_PER_MIN = 1
+    try:
+        with patch.object(llm_service, "translate_tutor_content", return_value={"text": "नमस्ते"}):
+            assert client.post(
+                "/api/v1/tutor/translate",
+                headers=headers,
+                json={"target_language": "Hindi", "text": "Hello"},
+            ).status_code == 200
+            assert client.post(
+                "/api/v1/tutor/translate",
+                headers=headers,
+                json={"target_language": "Hindi", "text": "Hello"},
+            ).status_code == 429
+    finally:
+        tutor_rate_limiter.enabled_in_tests = False
+        tutor_rate_limiter._hits.clear()
+        settings.TUTOR_RATE_LIMIT_PER_MIN = orig_tutor_limit
+
+
 def test_generate_quiz_returns_502_when_translation_fails_integrity(client, db):
     headers = _make_student_headers(db)
     english_batch = [

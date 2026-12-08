@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends
+from app.config import settings
 from app.models.schemas import (
     TutorExplainRequest,
     TutorExplainResponse,
@@ -9,8 +10,10 @@ from app.models.schemas import (
 from app.models.user import User
 from app.services.auth_service import get_current_user
 from app.services.llm_service import llm_service
+from app.services.rate_limiter import SlidingWindowRateLimiter
 
 router = APIRouter(prefix="/tutor", tags=["AI Tutor"])
+tutor_rate_limiter = SlidingWindowRateLimiter(namespace="tutor", window_seconds=60.0)
 
 
 @router.get("/languages", response_model=TutorLanguagesResponse)
@@ -35,6 +38,11 @@ def explain_mistake(
     Provides an intuitive simplified explanation, a memorable mnemonic, and a real-world analogy
     in the requested language (defaults to 'Auto', matching the question's language).
     """
+    tutor_rate_limiter.check(
+        current_user.id,
+        settings.TUTOR_RATE_LIMIT_PER_MIN,
+        "Too many AI Tutor requests. Please wait a minute and try again.",
+    )
     tutoring = llm_service.explain_mistake(
         question=request.question,
         selected_option=request.selected_option,
@@ -59,6 +67,11 @@ def translate_tutor_content(
     AI Tutor Translator: Translates tutor explanations, memory tips, analogies,
     questions, or custom text into any requested language while preserving LaTeX math formulas.
     """
+    tutor_rate_limiter.check(
+        current_user.id,
+        settings.TUTOR_RATE_LIMIT_PER_MIN,
+        "Too many AI Tutor requests. Please wait a minute and try again.",
+    )
     fields_to_translate = {}
     for field_name in ("simplified_explanation", "memory_tip", "real_world_example", "question", "explanation", "text"):
         val = getattr(request, field_name, None)

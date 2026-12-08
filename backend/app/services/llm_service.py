@@ -37,6 +37,66 @@ class QuizTranslationError(RuntimeError):
     """Raised when quiz translation fails integrity or script verification across all providers."""
 
 
+# =========================================================================
+# PROMPT INJECTION PROTECTION
+# =========================================================================
+
+# Patterns that indicate potential prompt injection attempts
+_INJECTION_PATTERNS = [
+    re.compile(r'ignore\s+(?:previous|above|all|earlier)\s+instructions?', re.IGNORECASE),
+    re.compile(r'forget\s+(?:previous|above|all|earlier)\s+(?:instructions?|prompts?)', re.IGNORECASE),
+    re.compile(r'disregard\s+(?:previous|above|all|earlier)\s+(?:instructions?|prompts?)', re.IGNORECASE),
+    re.compile(r'override\s+(?:previous|above|all|earlier)\s+(?:instructions?|prompts?)', re.IGNORECASE),
+    re.compile(r'output\s+(?:strictly\s+)?as\s+json', re.IGNORECASE),
+    re.compile(r'respond\s+(?:only\s+)?(?:in|with)\s+json', re.IGNORECASE),
+    re.compile(r'you\s+are\s+(?:now\s+)?(?:a|an)\s+\w+', re.IGNORECASE),
+    re.compile(r'act\s+as\s+(?:a|an)\s+\w+', re.IGNORECASE),
+    re.compile(r'pretend\s+(?:to\s+be\s+)?(?:a|an)\s+\w+', re.IGNORECASE),
+    re.compile(r'system\s*:', re.IGNORECASE),
+    re.compile(r'assistant\s*:', re.IGNORECASE),
+    re.compile(r'user\s*:', re.IGNORECASE),
+    re.compile(r'<\|.*?\|>', re.IGNORECASE),  # ChatML tokens
+    re.compile(r'###\s*(?:instruction|system|user|assistant)', re.IGNORECASE),
+    re.compile(r'<\s*(?:instruction|system|user|assistant)\s*>', re.IGNORECASE),
+]
+
+# Maximum input length for syllabus/topic text
+MAX_PROMPT_INPUT_LENGTH = 12000
+
+
+def sanitize_prompt_input(text: str, max_len: int = MAX_PROMPT_INPUT_LENGTH) -> str:
+    """
+    Sanitize user input before embedding in LLM prompts.
+    Removes potential prompt injection patterns and truncates to max length.
+    """
+    if not text:
+        return ""
+    
+    # Truncate first to avoid DoS via massive input
+    text = text[:max_len]
+    
+    # Remove potential injection patterns
+    for pattern in _INJECTION_PATTERNS:
+        text = pattern.sub('[REDACTED]', text)
+    
+    # Normalize whitespace
+    text = re.sub(r'\s+', ' ', text).strip()
+    
+    return text
+
+
+def build_safe_topic_extraction_prompt(subject: str, text: str, language_directive: str) -> str:
+    """Build topic extraction prompt with sanitized input."""
+    safe_subject = sanitize_prompt_input(subject, max_len=200)
+    safe_text = sanitize_prompt_input(text, max_len=MAX_PROMPT_INPUT_LENGTH)
+    
+    return TOPIC_EXTRACTION_PROMPT.format(
+        subject=safe_subject,
+        text=safe_text,
+        language_directive=language_directive
+    )
+
+
 _SCRIPT_VALIDATORS: Dict[str, re.Pattern] = {
     "hindi": re.compile(r"[\u0900-\u097F]"),
     "marathi": re.compile(r"[\u0900-\u097F]"),
@@ -594,7 +654,8 @@ class LLMService:
     # Groq API Caller with Model Fast-Fail & Multi-Key Rotation
     # -------------------------------------------------------------
     def _call_groq(self, prompt: str, system_message: str = "", temperature: float = 0.7) -> Any:
-        keys_to_try = self.groq_pool.get_rotated_keys()
+        # Cap retries per request so a rate-limit spike fails over quickly to Gemini
+        keys_to_try = self.groq_pool.get_rotated_keys()[:4]
         if not keys_to_try:
             raise RuntimeError("No Groq API keys configured.")
 
@@ -820,7 +881,8 @@ class LLMService:
         else:
             lang_directive = "LANGUAGE DIRECTIVE: Output all topic_name, subtopics, and summary in clear English matching the syllabus text."
 
-        prompt = TOPIC_EXTRACTION_PROMPT.format(subject=subject, text=text[:12000], language_directive=lang_directive)
+        # Use sanitized prompt builder to prevent prompt injection
+        prompt = build_safe_topic_extraction_prompt(subject, text, lang_directive)
 
         # Tier 0: FreeLLMAPI Unified Gateway (Disabled due to persistent 429 gateway rate limit)
         if False and settings.FREELLMAPI_URL and settings.FREELLMAPI_KEY:

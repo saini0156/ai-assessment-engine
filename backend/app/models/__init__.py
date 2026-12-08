@@ -15,3 +15,4 @@ from app.models.quiz_session_topic import QuizSessionTopic
 from app.models.quiz_session_document import QuizSessionDocument
 from app.models.quiz_answer import QuizAnswer
 from app.models.feedback import Feedback
+from app.models.audit_log import AuditLog, AuditAction
