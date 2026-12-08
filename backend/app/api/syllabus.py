@@ -1,8 +1,10 @@
 import logging
-from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, status
+import io
+from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, status, Request
 from starlette.concurrency import run_in_threadpool
 from app.models.schemas import SyllabusUploadResponse
 from app.models.user import User
+from app.models.audit_log import AuditLog, AuditAction
 from app.services.auth_service import get_current_admin
 from app.services.pdf_service import pdf_service
 from app.services.llm_service import llm_service
@@ -14,9 +16,41 @@ try:
 except ImportError:
     db_service = None
 
+# Optional magic import for MIME type detection
+try:
+    import magic
+    HAS_MAGIC = True
+except ImportError:
+    HAS_MAGIC = False
+    logger.warning("python-magic not installed, MIME type validation disabled")
+
 router = APIRouter(prefix="/syllabus", tags=["Syllabus"])
 
 MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
+ALLOWED_MIME_TYPES = {"application/pdf", "text/plain"}
+
+
+async def validate_file_content(file: UploadFile, content_bytes: bytes) -> None:
+    """Validate file content type and structure."""
+    # Check MIME type if magic is available
+    if HAS_MAGIC:
+        mime_type = magic.from_buffer(content_bytes, mime=True)
+        if mime_type not in ALLOWED_MIME_TYPES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid file type: {mime_type}. Only PDF and text files are allowed."
+            )
+    
+    # Additional PDF structure validation
+    if file.filename.lower().endswith(".pdf"):
+        try:
+            from pypdf import PdfReader
+            PdfReader(io.BytesIO(content_bytes))
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid PDF file: {str(e)}"
+            )
 
 
 @router.get("/subjects")
@@ -35,6 +69,7 @@ def get_subjects():
 
 @router.post("/upload-pdf", response_model=SyllabusUploadResponse)
 async def upload_syllabus_pdf(
+    request: Request,
     subject: str = Form(..., description="Subject name, e.g. 'Computer Science'"),
     file: UploadFile = File(..., description="Syllabus PDF file"),
     current_admin: User = Depends(get_current_admin),
@@ -66,6 +101,9 @@ async def upload_syllabus_pdf(
                 detail="File too large. Maximum supported size is 10 MB.",
             )
 
+        # Validate file content
+        await validate_file_content(file, content_bytes)
+
         pages_dict = {}
         if file.filename.lower().endswith(".pdf"):
             try:
@@ -90,9 +128,10 @@ async def upload_syllabus_pdf(
         topics = await run_in_threadpool(llm_service.extract_topics, subject=subject, text=cleaned_text)
 
         # Persist syllabus document, text chunks, and extracted topics to PostgreSQL database
+        document_id = None
         if db_service:
             try:
-                await run_in_threadpool(
+                document_id = await run_in_threadpool(
                     db_service.persist_uploaded_syllabus,
                     subject_name=subject,
                     file_name=file.filename,
@@ -104,6 +143,26 @@ async def upload_syllabus_pdf(
             except Exception as e:
                 logger.exception("Failed to persist syllabus to database: %s", e)
 
+        # Audit log the syllabus upload
+        if db_service and document_id:
+            try:
+                db = db_service.SessionLocal()
+                audit = AuditLog(
+                    actor_id=current_admin.id,
+                    action=AuditAction.SYLLABUS_UPLOAD,
+                    target_id=document_id,
+                    old_value=None,
+                    new_value=f"subject={subject}, topics={len(topics)}, pages={total_pages}",
+                    ip_address=request.client.host if request.client else None,
+                    user_agent=request.headers.get("user-agent"),
+                    metadata_json=f'{{"filename": "{file.filename}", "size_bytes": {len(content_bytes)}}}'
+                )
+                db.add(audit)
+                db.commit()
+                db.close()
+            except Exception as e:
+                logger.warning("Failed to write audit log for syllabus upload: %s", e)
+
         return SyllabusUploadResponse(
             status="success",
             subject=subject,
@@ -113,7 +172,8 @@ async def upload_syllabus_pdf(
     except HTTPException:
         raise
     except Exception as e:
+        logger.exception("Failed to process syllabus upload: %s", e)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to process syllabus: {str(e)}",
+            detail="Failed to process syllabus upload"
         )

@@ -755,7 +755,13 @@ class DatabaseService:
                 seen_rows = (
                     db.query(QuizSessionQuestion.question_id, QuizSessionQuestion.question_text_snapshot)
                     .join(QuizSession, QuizSessionQuestion.session_id == QuizSession.id)
-                    .filter(QuizSession.user_id == user_id)
+                    .join(Subject, QuizSession.subject_id == Subject.id)
+                    .filter(
+                        QuizSession.user_id == user_id,
+                        func.lower(Subject.name) == subject_name.strip().lower(),
+                    )
+                    .order_by(QuizSession.started_at.desc())
+                    .limit(500)
                     .all()
                 )
                 for qid_row, qtext_row in seen_rows:

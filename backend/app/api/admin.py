@@ -1,6 +1,6 @@
 import logging
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -11,6 +11,7 @@ from app.models.schemas import (
     UserResponse,
 )
 from app.models.user import User
+from app.models.audit_log import AuditLog, AuditAction
 from app.services.auth_service import get_current_admin
 from app.services.db_service import db_service
 
@@ -75,6 +76,8 @@ def get_user_history(
 def update_user_role(
     user_id: str,
     payload: UserRoleUpdateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
     current_admin: User = Depends(get_current_admin),
 ):
     """
@@ -90,11 +93,40 @@ def update_user_role(
             detail="Database service unavailable.",
         )
 
+    # Get target user before update for audit log
+    target_user = db.query(User).filter(User.id == user_id).first()
+    if not target_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"User with ID '{user_id}' not found.",
+        )
+    
+    old_role = target_user.role
+    new_role = payload.role
+
     updated_user = db_service.update_user_role(
         target_user_id=user_id,
-        new_role=payload.role,
+        new_role=new_role,
         current_admin_id=current_admin.id,
     )
+
+    # Audit log the role change
+    try:
+        audit = AuditLog(
+            actor_id=current_admin.id,
+            action=AuditAction.USER_ROLE_CHANGE,
+            target_id=user_id,
+            old_value=old_role,
+            new_value=new_role,
+            ip_address=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent"),
+            metadata_json=f'{{"admin_email": "{current_admin.email}"}}'
+        )
+        db.add(audit)
+        db.commit()
+    except Exception as e:
+        logger.warning("Failed to write audit log for role change: %s", e)
+        db.rollback()
 
     return UserResponse(
         id=updated_user.id,

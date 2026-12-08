@@ -1,15 +1,17 @@
 import hashlib
 import logging
 import os
+import re
 import secrets
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, Set
 
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -34,6 +36,23 @@ security_bearer = HTTPBearer(auto_error=False)
 # In-memory user cache for resilient local testing/mocking
 _in_memory_users: Dict[str, Dict[str, Any]] = {}
 
+# Token revocation blocklist (in production, use Redis with TTL)
+_token_blocklist: Set[str] = set()
+_blocklist_lock = threading.Lock()
+
+# Common weak passwords (top 1000 from haveibeenpwned - abbreviated)
+WEAK_PASSWORDS = {
+    "password", "123456", "123456789", "12345678", "12345", "1234567",
+    "password123", "admin", "admin123", "qwerty", "abc123", "letmein",
+    "welcome", "monkey", "dragon", "master", "hello", "login", "princess",
+    "qwertyuiop", "football", "baseball", "superman", "batman", "shadow",
+    "michael", "jordan", "jennifer", "hunter", "cookie", "charlie", "andrew",
+    "michelle", "love", "sunshine", "jessica", "asshole", "696969", "password1",
+    "123123", "111111", "iloveyou", "1234", "1234567890", "000000",
+    "passw0rd", "p@ssw0rd", "admin1234", "root", "toor", "test", "testing",
+    "guest", "user", "demo", "demo123", "changeme", "changeme123"
+}
+
 
 def hash_password(password: str) -> str:
     """Hash password using modern Argon2id algorithm."""
@@ -55,17 +74,93 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         return False
 
 
+def validate_password_strength(password: str) -> tuple[bool, str]:
+    """
+    Validate password strength per NIST 800-63B guidelines.
+    Returns (is_valid, error_message).
+    """
+    if not password:
+        return False, "Password is required"
+    
+    if len(password) < 12:
+        return False, "Password must be at least 12 characters long"
+    
+    if len(password) > 128:
+        return False, "Password must not exceed 128 characters"
+    
+    # Check character diversity
+    has_upper = bool(re.search(r'[A-Z]', password))
+    has_lower = bool(re.search(r'[a-z]', password))
+    has_digit = bool(re.search(r'\d', password))
+    has_special = bool(re.search(r'[!@#$%^&*()_+\-=\[\]{};\':"\\|,.<>\/?`~]', password))
+    
+    missing = []
+    if not has_upper:
+        missing.append("uppercase letter")
+    if not has_lower:
+        missing.append("lowercase letter")
+    if not has_digit:
+        missing.append("number")
+    if not has_special:
+        missing.append("special character (!@#$%^&*...)")
+    
+    if missing:
+        return False, f"Password must contain at least one: {', '.join(missing)}"
+    
+    # Check against common weak passwords
+    if password.lower() in WEAK_PASSWORDS:
+        return False, "This password is too common. Please choose a stronger password"
+    
+    # Check for sequential/repeated characters (4+ same chars in a row)
+    if re.search(r'(.)\1{3,}', password):
+        return False, "Password contains too many repeated characters"
+    
+    # Check for sequential characters (4+ in sequence) - only flag longer sequences
+    sequential_patterns = [
+        'abcd', 'bcde', 'cdef', 'defg', 'efgh', 'fghi', 'ghij', 'hijk', 'ijkl', 'jklm',
+        'klmn', 'lmno', 'mnop', 'nopq', 'opqr', 'pqrs', 'qrst', 'rstu', 'stuv', 'tuvw',
+        'uvwx', 'vwxy', 'wxyz',
+        '0123', '1234', '2345', '3456', '4567', '5678', '6789'
+    ]
+    pw_lower = password.lower()
+    for pattern in sequential_patterns:
+        if pattern in pw_lower:
+            return False, "Password contains sequential characters"
+    
+    return True, "Password meets strength requirements"
+
+
+def revoke_token(token: str) -> None:
+    """Add token to revocation blocklist."""
+    payload = decode_access_token(token)
+    if payload and payload.get("exp"):
+        with _blocklist_lock:
+            _token_blocklist.add(token)
+        # In production with Redis:
+        # redis.setex(f"revoked_token:{token}", ttl_remaining, "1")
+
+
+def is_token_revoked(token: str) -> bool:
+    """Check if token is in revocation blocklist."""
+    with _blocklist_lock:
+        return token in _token_blocklist
+
+
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
-    """Generate signed JWT access token."""
+    """Generate signed JWT access token with unique JTI for revocation support."""
     to_encode = data.copy()
     if expires_delta:
         expire = datetime.now(timezone.utc) + expires_delta
     else:
         expire = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     
+    # Add JWT ID (jti) for token revocation
+    jti = secrets.token_urlsafe(16)
+    
     to_encode.update({
         "exp": expire,
-        "iat": datetime.now(timezone.utc)
+        "iat": datetime.now(timezone.utc),
+        "jti": jti
     })
     
     return jwt.encode(to_encode, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
@@ -79,7 +174,15 @@ def decode_access_token(token: str) -> Optional[dict]:
             settings.JWT_SECRET_KEY,
             algorithms=[settings.JWT_ALGORITHM]
         )
+        # Check token revocation
+        if is_token_revoked(token):
+            logger.warning("Revoked token used: jti=%s", payload.get("jti"))
+            return None
         return payload
+    except jwt.ExpiredSignatureError:
+        return None
+    except jwt.InvalidTokenError:
+        return None
     except Exception:
         return None
 
@@ -139,6 +242,14 @@ def create_user(
     allow_privileged_role: bool = False,
 ) -> User:
     """Create a new user with hashed password. Public callers are always restricted to 'student'."""
+    # Validate password strength
+    is_valid, error_msg = validate_password_strength(req.password)
+    if not is_valid:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Password validation failed: {error_msg}"
+        )
+    
     clean_email = req.email.strip().lower()
     clean_role = "admin" if (allow_privileged_role and req.role == "admin") else "student"
     hashed = hash_password(req.password)
@@ -206,9 +317,9 @@ def seed_default_users(db: Session):
 
 
 def authenticate_user(db: Session, email: str, password: str) -> Optional[User]:
-    """Verify email and password, returning user if valid."""
+    """Verify email and password, returning active user if valid."""
     user = get_user_by_email(db, email)
-    if not user:
+    if not user or not user.is_active:
         return None
     if not verify_password(password, user.hashed_password):
         return None
@@ -372,7 +483,10 @@ async def get_optional_current_user(
     user_id = payload.get("sub")
     if not user_id:
         return None
-    return get_user_by_id(db, user_id)
+    user = get_user_by_id(db, user_id)
+    if not user or not user.is_active:
+        return None
+    return user
 
 
 async def get_current_admin(

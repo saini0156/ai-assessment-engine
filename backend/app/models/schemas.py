@@ -381,7 +381,7 @@ class UserRegisterRequest(BaseModel):
     full_name: Optional[str] = Field(None, min_length=2, max_length=100, example="John Doe")
     name: Optional[str] = Field(None, min_length=2, max_length=100, example="John Doe")
     email: str = Field(..., min_length=5, max_length=255, example="student@example.com")
-    password: str = Field(..., min_length=6, max_length=128, example="password123")
+    password: str = Field(..., min_length=12, max_length=128, example="StrongPass123!")
     role: str = Field("student", example="student")
 
     @model_validator(mode="before")
@@ -411,7 +411,7 @@ class UserRegisterRequest(BaseModel):
 
 class UserLoginRequest(BaseModel):
     email: str = Field(..., min_length=5, max_length=255, example="student@example.com")
-    password: str = Field(..., min_length=1, max_length=128, example="password123")
+    password: str = Field(..., min_length=1, max_length=128, example="StrongPass123!")
 
     @field_validator("email")
     @classmethod

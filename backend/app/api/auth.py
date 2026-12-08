@@ -1,7 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
+from app.services.rate_limiter import SlidingWindowRateLimiter
 from app.models.schemas import (
     UserRegisterRequest,
     UserLoginRequest,
@@ -19,10 +21,12 @@ from app.services.auth_service import (
     create_access_token,
     get_current_user,
     verify_google_id_token,
-    get_or_create_google_user
+    get_or_create_google_user,
+    revoke_token
 )
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+auth_rate_limiter = SlidingWindowRateLimiter(namespace="auth_login", window_seconds=60.0)
 
 
 @router.post(
@@ -76,12 +80,19 @@ def signup(
 )
 def login(
     payload: UserLoginRequest,
+    request: Request,
     db: Session = Depends(get_db)
 ):
     """
     Authenticate user with email and password.
     Returns a signed JWT token and user profile.
     """
+    client_ip = request.client.host if request.client else "unknown"
+    auth_rate_limiter.check(
+        f"{client_ip}:{payload.email.strip().lower()}",
+        settings.AUTH_LOGIN_RATE_LIMIT_PER_MIN,
+        "Too many login attempts. Please wait a minute and try again.",
+    )
     user = authenticate_user(db, payload.email, payload.password)
     if not user:
         raise HTTPException(
@@ -181,10 +192,20 @@ def get_me(
     response_model=AuthLogoutResponse,
     summary="Sign out user session"
 )
-async def logout():
+async def logout(
+    request: Request,
+    current_user: User = Depends(get_current_user)
+):
     """
-    Sign out user. Instructs frontend client to clear token from localStorage or cookies.
+    Sign out user - revokes the current JWT token server-side.
+    Instructs frontend client to clear token from localStorage or cookies.
     """
+    # Extract token from Authorization header
+    auth_header = request.headers.get("Authorization")
+    if auth_header and auth_header.startswith("Bearer "):
+        token = auth_header[7:]  # Remove "Bearer "
+        revoke_token(token)
+    
     return AuthLogoutResponse(
         status="success",
         message="Logged out successfully"

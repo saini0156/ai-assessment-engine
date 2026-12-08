@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 from typing import List
 from dotenv import load_dotenv
@@ -11,13 +12,18 @@ if _env_path.exists():
 else:
     load_dotenv()
 
-DEFAULT_JWT_SECRET = "quizengine-jwt-super-secret-key-production-2026"
+# No default JWT secret - must be set via environment variable
+# DEFAULT_JWT_SECRET = "quizengine-jwt-super-secret-key-production-2026"  # REMOVED - SECURITY RISK
+
+# Environment detection
+ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development").strip().lower()
 
 
 class Settings:
     PROJECT_NAME: str = "AI-Powered Smart Assessment & Quiz Engine"
     VERSION: str = "1.0.0"
     API_V1_PREFIX: str = "/api/v1"
+    ENVIRONMENT: str = ENVIRONMENT
     
     # AI API Keys (Supports single or multi-key comma/newline/space separated or numbered keys)
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
@@ -37,12 +43,26 @@ class Settings:
     REDIS_URL: str = os.getenv("REDIS_URL", "").strip()
     QUIZ_RATE_LIMIT_PER_MIN: int = int(os.getenv("QUIZ_RATE_LIMIT_PER_MIN", "15"))
     QUIZ_FRESH_RATE_LIMIT_PER_MIN: int = int(os.getenv("QUIZ_FRESH_RATE_LIMIT_PER_MIN", "5"))
+    AUTH_LOGIN_RATE_LIMIT_PER_MIN: int = int(os.getenv("AUTH_LOGIN_RATE_LIMIT_PER_MIN", "10"))
+    TUTOR_RATE_LIMIT_PER_MIN: int = int(os.getenv("TUTOR_RATE_LIMIT_PER_MIN", "20"))
 
     # Authentication & JWT Security
-    JWT_SECRET_KEY: str = (os.getenv("JWT_SECRET_KEY", "") or "").strip() or DEFAULT_JWT_SECRET
+    JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "").strip()
     JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
     GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "")
+
+    def __init__(self):
+        # Validate critical settings at initialization
+        if not self.JWT_SECRET_KEY:
+            raise RuntimeError(
+                "JWT_SECRET_KEY must be set in environment. "
+                "Generate a secure key: python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+            )
+        if len(self.JWT_SECRET_KEY) < 32:
+            raise RuntimeError("JWT_SECRET_KEY must be at least 32 characters long")
+        if self.ENVIRONMENT == "production" and self.JWT_SECRET_KEY == "quizengine-jwt-super-secret-key-production-2026":
+            raise RuntimeError("SECURITY ERROR: Default JWT_SECRET_KEY detected. Set a secure JWT_SECRET_KEY in .env")
 
     @property
     def GROQ_API_KEYS(self) -> List[str]:

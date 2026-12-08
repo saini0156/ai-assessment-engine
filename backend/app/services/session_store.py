@@ -44,16 +44,19 @@ class SessionStore:
     def __init__(
         self,
         ttl_seconds: float = 6 * 3600,
-        max_sessions: int = 1000,
+        max_sessions: int = 10000,
+        max_sessions_per_user: int = 50,
         redis_client: Any = None,
     ):
         self._sessions: Dict[str, InternalQuizSession] = {}
         self._timestamps: Dict[str, float] = {}
         self._submitted_ids: Set[str] = set()
+        self._user_session_counts: Dict[str, int] = {}  # Track sessions per user
         self._lock = threading.Lock()
         self._submit_locks: Dict[str, threading.Lock] = {}
         self._ttl_seconds = ttl_seconds
         self._max_sessions = max_sessions
+        self._max_sessions_per_user = max_sessions_per_user
         self._redis = redis_client
         self._redis_init_attempted = redis_client is not None
 
@@ -89,7 +92,16 @@ class SessionStore:
             self._submitted_ids.discard(sid)
         self._submit_locks.pop(sid, None)
         self._timestamps.pop(sid, None)
-        return self._sessions.pop(sid, None) is not None
+        
+        # Decrement user session count
+        session = self._sessions.pop(sid, None)
+        if session:
+            user_id = getattr(session, 'user_id', None) or "anonymous"
+            self._user_session_counts[user_id] = max(0, self._user_session_counts.get(user_id, 1) - 1)
+            if self._user_session_counts[user_id] == 0:
+                self._user_session_counts.pop(user_id, None)
+            return True
+        return False
 
     def _evict_locked(self, now: float) -> None:
         """Evict expired sessions and cap total cached sessions (caller must hold self._lock)."""
@@ -100,16 +112,40 @@ class SessionStore:
         for sid in expired:
             self._drop_locked(sid)
 
+        # Global session limit
         while len(self._sessions) > self._max_sessions:
             oldest_sid = next(iter(self._sessions))
             self._drop_locked(oldest_sid)
 
     def _save_local(self, session: InternalQuizSession) -> None:
         now = time.monotonic()
+        user_id = getattr(session, 'user_id', None) or "anonymous"
+        
         with self._lock:
+            # Check if this is a new session for this user
+            is_new_session = session.quiz_session_id not in self._sessions
+            
+            # Enforce per-user session limit
+            if is_new_session:
+                user_count = self._user_session_counts.get(user_id, 0)
+                if user_count >= self._max_sessions_per_user:
+                    # Evict oldest session for this user
+                    user_sessions = [
+                        (sid, ts) for sid, ts in self._timestamps.items()
+                        if getattr(self._sessions.get(sid), 'user_id', None) == user_id
+                    ]
+                    if user_sessions:
+                        oldest_user_sid = min(user_sessions, key=lambda x: x[1])[0]
+                        self._drop_locked(oldest_user_sid)
+            
             self._sessions.pop(session.quiz_session_id, None)
             self._sessions[session.quiz_session_id] = session
             self._timestamps[session.quiz_session_id] = now
+            
+            # Update user session count
+            if is_new_session:
+                self._user_session_counts[user_id] = self._user_session_counts.get(user_id, 0) + 1
+            
             self._evict_locked(now)
 
     def save_session(self, session: InternalQuizSession) -> None:

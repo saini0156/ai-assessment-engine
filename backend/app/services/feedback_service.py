@@ -8,6 +8,7 @@ a DB.
 
 import json
 import os
+import threading
 import uuid
 from datetime import datetime, timezone
 import logging
@@ -22,6 +23,8 @@ BACKUP_FILE = os.path.join(os.path.dirname(__file__), "../../data/quiz_feedback.
 
 
 class FeedbackService:
+    _file_lock = threading.Lock()
+
     def __init__(self, backup_file: Optional[str] = None):
         self.backup_file = backup_file or BACKUP_FILE
         try:
@@ -34,19 +37,20 @@ class FeedbackService:
     def _append_to_backup_file(self, record: Dict[str, Any]) -> None:
         """Always save a persistent copy to disk so feedback is never lost."""
         try:
-            os.makedirs(os.path.dirname(self.backup_file), exist_ok=True)
-            entries = []
-            if os.path.exists(self.backup_file):
-                try:
-                    with open(self.backup_file, "r", encoding="utf-8") as f:
-                        data = json.load(f)
-                        if isinstance(data, list):
-                            entries = data
-                except Exception:
-                    entries = []
-            entries.append(record)
-            with open(self.backup_file, "w", encoding="utf-8") as f:
-                json.dump(entries, f, ensure_ascii=False, indent=2)
+            with self._file_lock:
+                os.makedirs(os.path.dirname(self.backup_file), exist_ok=True)
+                entries = []
+                if os.path.exists(self.backup_file):
+                    try:
+                        with open(self.backup_file, "r", encoding="utf-8") as f:
+                            data = json.load(f)
+                            if isinstance(data, list):
+                                entries = data
+                    except Exception:
+                        entries = []
+                entries.append(record)
+                with open(self.backup_file, "w", encoding="utf-8") as f:
+                    json.dump(entries, f, ensure_ascii=False, indent=2)
         except Exception as e:
             logger.warning("Failed to write to feedback backup file: %s", e)
 
