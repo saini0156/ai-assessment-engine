@@ -379,6 +379,9 @@ def clean_math_text(s: str) -> str:
     if not s:
         return s
     import re
+    # 0. Normalize standard LaTeX delimiters \(...\) and \[...\] to $...$ / $$...$$ for KaTeX MathText
+    s = re.sub(r'\\\[([\s\S]+?)\\\]', lambda m: f"$${m.group(1).strip()}$$", s)
+    s = re.sub(r'\\\(([\s\S]+?)\\\)', lambda m: f"${m.group(1).strip()}$", s)
     # 1. Standardize degree notation: ^circ, ^{circ}, ^\circ -> ^{\circ}
     s = re.sub(r'\^\{?\\?circ\}?', r'^{\\circ}', s)
     # 2. Add space after degree if followed by a number: ^{\circ}30' -> ^{\circ} 30'
@@ -510,7 +513,7 @@ def _parse_generated(raw_data: Any) -> List[InternalQuestion]:
 # Multi-Key Rotation Manager for High Concurrency & Zero Rate Limit Errors
 # =========================================================================
 class GroqKeyPool:
-    """Thread-safe round-robin API key pool for Groq Cloud."""
+    """Thread-safe round-robin API key pool (shared by Groq and Gemini)."""
 
     def __init__(self, keys: List[str]):
         self.keys = [k.strip() for k in keys if k and k.strip()]
@@ -523,6 +526,20 @@ class GroqKeyPool:
         with self._lock:
             return next(self._cycler)
 
+    def get_rotated_keys(self, override_keys: Optional[List[str]] = None) -> List[str]:
+        """Return keys rotated round-robin so concurrent requests spread across the pool."""
+        with self._lock:
+            if override_keys is not None:
+                cleaned = [k.strip() for k in override_keys if k and k.strip()]
+                if cleaned != self.keys:
+                    self.keys = cleaned
+                    self._cycler = itertools.cycle(self.keys) if self.keys else None
+            if not self.keys or self._cycler is None:
+                return []
+            start_key = next(self._cycler)
+            idx = self.keys.index(start_key)
+            return self.keys[idx:] + self.keys[:idx]
+
     def total_keys(self) -> int:
         return len(self.keys)
 
@@ -534,12 +551,17 @@ from app.services.mock_data import MockAIEngine
 
 
 DEAD_MODELS: Dict[str, float] = {}
+_DEAD_MODELS_LOCK = threading.Lock()
+
 
 def is_model_dead(model: str) -> bool:
-    return DEAD_MODELS.get(model, 0) > time.time()
+    with _DEAD_MODELS_LOCK:
+        return DEAD_MODELS.get(model, 0) > time.time()
+
 
 def mark_model_dead(model: str, duration: float = 3600.0):
-    DEAD_MODELS[model] = time.time() + duration
+    with _DEAD_MODELS_LOCK:
+        DEAD_MODELS[model] = time.time() + duration
     logger.warning("Model '%s' marked decommissioned/dead for %ds. Skipping future attempts.", model, int(duration))
 
 
@@ -556,6 +578,7 @@ class LLMService:
     def __init__(self):
         self.groq_pool = GroqKeyPool(settings.GROQ_API_KEYS)
         self.gemini_keys = settings.GEMINI_API_KEYS
+        self.gemini_pool = GroqKeyPool(self.gemini_keys)
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=5)
         self._groq_client = httpx.Client(
             timeout=45.0,
@@ -571,15 +594,9 @@ class LLMService:
     # Groq API Caller with Model Fast-Fail & Multi-Key Rotation
     # -------------------------------------------------------------
     def _call_groq(self, prompt: str, system_message: str = "", temperature: float = 0.7) -> Any:
-        keys_to_try = list(self.groq_pool.keys)
+        keys_to_try = self.groq_pool.get_rotated_keys()
         if not keys_to_try:
             raise RuntimeError("No Groq API keys configured.")
-
-        # Start from next rotated key in pool
-        start_key = self.groq_pool.get_key()
-        if start_key in keys_to_try:
-            idx = keys_to_try.index(start_key)
-            keys_to_try = keys_to_try[idx:] + keys_to_try[:idx]
 
         url = "https://api.groq.com/openai/v1/chat/completions"
         messages = []
@@ -664,7 +681,7 @@ class LLMService:
         temperature: float = 0.7,
         prefer_accuracy: bool = False,
     ) -> Any:
-        keys_to_try = list(self.gemini_keys)
+        keys_to_try = self.gemini_pool.get_rotated_keys(self.gemini_keys)
         if not keys_to_try:
             raise RuntimeError("No Gemini API keys configured.")
 

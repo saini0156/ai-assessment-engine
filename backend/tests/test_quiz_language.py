@@ -230,6 +230,55 @@ def test_translation_retries_fallback_provider_on_script_mismatch():
     assert translated["q_1"].correct_option == "A"
 
 
+def test_api_key_pool_rotates_round_robin():
+    from app.services.llm_service import GroqKeyPool
+
+    pool = GroqKeyPool(["k1", "k2", "k3"])
+    assert pool.get_rotated_keys() == ["k1", "k2", "k3"]
+    assert pool.get_rotated_keys() == ["k2", "k3", "k1"]
+    assert pool.get_rotated_keys() == ["k3", "k1", "k2"]
+    # Override keys dynamically (e.g. test patch or runtime refresh)
+    assert pool.get_rotated_keys(["a1", "a2"]) == ["a1", "a2"]
+    assert pool.get_rotated_keys(["a1", "a2"]) == ["a2", "a1"]
+
+
+def test_session_store_ttl_and_max_capacity():
+    import time as _time
+    from app.models.schemas import InternalQuizSession
+    from app.services.session_store import SessionStore
+
+    store = SessionStore(ttl_seconds=0.05, max_sessions=2)
+    s1 = InternalQuizSession(quiz_session_id="q_s1", subject="Math", topic="T", difficulty="Easy", questions={})
+    s2 = InternalQuizSession(quiz_session_id="q_s2", subject="Math", topic="T", difficulty="Easy", questions={})
+    s3 = InternalQuizSession(quiz_session_id="q_s3", subject="Math", topic="T", difficulty="Easy", questions={})
+
+    store.save_session(s1)
+    store.save_session(s2)
+    store.save_session(s3)
+    # max_sessions=2 evicts oldest (s1)
+    assert store.list_sessions() == 2
+    assert "q_s1" not in store._sessions
+
+    _time.sleep(0.08)
+    with patch("app.services.db_service.db_service.get_internal_session", return_value=None):
+        assert store.get_session("q_s2") is None
+    assert "q_s2" not in store._sessions
+
+
+def test_clean_math_text_normalizes_inline_and_block_latex_delimiters():
+    from app.services.llm_service import clean_math_text
+
+    raw_q = r"663 nm तरंगलांबी: \(h = 6.626\times10^{-34}\,\text{J·s}\) and 10\(^{-24}\)"
+    cleaned_q = clean_math_text(raw_q)
+    assert r"\(" not in cleaned_q
+    assert r"\)" not in cleaned_q
+    assert "$h = 6.626\\times10^{-34}\\,\\text{J·s}$" in cleaned_q
+    assert "10$^{-24}$" in cleaned_q
+
+    raw_block = r"Formula: \[E = mc^2\]"
+    assert clean_math_text(raw_block) == "Formula: $$E = mc^2$$"
+
+
 def test_generate_quiz_returns_502_when_translation_fails_integrity(client, db):
     headers = _make_student_headers(db)
     english_batch = [
