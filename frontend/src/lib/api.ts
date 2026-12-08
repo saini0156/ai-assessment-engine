@@ -32,6 +32,25 @@ const API_BASE = (
 
 const HEALTH_URL = `${API_BASE.replace(/\/api\/v1$/, "")}/health`;
 
+function shouldUseLocalProxy(): boolean {
+  if (typeof window === "undefined") return false;
+  const host = window.location.hostname;
+  const isLocalHost = host === "localhost" || host === "127.0.0.1";
+  const isRemoteApi =
+    !API_BASE.startsWith("http://localhost") &&
+    !API_BASE.startsWith("http://127.0.0.1") &&
+    !API_BASE.startsWith("/");
+  return isLocalHost && isRemoteApi;
+}
+
+function getEffectiveApiBase(): string {
+  return shouldUseLocalProxy() ? "/api/backend" : API_BASE;
+}
+
+function getEffectiveHealthUrl(): string {
+  return shouldUseLocalProxy() ? "/api/backend/health" : HEALTH_URL;
+}
+
 // Set NEXT_PUBLIC_USE_MOCK_LEADERBOARD=true in .env.local to use sample data
 // until the backend leaderboard endpoints are live.
 const USE_MOCK_LEADERBOARD =
@@ -152,7 +171,7 @@ async function request<T>(
       ? { "Content-Type": "application/json", ...headers }
       : headers;
 
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${getEffectiveApiBase()}${path}`, {
     method,
     headers: auth ? authHeaders(baseHeaders) : baseHeaders,
     body: json !== undefined ? JSON.stringify(json) : body,
@@ -188,7 +207,7 @@ async function normalizeAuth(
   let user: any = data.user;
 
   if (!user) {
-    const me = await fetch(`${API_BASE}${AUTH.me}`, {
+    const me = await fetch(`${getEffectiveApiBase()}${AUTH.me}`, {
       headers: { Authorization: `Bearer ${token}` },
     }).catch(() => null);
 
@@ -327,7 +346,7 @@ function mockTopic(
 export const apiClient = {
   /** Health Check */
   checkHealth: async () => {
-    const res = await fetch(HEALTH_URL);
+    const res = await fetch(getEffectiveHealthUrl());
 
     if (!res.ok) {
       throw new Error("Backend server is unreachable");

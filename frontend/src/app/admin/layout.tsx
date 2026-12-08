@@ -111,8 +111,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     router.push("/");
   };
 
+  const isMobileUploadPage = pathname === "/admin/upload-pdf";
+
   return (
-    <div className="flex min-h-dvh flex-col bg-neutral-50 md:flex-row">
+    <div
+      className={`flex min-h-dvh flex-col md:flex-row ${
+        isMobileUploadPage ? "bg-[#f7f8fa] sm:bg-neutral-50" : "bg-neutral-50"
+      }`}
+    >
       {/* ---------- Desktop sidebar ---------- */}
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-neutral-200 bg-white md:flex">
         <div className="border-b border-neutral-200 px-6 py-5">
@@ -146,7 +152,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </aside>
 
       {/* ---------- Mobile: top bar + slide-out drawer ---------- */}
-      <div className="md:hidden">
+      <div className={isMobileUploadPage ? "hidden sm:block md:hidden" : "md:hidden"}>
         <div className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-neutral-200 bg-white px-4">
           <button
             type="button"
@@ -225,7 +231,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </div>
 
       {/* pb-24 on mobile keeps content clear of the fixed bottom nav */}
-      <main className="min-w-0 flex-1 p-4 pb-24 sm:p-8 md:pb-8">{children}</main>
+      <main
+        className={
+          isMobileUploadPage
+            ? "min-w-0 flex-1 sm:p-8 md:pb-8"
+            : "min-w-0 flex-1 p-4 pb-24 sm:p-8 md:pb-8"
+        }
+      >
+        {children}
+      </main>
     </div>
   );
 }

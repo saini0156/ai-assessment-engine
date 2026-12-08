@@ -7,14 +7,14 @@ import { TutorModal } from "@/components/tutor/TutorModal";
 import { MathText } from "@/components/ui/MathText";
 import { CheckCircle2, XCircle, Sparkles, RotateCcw, Home } from "lucide-react";
 import Link from "next/link";
+import { ResponsiveView } from "@/components/mobile/ResponsiveView";
+import { MobileQuizResultsView } from "@/components/mobile/views/MobileQuizResultsView";
 
 const RING_RADIUS = 54;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
-export default function QuizResultsPage({ params }: { params: Promise<{ id: string }> }) {
+function DesktopQuizResultsPage({ quizId }: { quizId: string }) {
   const router = useRouter();
-  const resolvedParams = use(params);
-  const quizId = resolvedParams.id;
 
   const [results, setResults] = useState<QuizSubmitResponse | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -347,5 +347,19 @@ export default function QuizResultsPage({ params }: { params: Promise<{ id: stri
         />
       )}
     </div>
+  );
+}
+
+export default function QuizResultsPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id: quizId } = use(params);
+  return (
+    <ResponsiveView
+      desktop={<DesktopQuizResultsPage quizId={quizId} />}
+      mobile={<MobileQuizResultsView quizId={quizId} />}
+    />
   );
 }

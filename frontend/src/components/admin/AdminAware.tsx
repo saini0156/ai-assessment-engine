@@ -2,27 +2,43 @@
 
 import { usePathname } from "next/navigation";
 
-// Hides its children (Navbar / Footer) on every /admin page
+const MOBILE_APP_PREFIXES = [
+  "/login",
+  "/signup",
+  "/register",
+  "/quiz",
+  "/leaderboard",
+  "/history",
+];
+
+function isMobileAppRoute(pathname: string): boolean {
+  return (
+    pathname === "/" ||
+    MOBILE_APP_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+  );
+}
+
+// Hides desktop Navbar / Footer on /admin pages, and hides them below 640px on mobile-app routes
 export function HideOnAdmin({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   if (pathname.startsWith("/admin")) return null;
+  if (isMobileAppRoute(pathname)) {
+    return <div className="hidden sm:block">{children}</div>;
+  }
   return <>{children}</>;
 }
 
-// Same <main> as before for the website; no padding on admin pages
+// Same <main> as before on desktop (sm+); full-bleed on mobile (<640px) for mobile-app routes
 export function PageMain({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isAdmin = pathname.startsWith("/admin");
 
-  return (
-    <main
-      className={
-        isAdmin
-          ? "flex-1"
-          : "mx-auto max-w-full flex-1 px-4 py-6 sm:px-6 sm:pb-6 lg:px-8"
-      }
-    >
-      {children}
-    </main>
-  );
+  if (pathname.startsWith("/admin")) {
+    return <main className="flex-1">{children}</main>;
+  }
+
+  const className = isMobileAppRoute(pathname)
+    ? "flex-1 bg-[#f7f8fa] sm:mx-auto sm:max-w-full sm:bg-transparent sm:px-6 sm:py-6 sm:pb-6 lg:px-8"
+    : "mx-auto max-w-full flex-1 px-4 py-6 sm:px-6 sm:pb-6 lg:px-8";
+
+  return <main className={className}>{children}</main>;
 }

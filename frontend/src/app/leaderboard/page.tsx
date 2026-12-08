@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
+import { ResponsiveView } from "@/components/mobile/ResponsiveView";
+import { MobileLeaderboardView } from "@/components/mobile/views/MobileLeaderboardView";
 import type {
   LeaderboardPeriod,
   LeaderboardResponse,
@@ -414,7 +416,7 @@ function Board({ data }: { data: BoardData }) {
 const selectClass =
   "w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm text-stone-900 shadow-sm focus:border-black focus:outline-none focus:ring-1 focus:ring-black disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400";
 
-export default function LeaderboardPage() {
+function DesktopLeaderboardPage() {
   const [tab, setTab] = useState<Tab>("points");
   const [period, setPeriod] = useState<LeaderboardPeriod>("week");
   const [entries, setEntries] = useState<SubjectEntry[]>([]);
@@ -680,5 +682,14 @@ export default function LeaderboardPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function LeaderboardPage() {
+  return (
+    <ResponsiveView
+      desktop={<DesktopLeaderboardPage />}
+      mobile={<MobileLeaderboardView />}
+    />
   );
 }

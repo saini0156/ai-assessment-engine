@@ -30,6 +30,8 @@ import { apiClient, ApiError } from "@/lib/api";
 import { getSession } from "@/lib/session";
 import { getResultLocally } from "@/lib/resultsCache";
 import { MathText } from "@/components/ui/MathText";
+import { ResponsiveView } from "@/components/mobile/ResponsiveView";
+import { MobileProfileView } from "@/components/mobile/views/MobileProfileView";
 import {
   AdminUserHistoryItem,
   QuestionReview,
@@ -943,7 +945,7 @@ function DetailPanel({
 
 /* ------------------------------ Main Page ------------------------------ */
 
-export default function HistoryPage() {
+function DesktopHistoryPage() {
   const router = useRouter();
 
   const [items, setItems] = useState<AdminUserHistoryItem[] | null>(null);
@@ -1520,5 +1522,14 @@ export default function HistoryPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function HistoryPage() {
+  return (
+    <ResponsiveView
+      desktop={<DesktopHistoryPage />}
+      mobile={<MobileProfileView />}
+    />
   );
 }
