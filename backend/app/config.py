@@ -26,10 +26,15 @@ class Settings:
     FREELLMAPI_URL: str = os.getenv("FREELLMAPI_URL", "").strip().strip('"').strip("'")
     FREELLMAPI_KEY: str = os.getenv("FREELLMAPI_KEY", "").strip().strip('"').strip("'")
 
-    # CORS & Database
+    # CORS, Cache & Database
     FRONTEND_ORIGINS: str = os.getenv("FRONTEND_ORIGINS", "http://localhost:3000")
     DATABASE_URL: str = os.getenv("DATABASE_URL", "")
     DB_ECHO: bool = os.getenv("DB_ECHO", "false").lower() == "true"
+    DB_POOL_SIZE: int = int(os.getenv("DB_POOL_SIZE", "20"))
+    DB_MAX_OVERFLOW: int = int(os.getenv("DB_MAX_OVERFLOW", "30"))
+    DB_POOL_TIMEOUT: int = int(os.getenv("DB_POOL_TIMEOUT", "30"))
+    DB_USE_NULLPOOL: bool = os.getenv("DB_USE_NULLPOOL", "false").lower() == "true"
+    REDIS_URL: str = os.getenv("REDIS_URL", "").strip()
 
     # Authentication & JWT Security
     JWT_SECRET_KEY: str = (os.getenv("JWT_SECRET_KEY", "") or "").strip() or DEFAULT_JWT_SECRET

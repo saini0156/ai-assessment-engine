@@ -2,6 +2,7 @@ import os
 import tempfile
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from app.config import settings
 
@@ -10,7 +11,13 @@ from app.config import settings
 if settings.DATABASE_URL and settings.DATABASE_URL.strip():
     db_url = settings.DATABASE_URL.strip()
     is_sqlite = db_url.startswith("sqlite")
-    connect_args = {"check_same_thread": False, "timeout": 20} if is_sqlite else {"connect_timeout": 3}
+    if is_sqlite:
+        connect_args = {"check_same_thread": False, "timeout": 20}
+    else:
+        connect_args = {"connect_timeout": 3}
+        # PgBouncer / Supabase Transaction Pooler (port 6543) requires disabling server-side prepared statements
+        if settings.DB_USE_NULLPOOL or ":6543/" in db_url:
+            connect_args["prepare_threshold"] = None
 else:
     temp_db_path = os.path.join(tempfile.gettempdir(), "quiz_pro_engine.db").replace("\\", "/")
     db_url = f"sqlite:///{temp_db_path}"
@@ -24,11 +31,14 @@ engine_kwargs = {
     "pool_pre_ping": not is_sqlite,
 }
 if not is_sqlite:
-    engine_kwargs.update({
-        "pool_size": 20,
-        "max_overflow": 30,
-        "pool_timeout": 30,
-    })
+    if settings.DB_USE_NULLPOOL or ":6543/" in db_url:
+        engine_kwargs["poolclass"] = NullPool
+    else:
+        engine_kwargs.update({
+            "pool_size": settings.DB_POOL_SIZE,
+            "max_overflow": settings.DB_MAX_OVERFLOW,
+            "pool_timeout": settings.DB_POOL_TIMEOUT,
+        })
 
 engine = create_engine(db_url, **engine_kwargs)
 
