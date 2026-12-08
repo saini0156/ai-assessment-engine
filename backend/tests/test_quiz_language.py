@@ -380,6 +380,60 @@ def test_ensure_schema_columns_is_idempotent_on_sqlite():
     _ensure_schema_columns(eng)
 
 
+def test_quiz_generate_rate_limiter_blocks_excess_fresh_requests(client, db):
+    from app.api.quiz import quiz_rate_limiter
+    from app.config import settings
+
+    headers = _make_student_headers(db)
+    english_batch = [
+        InternalQuestion(
+            id=f"rl_{i}",
+            question=f"Unique rate limit physics question #{i} about force ${i * 10}$ N?",
+            options={"A": f"{i}0 N", "B": f"{i}1 N", "C": f"{i}2 N", "D": f"{i}3 N"},
+            correct_option="A",
+            explanation="Force equals mass times acceleration.",
+        )
+        for i in range(1, 6)
+    ]
+
+    orig_limit = settings.QUIZ_FRESH_RATE_LIMIT_PER_MIN
+    quiz_rate_limiter._hits.clear()
+    quiz_rate_limiter.enabled_in_tests = True
+    settings.QUIZ_FRESH_RATE_LIMIT_PER_MIN = 2
+    try:
+        with patch.object(llm_service, "_generate_chunk", return_value=english_batch):
+            for _ in range(2):
+                r = client.post(
+                    "/api/v1/quiz/generate",
+                    headers=headers,
+                    json={
+                        "subject": "Physics",
+                        "topic": "Mechanics",
+                        "count": 5,
+                        "difficulty": "Easy",
+                        "fresh": True,
+                    },
+                )
+                assert r.status_code == 200
+
+            r_blocked = client.post(
+                "/api/v1/quiz/generate",
+                headers=headers,
+                json={
+                    "subject": "Physics",
+                    "topic": "Mechanics",
+                    "count": 5,
+                    "difficulty": "Easy",
+                    "fresh": True,
+                },
+            )
+            assert r_blocked.status_code == 429
+    finally:
+        quiz_rate_limiter.enabled_in_tests = False
+        quiz_rate_limiter._hits.clear()
+        settings.QUIZ_FRESH_RATE_LIMIT_PER_MIN = orig_limit
+
+
 def test_generate_quiz_returns_502_when_translation_fails_integrity(client, db):
     headers = _make_student_headers(db)
     english_batch = [

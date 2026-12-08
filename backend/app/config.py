@@ -35,6 +35,8 @@ class Settings:
     DB_POOL_TIMEOUT: int = int(os.getenv("DB_POOL_TIMEOUT", "30"))
     DB_USE_NULLPOOL: bool = os.getenv("DB_USE_NULLPOOL", "false").lower() == "true"
     REDIS_URL: str = os.getenv("REDIS_URL", "").strip()
+    QUIZ_RATE_LIMIT_PER_MIN: int = int(os.getenv("QUIZ_RATE_LIMIT_PER_MIN", "15"))
+    QUIZ_FRESH_RATE_LIMIT_PER_MIN: int = int(os.getenv("QUIZ_FRESH_RATE_LIMIT_PER_MIN", "5"))
 
     # Authentication & JWT Security
     JWT_SECRET_KEY: str = (os.getenv("JWT_SECRET_KEY", "") or "").strip() or DEFAULT_JWT_SECRET

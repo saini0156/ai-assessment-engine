@@ -1,8 +1,14 @@
+from collections import deque
 import logging
+import os
+import threading
+import time
 from typing import List, Optional, Any, Dict
 import uuid
 from datetime import datetime
 from fastapi import APIRouter, HTTPException, Depends
+
+from app.config import settings
 
 logger = logging.getLogger(__name__)
 from app.models.schemas import (
@@ -32,6 +38,65 @@ router = APIRouter(prefix="/quiz", tags=["Quiz"])
 # Feedback service instance
 from app.services.feedback_service import FeedbackService
 feedback_service = FeedbackService()
+
+
+class QuizRateLimiter:
+    """Per-user sliding-window rate limiter protecting LLM quotas on /quiz/generate."""
+
+    def __init__(self, window_seconds: float = 60.0):
+        self.window_seconds = window_seconds
+        self._hits: Dict[str, deque] = {}
+        self._lock = threading.Lock()
+        self.enabled_in_tests = False
+
+    def check_and_record(self, user_id: str, *, is_fresh: bool) -> None:
+        if not self.enabled_in_tests and os.getenv("TESTING", "").lower() in ("1", "true", "yes"):
+            return
+
+        limit = (
+            settings.QUIZ_FRESH_RATE_LIMIT_PER_MIN
+            if is_fresh
+            else settings.QUIZ_RATE_LIMIT_PER_MIN
+        )
+        if limit <= 0:
+            return
+
+        bucket = "fresh" if is_fresh else "std"
+        key = f"{user_id}:{bucket}"
+
+        r = session_store._get_redis()
+        if r is not None:
+            try:
+                redis_key = f"quiz:rl:{key}"
+                count = r.incr(redis_key)
+                if count == 1:
+                    r.expire(redis_key, int(self.window_seconds))
+                if count > limit:
+                    raise HTTPException(
+                        status_code=429,
+                        detail="Too many quiz generation requests. Please wait a minute and try again.",
+                    )
+                return
+            except HTTPException:
+                raise
+            except Exception as exc:
+                logger.warning("Redis rate limiter fallback to memory: %s", exc)
+
+        now = time.monotonic()
+        cutoff = now - self.window_seconds
+        with self._lock:
+            dq = self._hits.setdefault(key, deque())
+            while dq and dq[0] < cutoff:
+                dq.popleft()
+            if len(dq) >= limit:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many quiz generation requests. Please wait a minute and try again.",
+                )
+            dq.append(now)
+
+
+quiz_rate_limiter = QuizRateLimiter()
 
 
 def _build_quiz_feedback(score_percentage: float) -> str:
@@ -66,6 +131,10 @@ def generate_quiz(
 
     # Use smart per-user unseen Question Bank by default; set fresh=True to bypass bank
     force_fresh = bool(getattr(request, "fresh", False))
+    quiz_rate_limiter.check_and_record(
+        current_user.id if current_user else "anonymous",
+        is_fresh=force_fresh,
+    )
 
     try:
         internal_session = llm_service.generate_quiz(

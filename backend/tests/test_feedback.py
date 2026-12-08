@@ -6,8 +6,9 @@ from app.services.db_service import db_service
 from app.models.feedback import Feedback
 
 
-def test_feedback_service_save_and_retrieve(db):
-    service = FeedbackService()
+def test_feedback_service_save_and_retrieve(db, tmp_path):
+    backup_path = str(tmp_path / "quiz_feedback.json")
+    service = FeedbackService(backup_file=backup_path)
     quiz_session_id = "test-session-123"
     payload = {
         "question_id": "q_1",
@@ -25,9 +26,9 @@ def test_feedback_service_save_and_retrieve(db):
     found = any(r["id"] == fb_id and r["question_id"] == "q_1" for r in results)
     assert found is True
 
-    # Check that disk backup was also created
-    assert os.path.exists(BACKUP_FILE)
-    with open(BACKUP_FILE, "r", encoding="utf-8") as f:
+    # Check that disk backup was also created in tmp_path (not tracked repo file)
+    assert os.path.exists(backup_path)
+    with open(backup_path, "r", encoding="utf-8") as f:
         data = json.load(f)
         assert any(r["id"] == fb_id for r in data)
 
