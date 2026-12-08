@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 import logging
 import os
 import threading
@@ -14,10 +15,21 @@ from app.api.leaderboard import router as leaderboard_router
 
 logger = logging.getLogger(__name__)
 
+@asynccontextmanager
+async def lifespan(app_instance: FastAPI):
+    """Spawn non-blocking DB initialization so health checks respond immediately on cold wake."""
+    if os.getenv("TESTING", "").lower() not in ["1", "true", "yes"]:
+        if settings.JWT_SECRET_KEY == DEFAULT_JWT_SECRET:
+            logger.warning("SECURITY WARNING: Default JWT_SECRET_KEY is active. Set JWT_SECRET_KEY in environment.")
+        threading.Thread(target=_bootstrap_db_background, daemon=True).start()
+    yield
+
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
-    description="Smart Assessment & Quiz Engine API with AI Topic Extraction, Zero-Leak Delivery, and AI Tutor."
+    description="Smart Assessment & Quiz Engine API with AI Topic Extraction, Zero-Leak Delivery, and AI Tutor.",
+    lifespan=lifespan,
 )
 
 # Parse allowed frontend origins from settings
@@ -80,16 +92,6 @@ def _bootstrap_db_background() -> None:
     finally:
         if db is not None:
             db.close()
-
-
-@app.on_event("startup")
-def on_startup():
-    """Spawn non-blocking DB initialization so health checks respond immediately on cold wake."""
-    if os.getenv("TESTING", "").lower() in ["1", "true", "yes"]:
-        return
-    if settings.JWT_SECRET_KEY == DEFAULT_JWT_SECRET:
-        logger.warning("SECURITY WARNING: Default JWT_SECRET_KEY is active. Set JWT_SECRET_KEY in environment.")
-    threading.Thread(target=_bootstrap_db_background, daemon=True).start()
 
 
 @app.api_route("/", methods=["GET", "HEAD"])

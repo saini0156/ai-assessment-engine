@@ -9,9 +9,9 @@ a DB.
 import json
 import os
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 
 from app.models.schemas import QuizFeedbackCreate
 
@@ -22,7 +22,8 @@ BACKUP_FILE = os.path.join(os.path.dirname(__file__), "../../data/quiz_feedback.
 
 
 class FeedbackService:
-    def __init__(self):
+    def __init__(self, backup_file: Optional[str] = None):
+        self.backup_file = backup_file or BACKUP_FILE
         try:
             from app.services.db_service import db_service
             self.db = db_service
@@ -33,18 +34,18 @@ class FeedbackService:
     def _append_to_backup_file(self, record: Dict[str, Any]) -> None:
         """Always save a persistent copy to disk so feedback is never lost."""
         try:
-            os.makedirs(os.path.dirname(BACKUP_FILE), exist_ok=True)
+            os.makedirs(os.path.dirname(self.backup_file), exist_ok=True)
             entries = []
-            if os.path.exists(BACKUP_FILE):
+            if os.path.exists(self.backup_file):
                 try:
-                    with open(BACKUP_FILE, "r", encoding="utf-8") as f:
+                    with open(self.backup_file, "r", encoding="utf-8") as f:
                         data = json.load(f)
                         if isinstance(data, list):
                             entries = data
                 except Exception:
                     entries = []
             entries.append(record)
-            with open(BACKUP_FILE, "w", encoding="utf-8") as f:
+            with open(self.backup_file, "w", encoding="utf-8") as f:
                 json.dump(entries, f, ensure_ascii=False, indent=2)
         except Exception as e:
             logger.warning("Failed to write to feedback backup file: %s", e)
@@ -63,7 +64,7 @@ class FeedbackService:
             "question_id": payload["question_id"],
             "review_text": payload["review_text"],
             "user_id": payload.get("user_id"),
-            "created_at": datetime.utcnow().isoformat(),
+            "created_at": datetime.now(timezone.utc).isoformat(),
         }
 
         # 1. Primary: Save to Database
