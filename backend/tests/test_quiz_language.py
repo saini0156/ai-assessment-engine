@@ -180,12 +180,32 @@ def test_generate_quiz_tamil_grounded_translation_and_bank_isolation(client, db)
     assert get_resp.status_code == 200
     assert get_resp.json()["language"] == "Tamil"
 
-    # Translated questions must NOT leak into the English Question Bank
+    # Translated questions are cached under language="Tamil" and must NOT leak into English bank
     eng_bank = db_service.get_bank_questions(subj_name, topic_name, "Medium", limit=10, language="English")
     assert eng_bank == []
     saved_rows = db.query(Question).filter(Question.question_text.contains("தமிழ் மொழிபெயர்ப்பு:")).all()
     assert len(saved_rows) == 5
-    assert all(r.status == "draft" and r.is_active is False for r in saved_rows)
+    assert all(r.status == "approved" and r.is_active is True and r.language == "Tamil" for r in saved_rows)
+
+    # A second student requesting Tamil on the same topic gets instant bank hits (0 LLM calls)
+    headers_2 = _make_student_headers(db)
+    with patch.object(llm_service, "_generate_chunk", side_effect=AssertionError("Should not generate when Tamil bank has enough")), \
+         patch.object(llm_service, "_call_gemini", side_effect=AssertionError("Should not translate cached Tamil bank items")), \
+         patch.object(llm_service, "_call_groq", side_effect=AssertionError("Should not call Groq")):
+        resp_2 = client.post(
+            "/api/v1/quiz/generate",
+            headers=headers_2,
+            json={
+                "subject": subj_name,
+                "topic": topic_name,
+                "count": 5,
+                "difficulty": "Medium",
+                "language": "Tamil",
+            },
+        )
+    assert resp_2.status_code == 200
+    assert resp_2.json()["language"] == "Tamil"
+    assert resp_2.json()["total_questions"] == 5
 
 
 def test_translation_retries_fallback_provider_on_script_mismatch():
@@ -228,6 +248,136 @@ def test_translation_retries_fallback_provider_on_script_mismatch():
 
     assert "மின்னழுத்தம்" in translated["q_1"].question
     assert translated["q_1"].correct_option == "A"
+
+
+def test_api_key_pool_rotates_round_robin():
+    from app.services.llm_service import GroqKeyPool
+
+    pool = GroqKeyPool(["k1", "k2", "k3"])
+    assert pool.get_rotated_keys() == ["k1", "k2", "k3"]
+    assert pool.get_rotated_keys() == ["k2", "k3", "k1"]
+    assert pool.get_rotated_keys() == ["k3", "k1", "k2"]
+    # Override keys dynamically (e.g. test patch or runtime refresh)
+    assert pool.get_rotated_keys(["a1", "a2"]) == ["a1", "a2"]
+    assert pool.get_rotated_keys(["a1", "a2"]) == ["a2", "a1"]
+
+
+def test_session_store_ttl_and_max_capacity():
+    import time as _time
+    from app.models.schemas import InternalQuizSession
+    from app.services.session_store import SessionStore
+
+    store = SessionStore(ttl_seconds=0.05, max_sessions=2)
+    s1 = InternalQuizSession(quiz_session_id="q_s1", subject="Math", topic="T", difficulty="Easy", questions={})
+    s2 = InternalQuizSession(quiz_session_id="q_s2", subject="Math", topic="T", difficulty="Easy", questions={})
+    s3 = InternalQuizSession(quiz_session_id="q_s3", subject="Math", topic="T", difficulty="Easy", questions={})
+
+    store.save_session(s1)
+    store.save_session(s2)
+    store.save_session(s3)
+    # max_sessions=2 evicts oldest (s1)
+    assert store.list_sessions() == 2
+    assert "q_s1" not in store._sessions
+
+    _time.sleep(0.08)
+    with patch("app.services.db_service.db_service.get_internal_session", return_value=None):
+        assert store.get_session("q_s2") is None
+    assert "q_s2" not in store._sessions
+
+
+def test_clean_math_text_normalizes_inline_and_block_latex_delimiters():
+    from app.services.llm_service import clean_math_text
+
+    raw_q = r"663 nm तरंगलांबी: \(h = 6.626\times10^{-34}\,\text{J·s}\) and 10\(^{-24}\)"
+    cleaned_q = clean_math_text(raw_q)
+    assert r"\(" not in cleaned_q
+    assert r"\)" not in cleaned_q
+    assert "$h = 6.626\\times10^{-34}\\,\\text{J·s}$" in cleaned_q
+    assert "10$^{-24}$" in cleaned_q
+
+    raw_block = r"Formula: \[E = mc^2\]"
+    assert clean_math_text(raw_block) == "Formula: $$E = mc^2$$"
+
+
+def test_session_store_shares_state_across_workers_via_redis():
+    from app.models.schemas import InternalQuizSession
+    from app.services.session_store import SessionStore
+
+    class _FakeLock:
+        def acquire(self, blocking=True, blocking_timeout=5):
+            return True
+
+        def release(self):
+            return None
+
+    class _FakeRedis:
+        def __init__(self):
+            self.kv = {}
+
+        def setex(self, key, ttl, value):
+            self.kv[key] = value
+
+        def get(self, key):
+            return self.kv.get(key)
+
+        def exists(self, key):
+            return 1 if key in self.kv else 0
+
+        def delete(self, *keys):
+            count = 0
+            for k in keys:
+                if k in self.kv:
+                    del self.kv[k]
+                    count += 1
+            return count
+
+        def lock(self, name, timeout=15):
+            return _FakeLock()
+
+    fake_redis = _FakeRedis()
+    worker_1 = SessionStore(redis_client=fake_redis)
+    worker_2 = SessionStore(redis_client=fake_redis)
+
+    sess = InternalQuizSession(
+        quiz_session_id="quiz_redis_1",
+        subject="Physics",
+        topic="Optics",
+        difficulty="Medium",
+        language="Tamil",
+        questions={},
+    )
+    worker_1.save_session(sess)
+
+    # Worker 2 has empty local RAM, but recovers session & submission state from shared Redis
+    with patch("app.services.db_service.db_service.get_internal_session", side_effect=AssertionError("Redis should serve first")):
+        loaded = worker_2.get_session("quiz_redis_1")
+    assert loaded is not None
+    assert loaded.language == "Tamil"
+
+    with worker_2.get_submit_lock("quiz_redis_1"):
+        assert worker_2.is_submitted("quiz_redis_1") is False
+        worker_1.mark_submitted("quiz_redis_1")
+        assert worker_2.is_submitted("quiz_redis_1") is True
+
+    assert worker_2.delete_session("quiz_redis_1") is True
+    assert worker_1.is_submitted("quiz_redis_1") is True  # local set cleared only on worker_2
+    assert fake_redis.get("quiz:session:quiz_redis_1") is None
+
+
+def test_ensure_schema_columns_is_idempotent_on_sqlite():
+    from sqlalchemy import create_engine, inspect, text
+    from app.main import _ensure_schema_columns
+
+    eng = create_engine("sqlite:///:memory:")
+    with eng.begin() as conn:
+        conn.execute(text("CREATE TABLE questions (id VARCHAR(36) PRIMARY KEY)"))
+
+    _ensure_schema_columns(eng)
+    cols = {c["name"] for c in inspect(eng).get_columns("questions")}
+    assert "language" in cols
+
+    # Running a second time must be a safe no-op
+    _ensure_schema_columns(eng)
 
 
 def test_generate_quiz_returns_502_when_translation_fails_integrity(client, db):

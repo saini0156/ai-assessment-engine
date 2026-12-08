@@ -1,11 +1,13 @@
 
 import uuid
 from datetime import datetime, timezone
+from typing import Optional
 
 from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     String,
     Text,
     Boolean,
@@ -47,6 +49,15 @@ class Question(Base):
             ["topics.subject_id", "topics.id"],
             name="fk_question_subject_topic",
             ondelete="RESTRICT",
+        ),
+        Index(
+            "ix_questions_bank_lookup",
+            "subject_id",
+            "topic_id",
+            "difficulty",
+            "language",
+            "status",
+            "is_active",
         ),
     )
 
@@ -99,6 +110,13 @@ class Question(Base):
         String(10),
         nullable=False,
         default="medium",
+    )
+
+    language: Mapped[Optional[str]] = mapped_column(
+        String(40),
+        nullable=True,
+        default=None,
+        index=True,
     )
 
     source_type: Mapped[str] = mapped_column(

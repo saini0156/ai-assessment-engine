@@ -44,6 +44,27 @@ app.include_router(quiz_router, prefix=settings.API_V1_PREFIX)
 app.include_router(tutor_router, prefix=settings.API_V1_PREFIX)
 app.include_router(leaderboard_router, prefix=settings.API_V1_PREFIX)
 
+def _ensure_schema_columns(engine) -> None:
+    """Apply safe, idempotent column/index additions for existing databases."""
+    from sqlalchemy import inspect, text
+
+    dialect = engine.dialect.name
+    with engine.begin() as conn:
+        if dialect == "postgresql":
+            conn.execute(text("ALTER TABLE questions ADD COLUMN IF NOT EXISTS language VARCHAR(40)"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_questions_language ON questions (language)"))
+            conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_questions_bank_lookup "
+                    "ON questions (subject_id, topic_id, difficulty, language, status, is_active)"
+                )
+            )
+        elif dialect == "sqlite":
+            cols = {col["name"] for col in inspect(conn).get_columns("questions")}
+            if "language" not in cols:
+                conn.execute(text("ALTER TABLE questions ADD COLUMN language VARCHAR(40)"))
+
+
 def _bootstrap_db_background() -> None:
     """Initialize schema and seed defaults without blocking server port binding on cold starts."""
     from app.database import Base, engine, SessionLocal
@@ -51,6 +72,7 @@ def _bootstrap_db_background() -> None:
     db = None
     try:
         Base.metadata.create_all(bind=engine)
+        _ensure_schema_columns(engine)
         db = SessionLocal()
         seed_default_users(db)
     except Exception as e:

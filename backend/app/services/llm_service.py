@@ -152,7 +152,7 @@ def _validate_translated_question(
         correct_option=src.correct_option,
         explanation=expl_text,
         is_mock=src.is_mock,
-        source_question_id=src.source_question_id,
+        source_question_id=None,
     )
 
 TOPIC_LIST_ADAPTER = TypeAdapter(List[TopicItem])
@@ -379,6 +379,9 @@ def clean_math_text(s: str) -> str:
     if not s:
         return s
     import re
+    # 0. Normalize standard LaTeX delimiters \(...\) and \[...\] to $...$ / $$...$$ for KaTeX MathText
+    s = re.sub(r'\\\[([\s\S]+?)\\\]', lambda m: f"$${m.group(1).strip()}$$", s)
+    s = re.sub(r'\\\(([\s\S]+?)\\\)', lambda m: f"${m.group(1).strip()}$", s)
     # 1. Standardize degree notation: ^circ, ^{circ}, ^\circ -> ^{\circ}
     s = re.sub(r'\^\{?\\?circ\}?', r'^{\\circ}', s)
     # 2. Add space after degree if followed by a number: ^{\circ}30' -> ^{\circ} 30'
@@ -510,7 +513,7 @@ def _parse_generated(raw_data: Any) -> List[InternalQuestion]:
 # Multi-Key Rotation Manager for High Concurrency & Zero Rate Limit Errors
 # =========================================================================
 class GroqKeyPool:
-    """Thread-safe round-robin API key pool for Groq Cloud."""
+    """Thread-safe round-robin API key pool (shared by Groq and Gemini)."""
 
     def __init__(self, keys: List[str]):
         self.keys = [k.strip() for k in keys if k and k.strip()]
@@ -523,6 +526,20 @@ class GroqKeyPool:
         with self._lock:
             return next(self._cycler)
 
+    def get_rotated_keys(self, override_keys: Optional[List[str]] = None) -> List[str]:
+        """Return keys rotated round-robin so concurrent requests spread across the pool."""
+        with self._lock:
+            if override_keys is not None:
+                cleaned = [k.strip() for k in override_keys if k and k.strip()]
+                if cleaned != self.keys:
+                    self.keys = cleaned
+                    self._cycler = itertools.cycle(self.keys) if self.keys else None
+            if not self.keys or self._cycler is None:
+                return []
+            start_key = next(self._cycler)
+            idx = self.keys.index(start_key)
+            return self.keys[idx:] + self.keys[:idx]
+
     def total_keys(self) -> int:
         return len(self.keys)
 
@@ -534,12 +551,17 @@ from app.services.mock_data import MockAIEngine
 
 
 DEAD_MODELS: Dict[str, float] = {}
+_DEAD_MODELS_LOCK = threading.Lock()
+
 
 def is_model_dead(model: str) -> bool:
-    return DEAD_MODELS.get(model, 0) > time.time()
+    with _DEAD_MODELS_LOCK:
+        return DEAD_MODELS.get(model, 0) > time.time()
+
 
 def mark_model_dead(model: str, duration: float = 3600.0):
-    DEAD_MODELS[model] = time.time() + duration
+    with _DEAD_MODELS_LOCK:
+        DEAD_MODELS[model] = time.time() + duration
     logger.warning("Model '%s' marked decommissioned/dead for %ds. Skipping future attempts.", model, int(duration))
 
 
@@ -556,6 +578,7 @@ class LLMService:
     def __init__(self):
         self.groq_pool = GroqKeyPool(settings.GROQ_API_KEYS)
         self.gemini_keys = settings.GEMINI_API_KEYS
+        self.gemini_pool = GroqKeyPool(self.gemini_keys)
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=5)
         self._groq_client = httpx.Client(
             timeout=45.0,
@@ -571,15 +594,9 @@ class LLMService:
     # Groq API Caller with Model Fast-Fail & Multi-Key Rotation
     # -------------------------------------------------------------
     def _call_groq(self, prompt: str, system_message: str = "", temperature: float = 0.7) -> Any:
-        keys_to_try = list(self.groq_pool.keys)
+        keys_to_try = self.groq_pool.get_rotated_keys()
         if not keys_to_try:
             raise RuntimeError("No Groq API keys configured.")
-
-        # Start from next rotated key in pool
-        start_key = self.groq_pool.get_key()
-        if start_key in keys_to_try:
-            idx = keys_to_try.index(start_key)
-            keys_to_try = keys_to_try[idx:] + keys_to_try[:idx]
 
         url = "https://api.groq.com/openai/v1/chat/completions"
         messages = []
@@ -664,7 +681,7 @@ class LLMService:
         temperature: float = 0.7,
         prefer_accuracy: bool = False,
     ) -> Any:
-        keys_to_try = list(self.gemini_keys)
+        keys_to_try = self.gemini_pool.get_rotated_keys(self.gemini_keys)
         if not keys_to_try:
             raise RuntimeError("No Gemini API keys configured.")
 
@@ -1308,9 +1325,10 @@ class LLMService:
         # ---------------------------------------------------------
         # Case B: Single Topic / Standard Quiz Mode
         # ---------------------------------------------------------
+        cached_target_questions: List[InternalQuestion] = []
         all_questions: List[InternalQuestion] = []
 
-        # Tier 0: Check unseen Question Bank in PostgreSQL first (skip notes/AI if bank fills count)
+        # Tier 0: Check unseen Question Bank in target_language first (instant <50ms, 0 LLM calls)
         if not force_fresh and not context and db_service:
             try:
                 bank_qs = db_service.get_bank_questions(
@@ -1319,17 +1337,45 @@ class LLMService:
                     difficulty=difficulty,
                     limit=count * 2,
                     user_id=user_id,
-                    language=gen_language,
+                    language=target_language,
                 )
                 if bank_qs:
                     sample_size = min(count, len(bank_qs))
                     sampled = random.sample(bank_qs, sample_size)
-                    logger.info("Sampled %d unseen questions from %d bank candidates.", sample_size, len(bank_qs))
-                    all_questions.extend(sampled)
+                    logger.info(
+                        "Sampled %d unseen '%s' questions from %d bank candidates.",
+                        sample_size,
+                        target_language,
+                        len(bank_qs),
+                    )
+                    cached_target_questions.extend(sampled)
             except Exception as e_bank:
                 logger.warning("Question Bank lookup error: %s", e_bank)
 
-        needed = count - len(all_questions)
+        # Tier 0b: For non-English/Hindi deficit, reuse approved English bank questions as translation source
+        if needs_translation and len(cached_target_questions) < count and not force_fresh and not context and db_service:
+            try:
+                eng_bank_qs = db_service.get_bank_questions(
+                    subject_name=subject,
+                    topic_name=topic,
+                    difficulty=difficulty,
+                    limit=(count - len(cached_target_questions)) * 2,
+                    user_id=user_id,
+                    language="English",
+                )
+                if eng_bank_qs:
+                    need_src = count - len(cached_target_questions)
+                    sampled_eng = random.sample(eng_bank_qs, min(need_src, len(eng_bank_qs)))
+                    logger.info(
+                        "Sampled %d English bank questions to translate into '%s'.",
+                        len(sampled_eng),
+                        target_language,
+                    )
+                    all_questions.extend(sampled_eng)
+            except Exception as e_eng_bank:
+                logger.warning("Source English bank lookup error: %s", e_eng_bank)
+
+        needed = count - len(cached_target_questions) - len(all_questions)
 
         notes_context = context if mode_clean != "ai" else None
         recent_questions: List[str] = []
@@ -1348,7 +1394,7 @@ class LLMService:
                     recent_questions = db_service.get_recent_question_texts(subject, topic, limit=12)
                 except Exception as e_rec:
                     logger.warning("Could not fetch recent questions: %s", e_rec)
-            bank_texts = [q.question for q in all_questions if q.question]
+            bank_texts = [q.question for q in (cached_target_questions + all_questions) if q.question]
             recent_questions = list(dict.fromkeys(bank_texts + recent_questions))[:15]
 
         # Tier 1: Generate remaining deficit in parallel batches of 5 with notes grounding
@@ -1416,15 +1462,13 @@ class LLMService:
                 if not is_duplicate_question(q, all_questions):
                     all_questions.append(q)
 
-        # Double-shuffle all questions so students never receive identical question sequences
-        random.shuffle(all_questions)
-
-        # Assemble and cleanly re-index all generated questions with randomized option shuffling
-        questions_dict: Dict[str, InternalQuestion] = {}
-        for idx, q in enumerate(all_questions[:count], start=1):
+        # Assemble newly sourced/generated questions (leaving cached_target_questions already in target_language)
+        to_translate_dict: Dict[str, InternalQuestion] = {}
+        remaining_slots = max(0, count - len(cached_target_questions))
+        for idx, q in enumerate(all_questions[:remaining_slots], start=1):
             qid = f"q_{idx}"
             sq = shuffle_question_options(q)
-            questions_dict[qid] = InternalQuestion(
+            to_translate_dict[qid] = InternalQuestion(
                 id=qid,
                 question=sq.question.strip(),
                 options=sq.options,
@@ -1436,9 +1480,9 @@ class LLMService:
 
         # If pool had fewer questions than count, fill remainder safely in micro-batches
         deficit_attempts = 0
-        while len(questions_dict) < count and deficit_attempts < 3:
+        while (len(cached_target_questions) + len(to_translate_dict)) < count and deficit_attempts < 3:
             deficit_attempts += 1
-            micro_deficit = min(8, count - len(questions_dict))
+            micro_deficit = min(8, count - len(cached_target_questions) - len(to_translate_dict))
             is_hindi_lang = gen_language.strip().lower() == "hindi" or bool(re.search(r'[\u0900-\u097F]', f"{subject} {topic}"))
             fill_lang_directive = (
                 "CRITICAL HINDI LANGUAGE GUIDELINES (NCERT / CBSE STANDARD):\n"
@@ -1459,19 +1503,19 @@ class LLMService:
             fill_prompt += f"\nDEFICIT FILL ATTEMPT {deficit_attempts}: Generate brand new distinct questions testing unique aspects."
 
             # Tier 0: FreeLLMAPI Unified Gateway (Disabled due to persistent 429 gateway rate limit)
-            if False and settings.FREELLMAPI_URL and settings.FREELLMAPI_KEY and len(questions_dict) < count:
+            if False and settings.FREELLMAPI_URL and settings.FREELLMAPI_KEY and (len(cached_target_questions) + len(to_translate_dict)) < count:
                 try:
                     target_model = "gemini-flash" if is_hindi_lang else "qwen3.8-27b"
                     data = self._call_freellmapi(fill_prompt, model=target_model)
                     if data:
                         extra_qs = _parse_generated(data)
                         for eq in extra_qs:
-                            if len(questions_dict) >= count:
+                            if (len(cached_target_questions) + len(to_translate_dict)) >= count:
                                 break
-                            if not is_duplicate_question(eq, list(questions_dict.values())):
-                                qid = f"q_{len(questions_dict) + 1}"
+                            if not is_duplicate_question(eq, list(to_translate_dict.values())):
+                                qid = f"q_{len(to_translate_dict) + 1}"
                                 sq = shuffle_question_options(eq)
-                                questions_dict[qid] = InternalQuestion(
+                                to_translate_dict[qid] = InternalQuestion(
                                     id=qid,
                                     question=sq.question.strip(),
                                     options=sq.options,
@@ -1483,7 +1527,7 @@ class LLMService:
                     logger.warning("FreeLLMAPI deficit fill failed (%s). Continuing direct fallback...", e_fill_free)
 
             for fill_prov in fill_tier:
-                if len(questions_dict) >= count:
+                if (len(cached_target_questions) + len(to_translate_dict)) >= count:
                     break
                 try:
                     data = None
@@ -1495,12 +1539,12 @@ class LLMService:
                     if data:
                         extra_qs = _parse_generated(data)
                         for eq in extra_qs:
-                            if len(questions_dict) >= count:
+                            if (len(cached_target_questions) + len(to_translate_dict)) >= count:
                                 break
-                            if not is_duplicate_question(eq, list(questions_dict.values())):
-                                qid = f"q_{len(questions_dict) + 1}"
+                            if not is_duplicate_question(eq, list(to_translate_dict.values())):
+                                qid = f"q_{len(to_translate_dict) + 1}"
                                 sq = shuffle_question_options(eq)
-                                questions_dict[qid] = InternalQuestion(
+                                to_translate_dict[qid] = InternalQuestion(
                                     id=qid,
                                     question=sq.question.strip(),
                                     options=sq.options,
@@ -1512,39 +1556,59 @@ class LLMService:
                     logger.warning("Failed to AI-fill question deficit via %s: %s", fill_prov, e_fill)
 
         # If still short, fallback safely with is_mock=True, expanding pool to guarantee requested count
-        if len(questions_dict) < count:
+        if (len(cached_target_questions) + len(to_translate_dict)) < count:
             pool = list(MockAIEngine.get_pool(subject, topic, difficulty=difficulty))
             variant_seed = 1
-            while len(questions_dict) < count and pool:
+            while (len(cached_target_questions) + len(to_translate_dict)) < count and pool:
                 for item in pool:
-                    if len(questions_dict) >= count:
+                    if (len(cached_target_questions) + len(to_translate_dict)) >= count:
                         break
-                    candidate_id = f"q_{len(questions_dict) + 1}"
-                    suffix = ""
+                    candidate_id = f"q_{len(to_translate_dict) + 1}"
                     candidate = InternalQuestion(
                         id=candidate_id,
-                        question=f"{item['question']}{suffix}",
+                        question=f"{item['question']}",
                         options=item["options"],
                         correct_option=item["correct_option"],
                         explanation=item["explanation"],
                         is_mock=True,
                     )
                     candidate = shuffle_question_options(candidate)
-                    if not is_duplicate_question(candidate, list(questions_dict.values())):
-                        questions_dict[candidate.id] = candidate
+                    if not is_duplicate_question(candidate, list(to_translate_dict.values())):
+                        to_translate_dict[candidate.id] = candidate
                 variant_seed += 1
                 if variant_seed > 15:
                     break
 
-        if needs_translation and questions_dict:
-            questions_dict = self._translate_quiz_questions(questions_dict, target_language)
+        if needs_translation and to_translate_dict:
+            to_translate_dict = self._translate_quiz_questions(to_translate_dict, target_language)
+
+        # Combine cached target-language bank hits + newly translated/generated questions and shuffle
+        combined_list: List[InternalQuestion] = []
+        for cq in cached_target_questions:
+            combined_list.append(shuffle_question_options(cq))
+        combined_list.extend(to_translate_dict.values())
+        random.shuffle(combined_list)
+
+        questions_dict: Dict[str, InternalQuestion] = {}
+        for idx, q in enumerate(combined_list[:count], start=1):
+            qid = f"q_{idx}"
+            questions_dict[qid] = InternalQuestion(
+                id=qid,
+                question=q.question.strip(),
+                options=q.options,
+                correct_option=q.correct_option,
+                explanation=q.explanation.strip(),
+                is_mock=getattr(q, "is_mock", False),
+                source_question_id=getattr(q, "source_question_id", None),
+            )
 
         logger.info(
-            "Successfully delivered %d questions for '%s' -> '%s' (lang: %s).",
+            "Successfully delivered %d questions for '%s' -> '%s' (lang: %s, cached: %d).",
             len(questions_dict),
             subject,
             topic,
             target_language,
+            len(cached_target_questions),
         )
 
         return InternalQuizSession(

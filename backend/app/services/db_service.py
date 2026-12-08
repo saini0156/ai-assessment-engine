@@ -5,7 +5,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
-from sqlalchemy import func
+from sqlalchemy import func, or_
 import app.database as database
 
 def SessionLocal():
@@ -452,8 +452,8 @@ class DatabaseService:
             q_rows: List[Question] = []
             sq_rows: List[QuizSessionQuestion] = []
             used_q_ids = set()
-            session_lang = (getattr(internal_session, "language", "Auto") or "Auto").strip().lower()
-            allow_bank_approval = session_lang in ("auto", "english", "hindi")
+            raw_lang = (getattr(internal_session, "language", "Auto") or "Auto").strip()
+            question_lang = None if raw_lang.lower() == "auto" else raw_lang
             for order, (q_id, internal_q) in enumerate(internal_session.questions.items(), start=1):
                 is_mock_q = bool(getattr(internal_q, "is_mock", False))
                 src_qid = getattr(internal_q, "source_question_id", None)
@@ -461,7 +461,7 @@ class DatabaseService:
                     q_uuid = src_qid
                 else:
                     q_uuid = str(uuid.uuid4())
-                    approve_row = (not is_mock_q) and allow_bank_approval
+                    approve_row = not is_mock_q
                     q_rows.append(Question(
                         id=q_uuid,
                         subject_id=subject.id,
@@ -471,6 +471,7 @@ class DatabaseService:
                         correct_option=internal_q.correct_option,
                         explanation=internal_q.explanation,
                         difficulty=q_diff,
+                        language=question_lang,
                         question_type="conceptual",
                         source_type="ai_generated",
                         status="approved" if approve_row else "draft",
@@ -739,11 +740,10 @@ class DatabaseService:
         deduplicated by question ID and normalized question text to prevent repetition.
         """
         lang_clean = (language or "Auto").strip().lower()
-        if lang_clean not in ("auto", "english", "hindi"):
-            return []
 
         db = SessionLocal()
         try:
+            import random
             import re
             diff = difficulty.strip().lower()
             if diff not in ["easy", "medium", "hard"]:
@@ -779,11 +779,30 @@ class DatabaseService:
                     ~Question.question_text.ilike("%which oop principle%"),
                 )
             )
+            if lang_clean in ("english", "hindi"):
+                query = query.filter(
+                    or_(func.lower(Question.language) == lang_clean, Question.language.is_(None))
+                )
+            elif lang_clean != "auto":
+                query = query.filter(func.lower(Question.language) == lang_clean)
+
             if 0 < len(seen_ids) <= 500:
                 query = query.filter(~Question.id.in_(seen_ids))
 
             fetch_limit = min(max(limit * 3, 60), 150)
-            questions = query.order_by(func.random()).limit(fetch_limit).all()
+            total_candidates = query.count()
+            offset = (
+                random.randint(0, total_candidates - fetch_limit)
+                if total_candidates > fetch_limit
+                else 0
+            )
+            questions = (
+                query.order_by(Question.created_at.desc())
+                .offset(offset)
+                .limit(fetch_limit)
+                .all()
+            )
+            random.shuffle(questions)
 
             result: List[InternalQuestion] = []
             picked_texts = set()
@@ -799,11 +818,12 @@ class DatabaseService:
                 if not q_norm or q_norm in seen_texts or q_norm in picked_texts:
                     continue
 
-                is_devanagari = bool(devanagari_re.search(q.question_text or ""))
-                if lang_clean == "hindi" and not is_devanagari:
-                    continue
-                if lang_clean == "english" and non_latin_re.search(q.question_text or ""):
-                    continue
+                if q.language is None:
+                    is_devanagari = bool(devanagari_re.search(q.question_text or ""))
+                    if lang_clean == "hindi" and not is_devanagari:
+                        continue
+                    if lang_clean == "english" and non_latin_re.search(q.question_text or ""):
+                        continue
 
                 clean_opts = q.options if isinstance(q.options, dict) else {}
                 if len(clean_opts) < 4:
