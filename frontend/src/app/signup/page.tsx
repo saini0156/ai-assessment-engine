@@ -38,12 +38,25 @@ export default function SignupPage() {
     e.preventDefault();
     setError(null);
 
-    if (password.length < 8) {
-      setError("Your password needs at least 8 characters.");
+    const validatePassword = (pw: string): string | null => {
+      if (pw.length < 12) return "At least 12 characters";
+      if (!/[A-Z]/.test(pw)) return "Needs uppercase";
+      if (!/[a-z]/.test(pw)) return "Needs lowercase";
+      if (!/\d/.test(pw)) return "Needs number";
+      if (!/[!@#$%^&*]/.test(pw)) return "Needs special char (!@#$%^&*)";
+      if (/1234|abcd|password/i.test(pw)) return "Too common";
+      if (/(.)\1{3,}/.test(pw)) return "No repeated chars";
+      if (/1234|2345|3456|4567|5678|6789|abcd|bcde|cdef|defg|efgh|fghi|ghij|hijk|ijkl|jklm|klmn|lmno|mnop|nopq|opqr|pqrs|qrst|rstu|stuv|tuvw|uvwx|vwxy|wxyz/i.test(pw)) return "No sequential chars";
+      return null;
+    };
+
+    const pwError = validatePassword(password);
+    if (pwError) {
+      setError(pwError);
       return;
     }
     if (password !== confirm) {
-      setError("The two passwords don't match.");
+      setError("Passwords don't match");
       return;
     }
 

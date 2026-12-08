@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useRef, Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { apiClient } from "@/lib/api";
+import { apiClient, ApiError } from "@/lib/api";
 import { getSession } from "@/lib/session";
 import type { TutorLanguage } from "@/types";
 import {
@@ -216,7 +216,7 @@ function Dropdown({
           ref={listRef}
           role="listbox"
           aria-labelledby={id}
-          className="absolute z-20 mt-2 max-h-60 w-full overflow-auto rounded-md border border-stone-300 bg-white py-1 shadow-lg"
+          className="absolute z-20 bottom-full left-0 right-0 mb-2 max-h-60 w-full overflow-auto rounded-md border border-stone-300 bg-white py-1 shadow-lg"
         >
           {options.map((opt, i) => (
             <li
@@ -374,7 +374,12 @@ function QuizConfigForm() {
 
       router.push(`/quiz/${data.quiz_session_id}`);
     } catch (err: any) {
-      setError(err.message || "Failed to generate quiz");
+      // Display detail errors for 422 (validation), 429 (rate limit), 502 (bad gateway)
+      if (err instanceof ApiError && [422, 429, 502].includes(err.status)) {
+        setError(err.message);
+      } else {
+        setError(err.message || "Failed to generate quiz");
+      }
       setLoading(false);
     }
   };
@@ -430,11 +435,11 @@ function QuizConfigForm() {
       </div>
 
       {/* RIGHT / BOTTOM: Compact Form */}
-      <div className="relative z-10 -mt-6 flex flex-1 items-start justify-center rounded-t-3xl bg-white px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:px-12 sm:py-8 lg:mt-0 lg:h-full lg:w-[40%] lg:flex-none lg:items-center lg:overflow-y-auto lg:rounded-none lg:px-10 lg:py-4">
+      <div className="relative z-10 -mt-6 flex flex-1 items-start justify-center rounded-t-3xl bg-white px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:px-12 sm:py-8 lg:mt-0 lg:h-full lg:w-[40%] lg:flex-none lg:items-center lg:overflow-y-auto lg:rounded-none lg:px-6 lg:py-3">
 
         <form
           onSubmit={handleStartQuiz}
-          className="w-full max-w-md space-y-4 lg:space-y-3"
+          className="w-full max-w-sm space-y-3 lg:space-y-2.5"
         >
           {/* Heading */}
           <div>
@@ -576,42 +581,38 @@ function QuizConfigForm() {
               Language
             </label>
 
-            <div className="relative mt-1.5">
-              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400">
-                <Languages className="h-5 w-5" />
-              </span>
-
-              <select
-                id="quiz-language"
-                value={useCustomLanguage ? CUSTOM_LANGUAGE : language}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val === CUSTOM_LANGUAGE) {
-                    setUseCustomLanguage(true);
-                  } else {
-                    setUseCustomLanguage(false);
-                    setLanguage(val);
-                  }
-                }}
-                disabled={loading}
-                className={`${inputClass} appearance-none pr-11 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400`}
-              >
-                {languages.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.code === "Auto"
-                      ? "Original"
-                      : l.native_name && l.native_name !== l.label
+            <Dropdown
+              id="quiz-language"
+              icon={<Languages className="h-5 w-5" />}
+              value={useCustomLanguage ? "Other language…" : language === "Auto" ? "Original" : languages.find(l => l.code === language)?.native_name && languages.find(l => l.code === language)?.native_name !== languages.find(l => l.code === language)?.label ? `${languages.find(l => l.code === language)?.label} · ${languages.find(l => l.code === language)?.native_name}` : languages.find(l => l.code === language)?.label || language}
+              options={[
+                "Original",
+                ...languages.filter(l => l.code !== "Auto").map(l => l.native_name && l.native_name !== l.label ? `${l.label} · ${l.native_name}` : l.label),
+                ...(allowCustomLanguage ? ["Other language…"] : []),
+              ]}
+              onChange={(val) => {
+                if (val === "Other language…") {
+                  setUseCustomLanguage(true);
+                } else if (val === "Original") {
+                  setUseCustomLanguage(false);
+                  setLanguage("Auto");
+                } else {
+                  const lang = languages.find(
+                    (l) =>
+                      l.code !== "Auto" &&
+                      (l.native_name && l.native_name !== l.label
                         ? `${l.label} · ${l.native_name}`
-                        : l.label}
-                  </option>
-                ))}
-                {allowCustomLanguage && (
-                  <option value={CUSTOM_LANGUAGE}>Other language…</option>
-                )}
-              </select>
-
-              <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-stone-400" />
-            </div>
+                        : l.label) === val
+                  );
+                  if (lang) {
+                    setUseCustomLanguage(false);
+                    setLanguage(lang.code);
+                  }
+                }
+              }}
+              disabled={loading}
+              placeholder="Select a language"
+            />
 
             {useCustomLanguage && (
               <input
