@@ -9,6 +9,8 @@ import { saveSession } from "@/lib/session";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { AuthField } from "@/components/auth/AuthField";
 import { GoogleButton } from "@/components/auth/GoogleButton";
+import { ResponsiveView } from "@/components/mobile/ResponsiveView";
+import { MobileSignupView } from "@/components/mobile/views/MobileSignupView";
 
 // Where to go after signing up: ?redirect=/quiz/new, but only for paths inside the site
 function getRedirectTarget(): string {
@@ -16,7 +18,7 @@ function getRedirectTarget(): string {
   return target && target.startsWith("/") && !target.startsWith("//") ? target : "/";
 }
 
-export default function SignupPage() {
+function DesktopSignupPage() {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -198,5 +200,14 @@ export default function SignupPage() {
         </p>
       </form>
     </AuthShell>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <ResponsiveView
+      desktop={<DesktopSignupPage />}
+      mobile={<MobileSignupView />}
+    />
   );
 }

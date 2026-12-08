@@ -9,6 +9,8 @@ import { saveSession } from "@/lib/session";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { AuthField } from "@/components/auth/AuthField";
 import { GoogleButton } from "@/components/auth/GoogleButton";
+import { ResponsiveView } from "@/components/mobile/ResponsiveView";
+import { MobileLoginView } from "@/components/mobile/views/MobileLoginView";
 
 // Where to go after logging in: ?redirect=/quiz/new, but only for paths inside the site
 function getRedirectTarget(): string {
@@ -16,7 +18,7 @@ function getRedirectTarget(): string {
   return target && target.startsWith("/") && !target.startsWith("//") ? target : "/";
 }
 
-export default function LoginPage() {
+function DesktopLoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -147,5 +149,14 @@ export default function LoginPage() {
         </p>
       </form>
     </AuthShell>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <ResponsiveView
+      desktop={<DesktopLoginPage />}
+      mobile={<MobileLoginView />}
+    />
   );
 }

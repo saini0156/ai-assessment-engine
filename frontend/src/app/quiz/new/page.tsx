@@ -7,6 +7,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { apiClient, ApiError } from "@/lib/api";
 import { getSession } from "@/lib/session";
 import type { TutorLanguage } from "@/types";
+import { ResponsiveView } from "@/components/mobile/ResponsiveView";
+import { MobileQuizBuilderView } from "@/components/mobile/views/MobileQuizBuilderView";
 import {
   ArrowLeft,
   BookOpen,
@@ -789,7 +791,7 @@ function QuizConfigForm() {
   );
 }
 
-export default function QuizNewPage() {
+function DesktopQuizNewPage() {
   return (
     <Suspense
       fallback={
@@ -800,5 +802,14 @@ export default function QuizNewPage() {
     >
       <QuizConfigForm />
     </Suspense>
+  );
+}
+
+export default function QuizNewPage() {
+  return (
+    <ResponsiveView
+      desktop={<DesktopQuizNewPage />}
+      mobile={<MobileQuizBuilderView />}
+    />
   );
 }

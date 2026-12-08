@@ -6,6 +6,8 @@ import { QuizGenerateResponse, PublicQuestion } from "@/types";
 import { apiClient, ApiError } from "@/lib/api";
 import { saveResultLocally } from "@/lib/resultsCache";
 import { MathText } from "@/components/ui/MathText";
+import { ResponsiveView } from "@/components/mobile/ResponsiveView";
+import { MobileQuizPlayerView } from "@/components/mobile/views/MobileQuizPlayerView";
 import {
   AlertCircle,
   ArrowLeft,
@@ -48,14 +50,8 @@ const LEGEND = [
 
 type FeedbackStatus = "success" | "error";
 
-export default function QuizPlayerPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+function DesktopQuizPlayerPage({ quizId }: { quizId: string }) {
   const router = useRouter();
-  const resolvedParams = use(params);
-  const quizId = resolvedParams.id;
   const stateKey = `quiz_state_${quizId}`;
 
   const [quizData, setQuizData] =
@@ -1117,5 +1113,19 @@ export default function QuizPlayerPage({
         </div>
       )}
     </div>
+  );
+}
+
+export default function QuizPlayerPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id: quizId } = use(params);
+  return (
+    <ResponsiveView
+      desktop={<DesktopQuizPlayerPage quizId={quizId} />}
+      mobile={<MobileQuizPlayerView quizId={quizId} />}
+    />
   );
 }

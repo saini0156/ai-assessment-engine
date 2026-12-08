@@ -1,0 +1,788 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertCircle,
+  ArrowRight,
+  BarChart3,
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  CircleHelp,
+  ExternalLink,
+  History,
+  Info,
+  Loader2,
+  LogIn,
+  LogOut,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  Trophy,
+  User,
+  XCircle,
+} from "lucide-react";
+import { apiClient, ApiError } from "@/lib/api";
+import { clearSession, getSession } from "@/lib/session";
+import { getResultLocally } from "@/lib/resultsCache";
+import { MathText } from "@/components/ui/MathText";
+import {
+  EmbeddedTopBanner,
+  MobileBottomNav,
+} from "@/components/mobile/MobileShell";
+import { MobileTutorSheet } from "@/components/mobile/MobileTutorSheet";
+import type {
+  AdminUserHistoryItem,
+  AuthUser,
+  QuestionReview,
+  QuizSubmitResponse,
+} from "@/types";
+
+type SortKey = "newest" | "highest" | "lowest";
+type ReviewFilter = "all" | "missed" | "correct";
+
+type DetailState =
+  | { status: "loading" }
+  | { status: "ok"; data: QuizSubmitResponse }
+  | { status: "unavailable"; message?: string }
+  | { status: "error"; message: string };
+
+const formatDateTime = (iso: string) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? ""
+    : d.toLocaleString("en-GB", {
+        day: "numeric",
+        month: "short",
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      });
+};
+
+const scoreTone = (pct: number) => {
+  if (pct >= 85) {
+    return {
+      pill: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      bar: "bg-emerald-500",
+    };
+  }
+  if (pct >= 60) {
+    return {
+      pill: "bg-amber-50 text-amber-700 border-amber-200",
+      bar: "bg-amber-500",
+    };
+  }
+  return {
+    pill: "bg-rose-50 text-rose-700 border-rose-200",
+    bar: "bg-rose-500",
+  };
+};
+
+export function MobileProfileView() {
+  const router = useRouter();
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [history, setHistory] = useState<AdminUserHistoryItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+
+  const [subjectFilter, setSubjectFilter] = useState("All");
+  const [sort, setSort] = useState<SortKey>("newest");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [details, setDetails] = useState<Record<string, DetailState>>({});
+  const [reviewFilter, setReviewFilter] = useState<Record<string, ReviewFilter>>({});
+  const [tutorTarget, setTutorTarget] = useState<QuestionReview | null>(null);
+
+  const fetchHistory = () => {
+    const session = getSession();
+    setUser(session?.user ?? null);
+
+    if (!session?.access_token) {
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setHistoryError(null);
+    apiClient
+      .getMyQuizHistory()
+      .then((items) => setHistory(Array.isArray(items) ? items : []))
+      .catch((err: unknown) =>
+        setHistoryError(
+          err instanceof Error ? err.message : "Failed to load quiz history"
+        )
+      )
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    fetchHistory();
+  }, []);
+
+  const byDate = useMemo(
+    () =>
+      [...history].sort(
+        (a, b) =>
+          new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime()
+      ),
+    [history]
+  );
+
+  const subjects = useMemo(
+    () => ["All", ...Array.from(new Set(byDate.map((i) => i.subject)))],
+    [byDate]
+  );
+
+  const subjectBreakdown = useMemo(() => {
+    const acc: Record<string, { subject: string; count: number; sum: number }> = {};
+    for (const item of byDate) {
+      if (!acc[item.subject]) {
+        acc[item.subject] = { subject: item.subject, count: 0, sum: 0 };
+      }
+      acc[item.subject].count += 1;
+      acc[item.subject].sum += item.score_percentage;
+    }
+    return Object.values(acc)
+      .map((x) => ({
+        subject: x.subject,
+        count: x.count,
+        avg: Math.round(x.sum / x.count),
+      }))
+      .sort((a, b) => b.count - a.count);
+  }, [byDate]);
+
+  const visible = useMemo(() => {
+    const list = byDate.filter(
+      (i) => subjectFilter === "All" || i.subject === subjectFilter
+    );
+    if (sort === "highest") {
+      return [...list].sort((a, b) => b.score_percentage - a.score_percentage);
+    }
+    if (sort === "lowest") {
+      return [...list].sort((a, b) => a.score_percentage - b.score_percentage);
+    }
+    return list;
+  }, [byDate, subjectFilter, sort]);
+
+  const stats = useMemo(() => {
+    if (!byDate.length) return null;
+    const scores = byDate.map((i) => i.score_percentage);
+    const totalQuestions = byDate.reduce((sum, i) => sum + i.total_questions, 0);
+    return {
+      attempts: byDate.length,
+      avg: Math.round(scores.reduce((a, b) => a + b, 0) / scores.length),
+      best: Math.round(scores.reduce((m, s) => Math.max(m, s), 0)),
+      questions: totalQuestions,
+    };
+  }, [byDate]);
+
+  const loadDetail = async (id: string) => {
+    setDetails((d) => ({ ...d, [id]: { status: "loading" } }));
+
+    try {
+      const cached = sessionStorage.getItem(`results_${id}`);
+      if (cached) {
+        const parsed: QuizSubmitResponse = JSON.parse(cached);
+        if (Array.isArray(parsed?.reviews)) {
+          setDetails((d) => ({ ...d, [id]: { status: "ok", data: parsed } }));
+          return;
+        }
+      }
+    } catch {
+      /* fallback */
+    }
+
+    const local = getResultLocally(id);
+    if (local && Array.isArray(local.reviews)) {
+      setDetails((d) => ({ ...d, [id]: { status: "ok", data: local } }));
+      return;
+    }
+
+    try {
+      const data = await apiClient.getQuizResult(id);
+      setDetails((d) => ({ ...d, [id]: { status: "ok", data } }));
+    } catch (err: unknown) {
+      const status = err instanceof ApiError ? err.status : undefined;
+      if (status === 404) {
+        setDetails((d) => ({ ...d, [id]: { status: "unavailable" } }));
+      } else if (status === 409) {
+        setDetails((d) => ({
+          ...d,
+          [id]: {
+            status: "unavailable",
+            message: "This quiz hasn't been submitted yet.",
+          },
+        }));
+      } else if (status === 403) {
+        setDetails((d) => ({
+          ...d,
+          [id]: {
+            status: "unavailable",
+            message: "This attempt belongs to a different account.",
+          },
+        }));
+      } else {
+        setDetails((d) => ({
+          ...d,
+          [id]: {
+            status: "error",
+            message:
+              err instanceof Error ? err.message : "Failed to load quiz review",
+          },
+        }));
+      }
+    }
+  };
+
+  const toggleAttempt = (id: string) => {
+    if (openId === id) {
+      setOpenId(null);
+      return;
+    }
+    setOpenId(id);
+    const cur = details[id];
+    if (!cur || cur.status === "error") {
+      loadDetail(id);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await apiClient.logout();
+    } catch {
+      /* ignore */
+    }
+    clearSession();
+    setUser(null);
+    setHistory([]);
+    router.replace("/login");
+  };
+
+  const chartItems = useMemo(() => [...byDate].slice(0, 8).reverse(), [byDate]);
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <EmbeddedTopBanner
+        imageSrc="/images/banner.webp"
+        imageAlt="Profile backdrop"
+        backHref="/"
+        badge={user?.role === "admin" ? "Teacher · Admin" : "Student profile"}
+        title={user ? user.name : "Profile & history"}
+        subtitle={user ? user.email : "Sign in to sync quiz attempts"}
+        heightClass="h-36"
+      />
+
+      <div className="relative z-10 -mt-4 flex-1 space-y-3.5 px-4 pb-6">
+        {/* Frosted Glass Account Card */}
+        {user ? (
+          <div className="rounded-2xl border border-white/80 bg-white/80 p-4 shadow-[0_8px_28px_rgba(15,23,42,0.06)] backdrop-blur-xl">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-orange-500 text-base font-semibold text-white">
+                  {user.name.charAt(0).toUpperCase()}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-slate-900">
+                    {user.name}
+                  </p>
+                  <p className="truncate text-xs text-slate-500">{user.email}</p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-medium text-rose-700"
+              >
+                <LogOut className="h-3 w-3" strokeWidth={1.6} />
+                Log out
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-white/80 bg-white/85 p-6 text-center shadow-[0_8px_28px_rgba(15,23,42,0.06)] backdrop-blur-xl">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-50 text-orange-500">
+              <User className="h-6 w-6" strokeWidth={1.6} />
+            </span>
+            <h2 className="mt-3 text-base font-semibold text-slate-900">Not signed in</h2>
+            <p className="mt-1 text-xs text-slate-600">
+              Sign in to view your quiz history, score trends, and AI tutor notes.
+            </p>
+            <Link
+              href="/login"
+              className="mt-4 inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-orange-500 px-6 text-xs font-semibold text-white"
+            >
+              <LogIn className="h-3.5 w-3.5" strokeWidth={1.6} />
+              Log in
+            </Link>
+          </div>
+        )}
+
+        {user?.role === "admin" && (
+          <Link
+            href="/admin/upload-pdf"
+            className="flex items-center justify-between rounded-2xl border border-orange-200 bg-orange-50/70 px-4 py-3.5"
+          >
+            <span className="flex items-center gap-2.5 text-sm font-semibold text-orange-800">
+              <ShieldCheck className="h-4 w-4 text-orange-500" strokeWidth={1.6} />
+              Teacher syllabus upload
+            </span>
+            <ChevronRight className="h-4 w-4 text-orange-500" strokeWidth={1.75} />
+          </Link>
+        )}
+
+        {/* Stats Grid + Score Trend + Subject Accuracy */}
+        {user && stats && (
+          <>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-3.5">
+                <div className="flex items-center justify-between text-slate-500">
+                  <span className="text-[11px] font-medium">Attempts</span>
+                  <Trophy className="h-4 w-4 text-amber-500" strokeWidth={1.6} />
+                </div>
+                <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900">
+                  {stats.attempts}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-3.5">
+                <div className="flex items-center justify-between text-slate-500">
+                  <span className="text-[11px] font-medium">Average score</span>
+                  <BarChart3 className="h-4 w-4 text-orange-500" strokeWidth={1.6} />
+                </div>
+                <p className="mt-1 text-xl font-semibold tabular-nums text-orange-500">
+                  {stats.avg}%
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-3.5">
+                <div className="flex items-center justify-between text-slate-500">
+                  <span className="text-[11px] font-medium">Best score</span>
+                  <Star className="h-4 w-4 text-emerald-600" strokeWidth={1.6} />
+                </div>
+                <p className="mt-1 text-xl font-semibold tabular-nums text-emerald-700">
+                  {stats.best}%
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-3.5">
+                <div className="flex items-center justify-between text-slate-500">
+                  <span className="text-[11px] font-medium">Questions</span>
+                  <CircleHelp className="h-4 w-4 text-slate-500" strokeWidth={1.6} />
+                </div>
+                <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900">
+                  {stats.questions}
+                </p>
+              </div>
+            </div>
+
+            {chartItems.length >= 2 && (
+              <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold text-slate-900">
+                    Recent score trend
+                  </h3>
+                  <span className="text-[11px] tabular-nums text-slate-500">
+                    Last {chartItems.length} quizzes
+                  </span>
+                </div>
+
+                <div className="mt-3 flex h-24 items-end gap-2">
+                  {chartItems.map((item) => {
+                    const t = scoreTone(item.score_percentage);
+                    return (
+                      <div
+                        key={item.quiz_session_id}
+                        className="flex flex-1 flex-col items-center gap-1"
+                      >
+                        <span className="text-[9px] font-semibold tabular-nums text-slate-600">
+                          {Math.round(item.score_percentage)}%
+                        </span>
+                        <div className="flex h-14 w-full items-end rounded-md bg-slate-100 p-0.5">
+                          <span
+                            style={{
+                              height: `${Math.max(12, item.score_percentage)}%`,
+                            }}
+                            className={`w-full rounded ${t.bar}`}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {subjectBreakdown.length > 0 && (
+              <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-4 space-y-2.5">
+                <h3 className="text-xs font-semibold text-slate-900">
+                  Accuracy by subject
+                </h3>
+                <div className="space-y-2.5">
+                  {subjectBreakdown.slice(0, 4).map((row) => (
+                    <div key={row.subject} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="truncate font-medium text-slate-800">
+                          {row.subject}
+                        </span>
+                        <span className="shrink-0 tabular-nums text-slate-500">
+                          {row.avg}% · {row.count} {row.count === 1 ? "quiz" : "quizzes"}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          style={{ width: `${Math.max(4, row.avg)}%` }}
+                          className="h-full rounded-full bg-orange-500"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {/* History List with Filter, Sort & Inline Expandable Reviews */}
+        {user && (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                <History className="h-3.5 w-3.5 text-slate-500" strokeWidth={1.6} />
+                Attempts ({visible.length})
+              </div>
+
+              {history.length > 0 && (
+                <div className="relative">
+                  <select
+                    aria-label="Sort attempts"
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as SortKey)}
+                    className="appearance-none rounded-xl border border-slate-900/10 bg-white py-1.5 pl-3 pr-7 text-xs font-medium text-slate-700"
+                  >
+                    <option value="newest">Newest first</option>
+                    <option value="highest">Highest score</option>
+                    <option value="lowest">Lowest score</option>
+                  </select>
+                  <ChevronDown
+                    className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                    strokeWidth={1.6}
+                  />
+                </div>
+              )}
+            </div>
+
+            {subjects.length > 1 && (
+              <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {subjects.map((sub) => {
+                  const active = subjectFilter === sub;
+                  const count =
+                    sub === "All"
+                      ? byDate.length
+                      : byDate.filter((i) => i.subject === sub).length;
+                  return (
+                    <button
+                      key={sub}
+                      type="button"
+                      onClick={() => setSubjectFilter(sub)}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+                        active
+                          ? "border-orange-500 bg-orange-500 text-white"
+                          : "border-slate-900/10 bg-white text-slate-600"
+                      }`}
+                    >
+                      <span>{sub}</span>
+                      <span
+                        className={`rounded-md px-1.5 py-0.5 text-[10px] tabular-nums ${
+                          active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {historyError ? (
+              <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-center text-xs text-rose-700">
+                <AlertCircle className="mx-auto mb-1.5 h-6 w-6 text-rose-600" strokeWidth={1.6} />
+                <p>{historyError}</p>
+                <button
+                  type="button"
+                  onClick={fetchHistory}
+                  className="mt-2.5 inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-1.5 font-semibold text-rose-700"
+                >
+                  <RefreshCw className="h-3 w-3" strokeWidth={1.6} />
+                  Retry
+                </button>
+              </div>
+            ) : loading ? (
+              <div className="flex items-center gap-2 rounded-2xl border border-slate-900/[0.08] bg-white p-4 text-xs text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin text-orange-500" />
+                Loading quiz history...
+              </div>
+            ) : history.length === 0 ? (
+              <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-6 text-center">
+                <BookOpen className="mx-auto h-7 w-7 text-orange-500" strokeWidth={1.6} />
+                <p className="mt-2 text-sm font-semibold text-slate-900">
+                  No quizzes submitted yet
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Complete your first quiz to start tracking scores here.
+                </p>
+                <Link
+                  href="/quiz/new"
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-orange-500 px-5 py-2 text-xs font-semibold text-white"
+                >
+                  Take a quiz
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </Link>
+              </div>
+            ) : visible.length === 0 ? (
+              <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-6 text-center">
+                <p className="text-xs font-medium text-slate-700">
+                  No attempts in {subjectFilter}.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSubjectFilter("All")}
+                  className="mt-2 text-xs font-semibold text-orange-500 underline"
+                >
+                  Show all subjects
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {visible.map((item) => {
+                  const id = item.quiz_session_id;
+                  const isOpen = openId === id;
+                  const t = scoreTone(item.score_percentage);
+                  const detail = details[id];
+                  const activeFilter = reviewFilter[id] ?? "all";
+
+                  return (
+                    <article
+                      key={id}
+                      className="overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-white"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleAttempt(id)}
+                        aria-expanded={isOpen}
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-slate-50/70"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <p className="truncate text-sm font-semibold text-slate-900">
+                              {item.topic}
+                            </p>
+                            <span
+                              className={`shrink-0 rounded-lg border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${t.pill}`}
+                            >
+                              {Math.round(item.score_percentage)}%
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate text-[11px] tabular-nums text-slate-500">
+                            {item.subject} · {item.difficulty} · {item.correct_count}/
+                            {item.total_questions} · {formatDateTime(item.submitted_at)}
+                          </p>
+                        </div>
+                        <ChevronDown
+                          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+                            isOpen ? "rotate-180 text-orange-500" : ""
+                          }`}
+                          strokeWidth={1.6}
+                        />
+                      </button>
+
+                      {isOpen && (
+                        <div className="space-y-3 border-t border-slate-900/[0.06] bg-[#f7f8fa] p-3.5">
+                          {(!detail || detail.status === "loading") && (
+                            <div className="flex items-center gap-2 py-4 text-xs text-slate-500">
+                              <Loader2 className="h-4 w-4 animate-spin text-orange-500" />
+                              Loading question breakdown...
+                            </div>
+                          )}
+
+                          {detail?.status === "unavailable" && (
+                            <div className="flex items-start gap-2 rounded-xl border border-slate-900/[0.08] bg-white p-3 text-xs text-slate-600">
+                              <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" strokeWidth={1.6} />
+                              <p>
+                                {detail.message ||
+                                  "Detailed review isn't available for this attempt."}
+                              </p>
+                            </div>
+                          )}
+
+                          {detail?.status === "error" && (
+                            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                              <p>{detail.message}</p>
+                              <button
+                                type="button"
+                                onClick={() => loadDetail(id)}
+                                className="mt-2 font-semibold underline"
+                              >
+                                Try again
+                              </button>
+                            </div>
+                          )}
+
+                          {detail?.status === "ok" && (() => {
+                            const reviews = detail.data.reviews;
+                            const correctCount = reviews.filter((r) => r.is_correct).length;
+                            const missedCount = reviews.length - correctCount;
+                            const filtered = reviews
+                              .map((rev, idx) => ({ rev, idx }))
+                              .filter(({ rev }) => {
+                                if (activeFilter === "missed") return !rev.is_correct;
+                                if (activeFilter === "correct") return rev.is_correct;
+                                return true;
+                              });
+
+                            return (
+                              <>
+                                {detail.data.ai_feedback && (
+                                  <div className="rounded-xl border border-slate-900/[0.08] bg-white p-3 text-xs leading-relaxed text-slate-700">
+                                    <p className="mb-1 flex items-center gap-1 font-semibold text-orange-500">
+                                      <Sparkles className="h-3.5 w-3.5" strokeWidth={1.6} />
+                                      Evaluation summary
+                                    </p>
+                                    <MathText text={detail.data.ai_feedback} />
+                                  </div>
+                                )}
+
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="inline-flex rounded-xl border border-slate-900/[0.08] bg-white p-0.5 text-[11px] font-medium">
+                                    {(["all", "missed", "correct"] as const).map((f) => (
+                                      <button
+                                        key={f}
+                                        type="button"
+                                        onClick={() =>
+                                          setReviewFilter((rf) => ({ ...rf, [id]: f }))
+                                        }
+                                        className={`rounded-lg px-2.5 py-1 tabular-nums transition-colors ${
+                                          activeFilter === f
+                                            ? "bg-orange-500 font-semibold text-white"
+                                            : "text-slate-600"
+                                        }`}
+                                      >
+                                        {f === "all"
+                                          ? `All (${reviews.length})`
+                                          : f === "missed"
+                                            ? `Missed (${missedCount})`
+                                            : `Correct (${correctCount})`}
+                                      </button>
+                                    ))}
+                                  </div>
+
+                                  <Link
+                                    href={`/quiz/${id}/results`}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-500"
+                                  >
+                                    Full view
+                                    <ExternalLink className="h-3 w-3" strokeWidth={1.6} />
+                                  </Link>
+                                </div>
+
+                                <div className="space-y-2">
+                                  {filtered.map(({ rev, idx }) => (
+                                    <div
+                                      key={rev.question_id}
+                                      className="space-y-1.5 rounded-xl border border-slate-900/[0.08] bg-white p-3"
+                                    >
+                                      <div className="flex items-center justify-between">
+                                        <span className="text-[10px] font-semibold tabular-nums text-slate-400">
+                                          Question {idx + 1}
+                                        </span>
+                                        {rev.is_correct ? (
+                                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700">
+                                            <CheckCircle2 className="h-3 w-3" strokeWidth={1.6} />
+                                            Correct
+                                          </span>
+                                        ) : (
+                                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700">
+                                            <XCircle className="h-3 w-3" strokeWidth={1.6} />
+                                            Missed
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      <p className="text-xs font-semibold text-slate-900">
+                                        <MathText text={rev.question} />
+                                      </p>
+
+                                      {!rev.is_correct && (
+                                        <p className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700">
+                                          <span className="font-semibold">Yours: </span>
+                                          {rev.selected_option
+                                            ? `Option ${rev.selected_option}`
+                                            : "Skipped"}
+                                        </p>
+                                      )}
+
+                                      <p className="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] text-emerald-700">
+                                        <span className="font-semibold">Correct: </span>
+                                        Option {rev.correct_option}
+                                        {rev.correct_option_text ? (
+                                          <span>
+                                            {" "}
+                                            — <MathText text={rev.correct_option_text} />
+                                          </span>
+                                        ) : null}
+                                      </p>
+
+                                      <p className="text-[11px] leading-relaxed text-slate-600">
+                                        <MathText text={rev.explanation} />
+                                      </p>
+
+                                      {!rev.is_correct && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setTutorTarget(rev)}
+                                          className="mt-1 inline-flex items-center gap-1 rounded-xl bg-orange-50 px-3 py-1.5 text-[11px] font-semibold text-orange-500"
+                                        >
+                                          <Sparkles className="h-3 w-3" strokeWidth={1.6} />
+                                          Explain my mistake
+                                        </button>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              </>
+                            );
+                          })()}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+
+      {tutorTarget && (
+        <MobileTutorSheet
+          isOpen={!!tutorTarget}
+          onClose={() => setTutorTarget(null)}
+          question={tutorTarget.question}
+          selectedOption={tutorTarget.selected_option}
+          selectedOptionText={tutorTarget.selected_option_text}
+          correctOption={tutorTarget.correct_option}
+          correctOptionText={tutorTarget.correct_option_text}
+          explanation={tutorTarget.explanation}
+        />
+      )}
+
+      <MobileBottomNav />
+    </div>
+  );
+}

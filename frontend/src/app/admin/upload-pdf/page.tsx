@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { apiClient } from "@/lib/api";
 import { SyllabusUploadResponse, TopicItem } from "@/types";
 import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
+import { ResponsiveView } from "@/components/mobile/ResponsiveView";
+import { MobileTeacherUploadView } from "@/components/mobile/views/MobileTeacherUploadView";
 import {
   ArrowRight,
   BookOpen,
@@ -105,7 +107,7 @@ const pageItems = (total: number, current: number): (number | "…")[] => {
   return items;
 };
 
-export default function UploadPdfPage() {
+function DesktopUploadPdfPage() {
   const router = useRouter();
 
   // Upload form
@@ -821,5 +823,14 @@ export default function UploadPdfPage() {
           );
         })()}
     </div>
+  );
+}
+
+export default function UploadPdfPage() {
+  return (
+    <ResponsiveView
+      desktop={<DesktopUploadPdfPage />}
+      mobile={<MobileTeacherUploadView />}
+    />
   );
 }
