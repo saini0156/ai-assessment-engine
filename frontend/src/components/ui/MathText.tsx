@@ -147,6 +147,9 @@ function cleanLatexFallback(math: string): string {
 /* Convert naked degree expressions and math equations into inline math */
 function prepareMathText(text: string): string {
   return text
+    // Normalize LaTeX delimiters: \(...\) -> $...$, \[...\] -> $$...$$
+    .replace(/\\\(([\s\S]+?)\\\)/g, '$$$$1$$')
+    .replace(/\\\[([\s\S]+?)\\\]/g, '$$$$1$$')
     // Handle naked degrees like 150^{\circ}, 150^\circ, 150^circ, 13^{\circ} 20'
     .replace(
       /(^|\s)(\d+(?:\.\d+)?\s*\^\{?\\?circ\}?(?:\s*\d+['"′]?)?)(?=\s|$|[,.?!])/gi,
@@ -174,7 +177,7 @@ const MATH_SPLIT =
   /(\$\$[\s\S]+?\$\$|\$(?!\s)[^$\n]+?\$(?!\d))/g;
 
 const NEEDS_MATH =
-  /\$\$[\s\S]+?\$\$|\$(?!\s)[^$\n]+?\$(?!\d)|\d+\s*\^\{?\\?circ|sin\^2|ax\^2|b\^2/i;
+  /\$\$[\s\S]+?\$\$|\$(?!\s)[^$\n]+?\$(?!\d)|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]|\d+\s*\^\{?\\?circ|sin\^2|ax\^2|b\^2/i;
 
 interface MathTextProps {
   text: string;

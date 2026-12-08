@@ -162,6 +162,9 @@ async function request<T>(
     if (res.status === 401 && auth) {
       onUnauthorized?.();
     }
+    if (res.status === 429) {
+      throw new ApiError("Too many requests. Please try again later.", 429);
+    }
     throw new ApiError(await parseError(res, fallback), res.status);
   }
 
@@ -514,6 +517,18 @@ export const apiClient = {
       email: u.email,
       role: String(u.role ?? "student").toLowerCase() as AuthUser["role"],
     };
+  },
+
+  /** Auth: Logout */
+  logout: async (): Promise<void> => {
+    const token = getSession()?.access_token;
+    if (token) {
+      await request<void>(
+        "/auth/logout",
+        { method: "POST", auth: true }, // sends Bearer token
+        "Logout failed"
+      );
+    }
   },
 
   /** Student: My Quiz History */

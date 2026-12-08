@@ -49,6 +49,7 @@ label {
   overflow-wrap: anywhere;
   word-break: normal;
   line-height: 1.7;
+  color: #1c1917; /* stone-900 - ensure question text is never red */
 }
 
 /* Answer options */

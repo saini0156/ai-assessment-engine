@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, LayoutDashboard, LogOut } from "lucide-react";
 import { getSession, clearSession } from "@/lib/session";
+import { apiClient } from "@/lib/api";
 import type { AuthUser } from "@/types";
 
 export default function UserMenu() {
@@ -38,7 +39,12 @@ export default function UserMenu() {
     );
   }
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await apiClient.logout(); // Revoke token server-side
+    } catch {
+      // Ignore errors, still clear locally
+    }
     clearSession();
     setUser(null);
     setOpen(false);
