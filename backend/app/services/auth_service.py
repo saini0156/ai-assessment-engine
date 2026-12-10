@@ -499,3 +499,236 @@ async def get_current_admin(
             detail="Access denied: Admin role required for this action."
         )
     return current_user
+
+
+async def get_current_user_manager(
+    current_user: User = Depends(get_current_user)
+) -> User:
+    """Dependency: Restrict endpoint to admin or user_manager users only."""
+    if current_user.role not in ("admin", "user_manager"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: Admin or User Manager role required for this action."
+        )
+    return current_user
+
+
+# =========================================================================
+# PASSWORD RESET FUNCTIONS
+# =========================================================================
+
+PASSWORD_RESET_TOKEN_EXPIRY_HOURS = 1
+
+
+def generate_password_reset_token() -> str:
+    """Generate a secure password reset token."""
+    return secrets.token_urlsafe(32)
+
+
+def create_password_reset_token(db: Session, user: User) -> str:
+    """Generate and store a password reset token for a user."""
+    token = generate_password_reset_token()
+    expires_at = datetime.now(timezone.utc) + timedelta(hours=PASSWORD_RESET_TOKEN_EXPIRY_HOURS)
+    
+    user.password_reset_token = token
+    user.password_reset_expires = expires_at
+    
+    try:
+        db.commit()
+        db.refresh(user)
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to generate password reset token."
+        )
+    
+    return token
+
+
+def verify_password_reset_token(db: Session, token: str) -> Optional[User]:
+    """Verify a password reset token and return the associated user if valid."""
+    if not token:
+        return None
+    
+    try:
+        user = db.query(User).filter(User.password_reset_token == token).first()
+        if not user:
+            return None
+        
+        if not user.password_reset_expires:
+            return None
+        
+        if datetime.now(timezone.utc) > user.password_reset_expires:
+            # Token expired, clear it
+            user.password_reset_token = None
+            user.password_reset_expires = None
+            db.commit()
+            return None
+        
+        if not user.is_active:
+            return None
+        
+        return user
+    except Exception:
+        return None
+
+
+def clear_password_reset_token(db: Session, user: User) -> None:
+    """Clear the password reset token after successful reset."""
+    user.password_reset_token = None
+    user.password_reset_expires = None
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+
+
+def request_password_reset(db: Session, email: str) -> bool:
+    """
+    Request a password reset for a user by email.
+    Always returns True to prevent email enumeration attacks.
+    """
+    user = get_user_by_email(db, email)
+    if not user:
+        # Don't reveal if email exists or not
+        return True
+    
+    if not user.is_active:
+        return True
+    
+    try:
+        token = create_password_reset_token(db, user)
+        # TODO: Send email with reset link
+        # send_password_reset_email(user.email, token)
+        logger.info(f"Password reset token generated for user: {user.email}")
+        return True
+    except Exception as e:
+        logger.error(f"Failed to generate password reset token for {email}: {e}")
+        return True  # Still return True to prevent enumeration
+
+
+def reset_password_with_token(db: Session, token: str, new_password: str) -> bool:
+    """
+    Reset user password using a valid reset token.
+    Returns True if successful, False if token invalid/expired.
+    """
+    # Validate password strength
+    is_valid, error_msg = validate_password_strength(new_password)
+    if not is_valid:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Password validation failed: {error_msg}"
+        )
+    
+    user = verify_password_reset_token(db, token)
+    if not user:
+        return False
+    
+    # Hash and update password
+    user.hashed_password = hash_password(new_password)
+    
+    # Clear the reset token
+    clear_password_reset_token(db, user)
+    
+    # Revoke all existing tokens (force re-login)
+    # Note: In production, you'd revoke all refresh tokens here
+    
+    logger.info(f"Password reset successful for user: {user.email}")
+    return True
+
+
+def admin_reset_password(db: Session, target_user_id: str, new_password: str, admin_user: User) -> bool:
+    """
+    Admin resets another user's password.
+    Returns True if successful.
+    """
+    # Validate password strength
+    is_valid, error_msg = validate_password_strength(new_password)
+    if not is_valid:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Password validation failed: {error_msg}"
+        )
+    
+    # Prevent admin from changing their own password via this endpoint
+    if admin_user.id == target_user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Use the regular password change endpoint for your own password."
+        )
+    
+    user = get_user_by_id(db, target_user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found."
+        )
+    
+    # Hash and update password
+    user.hashed_password = hash_password(new_password)
+    
+    # Clear any existing reset tokens
+    user.password_reset_token = None
+    user.password_reset_expires = None
+    
+    try:
+        db.commit()
+        db.refresh(user)
+        logger.info(f"Admin {admin_user.email} reset password for user: {user.email}")
+        return True
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Admin password reset failed: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to reset password."
+        )
+
+
+def manager_set_password(db: Session, target_user_id: str, new_password: str, manager_user: User) -> bool:
+    """
+    User Manager sets a student's password.
+    Only works on student accounts.
+    """
+    # Validate password strength
+    is_valid, error_msg = validate_password_strength(new_password)
+    if not is_valid:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Password validation failed: {error_msg}"
+        )
+    
+    user = get_user_by_id(db, target_user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found."
+        )
+    
+    # Managers can only set passwords for students
+    if user.role != "student":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User Managers can only set passwords for students."
+        )
+    
+    # Hash and update password
+    user.hashed_password = hash_password(new_password)
+    
+    # Clear any existing reset tokens
+    user.password_reset_token = None
+    user.password_reset_expires = None
+    
+    try:
+        db.commit()
+        db.refresh(user)
+        logger.info(f"Manager {manager_user.email} set password for student: {user.email}")
+        return True
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Manager set password failed: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to set password."
+        )
