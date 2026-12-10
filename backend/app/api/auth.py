@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
+from pydantic import BaseModel, Field, EmailStr
+from typing import Optional
 
 from app.config import settings
 from app.database import get_db
@@ -22,11 +24,59 @@ from app.services.auth_service import (
     get_current_user,
     verify_google_id_token,
     get_or_create_google_user,
-    revoke_token
+    revoke_token,
+    request_password_reset,
+    reset_password_with_token,
+    admin_reset_password,
+    manager_set_password,
+    get_current_admin,
+    get_current_user_manager
 )
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 auth_rate_limiter = SlidingWindowRateLimiter(namespace="auth_login", window_seconds=60.0)
+
+
+# =========================================================================
+# PASSWORD RESET SCHEMAS
+# =========================================================================
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr = Field(..., description="User's email address")
+
+
+class ForgotPasswordResponse(BaseModel):
+    status: str = "success"
+    message: str = "If the email exists, a password reset link has been sent."
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(..., min_length=1, description="Password reset token from email")
+    password: str = Field(..., min_length=12, max_length=128, description="New password")
+    confirm_password: str = Field(..., min_length=12, max_length=128, description="Confirm new password")
+
+
+class ResetPasswordResponse(BaseModel):
+    status: str = "success"
+    message: str = "Password has been reset successfully. Please log in with your new password."
+
+
+class AdminResetPasswordRequest(BaseModel):
+    password: str = Field(..., min_length=12, max_length=128, description="New password for the user")
+
+
+class AdminResetPasswordResponse(BaseModel):
+    status: str = "success"
+    message: str = "Password has been reset successfully by admin."
+
+
+class ManagerSetPasswordRequest(BaseModel):
+    password: str = Field(..., min_length=12, max_length=128, description="New password for the student")
+
+
+class ManagerSetPasswordResponse(BaseModel):
+    status: str = "success"
+    message: str = "Password has been set successfully for the student."
 
 
 @router.post(
@@ -210,3 +260,106 @@ async def logout(
         status="success",
         message="Logged out successfully"
     )
+
+
+# =========================================================================
+# PASSWORD RESET ENDPOINTS
+# =========================================================================
+
+@router.post(
+    "/forgot-password",
+    response_model=ForgotPasswordResponse,
+    summary="Request a password reset link via email"
+)
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Request a password reset link for the given email.
+    Always returns success to prevent email enumeration attacks.
+    """
+    success = request_password_reset(db, payload.email)
+    if not success:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to process password reset request."
+        )
+    return ForgotPasswordResponse()
+
+
+@router.post(
+    "/reset-password",
+    response_model=ResetPasswordResponse,
+    summary="Reset password using a valid reset token"
+)
+def reset_password(
+    payload: ResetPasswordRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Reset user password using a valid reset token from email.
+    """
+    if payload.password != payload.confirm_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Passwords do not match."
+        )
+    
+    success = reset_password_with_token(db, payload.token, payload.password)
+    if not success:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset token."
+        )
+    
+    return ResetPasswordResponse()
+
+
+@router.post(
+    "/admin/users/{user_id}/reset-password",
+    response_model=AdminResetPasswordResponse,
+    summary="Admin: Reset any user's password"
+)
+def admin_reset_user_password(
+    user_id: str,
+    payload: AdminResetPasswordRequest,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """
+    Admin can reset any user's password directly.
+    Requires admin role.
+    """
+    success = admin_reset_password(db, user_id, payload.password, current_admin)
+    if not success:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to reset password."
+        )
+    return AdminResetPasswordResponse()
+
+
+@router.post(
+    "/admin/users/{user_id}/set-password",
+    response_model=ManagerSetPasswordResponse,
+    summary="User Manager: Set a student's password"
+)
+def manager_set_student_password(
+    user_id: str,
+    payload: ManagerSetPasswordRequest,
+    current_manager: User = Depends(get_current_user_manager),
+    db: Session = Depends(get_db)
+):
+    """
+    User Manager can set a student's password.
+    Requires admin or user_manager role.
+    Only works on student accounts.
+    """
+    success = manager_set_password(db, user_id, payload.password, current_manager)
+    if not success:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to set password."
+        )
+    return ManagerSetPasswordResponse()
