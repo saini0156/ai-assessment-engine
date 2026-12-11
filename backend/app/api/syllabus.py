@@ -1,11 +1,12 @@
 import logging
 import io
-from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, status, Request
+from typing import Optional
+from fastapi import APIRouter, Depends, Query, UploadFile, File, Form, HTTPException, status, Request
 from starlette.concurrency import run_in_threadpool
-from app.models.schemas import SyllabusUploadResponse
+from app.models.schemas import SyllabusUploadResponse, sanitize_language_name
 from app.models.user import User
 from app.models.audit_log import AuditLog, AuditAction
-from app.services.auth_service import get_current_admin
+from app.services.auth_service import get_current_admin, get_optional_current_user
 from app.services.pdf_service import pdf_service
 from app.services.llm_service import llm_service
 
@@ -54,14 +55,33 @@ async def validate_file_content(file: UploadFile, content_bytes: bytes) -> None:
 
 
 @router.get("/subjects")
-def get_subjects():
+def get_subjects(
+    language: Optional[str] = Query(
+        default=None,
+        description="Optional display language (defaults to authenticated user's preferred_language or English).",
+    ),
+    current_user: Optional[User] = Depends(get_optional_current_user),
+):
     """
     Fetch all persistent subjects and their topics from PostgreSQL database.
-    Used by Screen 2 in frontend (apiClient.getSubjects) to show uploaded courses.
+    When language (or user preferred_language) is provided, returns cached display_name
+    and display_summary while keeping canonical English names intact.
     """
+    effective_language: Optional[str] = None
+    if language is not None and language.strip():
+        try:
+            effective_language = sanitize_language_name(language, allow_auto=True)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=str(exc),
+            )
+    elif current_user and getattr(current_user, "preferred_language", None):
+        effective_language = current_user.preferred_language
+
     if db_service:
         try:
-            return db_service.get_all_subjects()
+            return db_service.get_all_subjects(language=effective_language)
         except Exception as e:
             logger.exception("Failed to fetch subjects from database: %s", e)
     return []

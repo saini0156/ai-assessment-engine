@@ -1907,5 +1907,102 @@ class LLMService:
 
         return MockAIEngine.translate_tutor_content(target_language, clean_payload)
 
+    def translate_curriculum_items(
+        self,
+        items: List[Dict[str, str]],
+        target_language: str,
+    ) -> Dict[str, Dict[str, str]]:
+        """
+        Translate subject/topic names and summaries in compact JSON batches.
+        Preserves keys, verifies target script when known, and returns {} on error for fail-safe fallback.
+        """
+        if not items:
+            return {}
+
+        lang_clean = (target_language or "Auto").strip()
+        if lang_clean.lower() in ("auto", "english"):
+            return {}
+
+        has_llm = len(self.gemini_keys) > 0 or self.groq_pool.total_keys() > 0
+        if not has_llm:
+            return {}
+
+        language_rules = self._build_tutor_language_rules(lang_clean)
+        tier_order = self._get_tutor_tier_order(lang_clean)
+        translated: Dict[str, Dict[str, str]] = {}
+
+        batch_size = 30
+        for start in range(0, len(items), batch_size):
+            batch = [
+                {
+                    "key": str(it["key"]),
+                    "name": sanitize_prompt_input(str(it.get("name") or ""), max_len=250),
+                    "summary": sanitize_prompt_input(str(it.get("summary") or ""), max_len=400),
+                }
+                for it in items[start : start + batch_size]
+                if it.get("key") and it.get("name")
+            ]
+            if not batch:
+                continue
+
+            prompt = (
+                f"You are translating course subject/topic titles and brief summaries into {lang_clean}.\n"
+                f"{language_rules}\n"
+                "- Preserve the exact 'key' values unchanged.\n"
+                "- Keep translations concise, natural, and accurate without adding unrelated topics.\n"
+                "- If 'summary' is empty, keep 'summary' empty.\n"
+                "- Output ONLY valid JSON in this exact format: "
+                '{"items": [{"key": "...", "name": "...", "summary": "..."}]}\n\n'
+                f"INPUT JSON:\n{json.dumps(batch, ensure_ascii=False)}"
+            )
+
+            for provider in tier_order:
+                raw_data = None
+                try:
+                    if provider == "gemini" and len(self.gemini_keys) > 0:
+                        raw_data = self._call_gemini(prompt, temperature=0.15, prefer_accuracy=True)
+                    elif provider == "groq" and self.groq_pool.total_keys() > 0:
+                        raw_data = self._call_groq(
+                            prompt,
+                            system_message="Translate curriculum titles accurately and output ONLY valid JSON.",
+                            temperature=0.15,
+                        )
+                    else:
+                        continue
+                except Exception as exc:
+                    logger.warning("Curriculum translation via %s failed: %s", provider, exc)
+                    continue
+
+                if isinstance(raw_data, list):
+                    raw_items = raw_data
+                elif isinstance(raw_data, dict):
+                    raw_items = raw_data.get("items") if isinstance(raw_data.get("items"), list) else next(
+                        (v for v in raw_data.values() if isinstance(v, list)), []
+                    )
+                else:
+                    raw_items = []
+
+                parsed_batch: Dict[str, Dict[str, str]] = {}
+                for row in raw_items:
+                    if not isinstance(row, dict):
+                        continue
+                    key = str(row.get("key") or "").strip()
+                    t_name = str(row.get("name") or "").strip()
+                    t_summary = str(row.get("summary") or "").strip()
+                    if not key or not t_name:
+                        continue
+                    if not _matches_target_script(t_name, lang_clean):
+                        continue
+                    parsed_batch[key] = {
+                        "name": t_name[:250],
+                        "summary": t_summary,
+                    }
+
+                if parsed_batch:
+                    translated.update(parsed_batch)
+                    break
+
+        return translated
+
 
 llm_service = LLMService()

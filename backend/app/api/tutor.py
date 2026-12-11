@@ -43,12 +43,16 @@ def explain_mistake(
         settings.TUTOR_RATE_LIMIT_PER_MIN,
         "Too many AI Tutor requests. Please wait a minute and try again.",
     )
+    effective_language = request.language or "Auto"
+    if "language" not in request.model_fields_set and current_user and getattr(current_user, "preferred_language", None):
+        effective_language = current_user.preferred_language
+
     tutoring = llm_service.explain_mistake(
         question=request.question,
         selected_option=request.selected_option,
         correct_option=request.correct_option,
         explanation=request.explanation,
-        language=request.language or "Auto",
+        language=effective_language,
     )
 
     return TutorExplainResponse(
