@@ -959,9 +959,16 @@ class DatabaseService:
                 result.append({
                     "id": str(u.id),
                     "name": u.full_name or "Anonymous",
+                    "full_name": u.full_name or "Anonymous",
                     "email": u.email,
                     "role": role_display,
+                    "is_active": bool(u.is_active),
+                    "avatar_url": getattr(u, "avatar_url", None),
+                    "phone": getattr(u, "phone", None),
+                    "bio": getattr(u, "bio", None),
+                    "preferred_language": getattr(u, "preferred_language", None),
                     "created_at": u.created_at.isoformat() if u.created_at else None,
+                    "updated_at": u.updated_at.isoformat() if getattr(u, "updated_at", None) else None,
                     "quizzes_taken": user_stat["quizzes_taken"],
                     "avg_score": user_stat["avg_score"],
                     "last_active": user_stat["last_active"],
@@ -1016,6 +1023,78 @@ class DatabaseService:
         finally:
             db.close()
 
+    def _guard_admin_privilege_loss(
+        self,
+        db,
+        target: User,
+        current_admin_id: str,
+        new_role: str,
+        new_is_active: bool,
+    ) -> None:
+        """Prevent self-demotion/self-deactivation and protect the last active admin."""
+        from fastapi import HTTPException, status
+
+        if target.id == current_admin_id:
+            if new_role != "admin":
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Admins cannot revoke their own admin privileges.",
+                )
+            if not new_is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Admins cannot deactivate their own account.",
+                )
+
+        if target.role == "admin" and target.is_active and (new_role != "admin" or not new_is_active):
+            active_admins = db.query(User).filter(User.role == "admin", User.is_active == True).count()
+            if active_admins <= 1:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Cannot modify the last remaining active admin. At least one active admin account is required.",
+                )
+
+    def get_admin_user_detail(self, user_id: str) -> Dict[str, Any]:
+        """Retrieve a single user's profile and quiz stats for admin inspection."""
+        from fastapi import HTTPException, status
+
+        db = SessionLocal()
+        try:
+            u = db.query(User).filter(User.id == user_id).first()
+            if not u:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"User with ID '{user_id}' not found.",
+                )
+            stats = (
+                db.query(
+                    func.count(QuizSession.id).label("quizzes_taken"),
+                    func.avg(QuizSession.score_percentage).label("avg_score"),
+                    func.max(QuizSession.submitted_at).label("last_active"),
+                )
+                .filter(QuizSession.user_id == user_id, QuizSession.status == "submitted")
+                .first()
+            )
+            return {
+                "id": str(u.id),
+                "name": u.full_name or "Anonymous",
+                "full_name": u.full_name or "Anonymous",
+                "email": u.email,
+                "role": "admin" if u.role == "admin" else "user",
+                "is_active": bool(u.is_active),
+                "avatar_url": getattr(u, "avatar_url", None),
+                "phone": getattr(u, "phone", None),
+                "bio": getattr(u, "bio", None),
+                "preferred_language": getattr(u, "preferred_language", None),
+                "created_at": u.created_at.isoformat() if u.created_at else None,
+                "updated_at": u.updated_at.isoformat() if getattr(u, "updated_at", None) else None,
+                "quizzes_taken": int(stats.quizzes_taken or 0) if stats else 0,
+                "avg_score": round(float(stats.avg_score or 0.0), 1) if stats else 0.0,
+                "last_active": stats.last_active.isoformat() if (stats and stats.last_active) else None,
+            }
+        finally:
+            db.close()
+
     def update_user_role(self, target_user_id: str, new_role: str, current_admin_id: str) -> User:
         """
         Updates role with protection against self-demotion and last-admin demotion.
@@ -1030,23 +1109,10 @@ class DatabaseService:
                     detail=f"User with ID '{target_user_id}' not found."
                 )
 
-            # Rule 1: An admin must not be able to remove their own admin role
-            if target.id == current_admin_id and new_role != "admin":
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Admins cannot revoke their own admin privileges."
-                )
-
-            # Rule 2: The last remaining admin must never be demoted
-            if target.role == "admin" and new_role != "admin":
-                active_admins = db.query(User).filter(User.role == "admin", User.is_active == True).count()
-                if active_admins <= 1:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="Cannot demote the last remaining admin. At least one active admin account is required."
-                    )
+            self._guard_admin_privilege_loss(db, target, current_admin_id, new_role, bool(target.is_active))
 
             target.role = new_role
+            target.updated_at = datetime.now(timezone.utc)
             db.commit()
             db.refresh(target)
             return target
@@ -1059,6 +1125,163 @@ class DatabaseService:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Database error while updating user role."
+            )
+        finally:
+            db.close()
+
+    def update_user_admin(self, target_user_id: str, payload: Any, current_admin_id: str) -> Tuple[User, List[str]]:
+        """Update any user's profile, role, or active status as admin with privilege guards."""
+        from fastapi import HTTPException, status
+
+        db = SessionLocal()
+        try:
+            target = db.query(User).filter_by(id=target_user_id).first()
+            if not target:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"User with ID '{target_user_id}' not found.",
+                )
+
+            fields = payload.model_fields_set
+            new_role = payload.role if ("role" in fields and payload.role is not None) else target.role
+            new_is_active = (
+                bool(payload.is_active)
+                if ("is_active" in fields and payload.is_active is not None)
+                else bool(target.is_active)
+            )
+            self._guard_admin_privilege_loss(db, target, current_admin_id, new_role, new_is_active)
+
+            changed_fields: List[str] = []
+
+            if ("full_name" in fields or "name" in fields) and (payload.full_name or payload.name):
+                new_name = (payload.full_name or payload.name).strip()
+                if new_name != target.full_name:
+                    target.full_name = new_name
+                    changed_fields.append("full_name")
+
+            if "email" in fields and payload.email is not None:
+                clean_email = payload.email.strip().lower()
+                if clean_email != target.email:
+                    duplicate = db.query(User).filter(User.email == clean_email, User.id != target.id).first()
+                    if duplicate:
+                        raise HTTPException(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="An account with this email address already exists.",
+                        )
+                    target.email = clean_email
+                    target.pending_email = None
+                    target.email_change_token = None
+                    target.email_change_expires = None
+                    changed_fields.append("email")
+
+            if new_role != target.role:
+                target.role = new_role
+                changed_fields.append("role")
+
+            if new_is_active != bool(target.is_active):
+                target.is_active = new_is_active
+                changed_fields.append("is_active")
+
+            for attr in ("avatar_url", "phone", "bio", "preferred_language"):
+                if attr in fields:
+                    val = getattr(payload, attr)
+                    if val != getattr(target, attr, None):
+                        setattr(target, attr, val)
+                        changed_fields.append(attr)
+
+            if changed_fields:
+                target.updated_at = datetime.now(timezone.utc)
+                db.commit()
+                db.refresh(target)
+
+            return target, changed_fields
+        except HTTPException:
+            db.rollback()
+            raise
+        except Exception as e:
+            db.rollback()
+            logger.error(f"Failed to update user profile as admin: {e}", exc_info=True)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Database error while updating user profile.",
+            )
+        finally:
+            db.close()
+
+    def delete_user_admin(self, target_user_id: str, current_admin_id: str) -> Dict[str, str]:
+        """Safely delete a user after cleaning up or reassigning foreign-key dependencies."""
+        from fastapi import HTTPException, status
+        from app.models.quiz_session_topic import QuizSessionTopic
+        from app.models.quiz_session_document import QuizSessionDocument
+
+        db = SessionLocal()
+        try:
+            target = db.query(User).filter_by(id=target_user_id).first()
+            if not target:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"User with ID '{target_user_id}' not found.",
+                )
+
+            if target.id == current_admin_id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Admins cannot delete their own account.",
+                )
+
+            if target.role == "admin" and target.is_active:
+                active_admins = db.query(User).filter(User.role == "admin", User.is_active == True).count()
+                if active_admins <= 1:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Cannot delete the last remaining active admin.",
+                    )
+
+            deleted_info = {
+                "id": str(target.id),
+                "email": target.email,
+                "role": target.role,
+            }
+
+            # Preserve uploaded subjects & documents by reassigning ownership to acting admin
+            db.query(Subject).filter(Subject.created_by == target.id).update(
+                {Subject.created_by: current_admin_id},
+                synchronize_session=False,
+            )
+            db.query(Document).filter(Document.uploaded_by == target.id).update(
+                {Document.uploaded_by: current_admin_id},
+                synchronize_session=False,
+            )
+            db.query(Feedback).filter(Feedback.user_id == target.id).update(
+                {Feedback.user_id: None},
+                synchronize_session=False,
+            )
+
+            session_ids = [
+                row[0]
+                for row in db.query(QuizSession.id).filter(QuizSession.user_id == target.id).all()
+            ]
+            if session_ids:
+                for model_cls in (QuizAnswer, QuizSessionQuestion, QuizSessionTopic, QuizSessionDocument):
+                    db.query(model_cls).filter(model_cls.quiz_session_id.in_(session_ids)).delete(
+                        synchronize_session=False
+                    )
+                db.query(QuizSession).filter(QuizSession.id.in_(session_ids)).delete(
+                    synchronize_session=False
+                )
+
+            db.delete(target)
+            db.commit()
+            return deleted_info
+        except HTTPException:
+            db.rollback()
+            raise
+        except Exception as e:
+            db.rollback()
+            logger.error(f"Failed to delete user: {e}", exc_info=True)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Database error while deleting user.",
             )
         finally:
             db.close()

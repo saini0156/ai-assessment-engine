@@ -428,6 +428,87 @@ class GoogleLoginRequest(BaseModel):
     )
 
 
+_EMAIL_FORMAT_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_PHONE_FORMAT_RE = re.compile(r"^[+\d][\d\s().-]{5,24}$")
+_SAFE_DATA_IMAGE_RE = re.compile(
+    r"^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$",
+    re.IGNORECASE,
+)
+
+
+def _normalize_optional_name_fields(data: Any) -> Any:
+    """Sync optional 'name' and 'full_name' keys in partial profile update dicts."""
+    if isinstance(data, dict):
+        has_full = "full_name" in data and data["full_name"] is not None
+        has_name = "name" in data and data["name"] is not None
+        raw = data.get("full_name") if has_full else (data.get("name") if has_name else None)
+        if raw is not None:
+            cleaned = str(raw).strip()
+            data["full_name"] = cleaned
+            data["name"] = cleaned
+    return data
+
+
+def _validate_clean_email(value: str) -> str:
+    """Validate and normalize an email string."""
+    cleaned = value.strip().lower()
+    if len(cleaned) < 5 or len(cleaned) > 255 or not _EMAIL_FORMAT_RE.match(cleaned):
+        raise ValueError("Invalid email address format.")
+    return cleaned
+
+
+def _validate_avatar_url(value: Optional[str]) -> Optional[str]:
+    """Validate profile avatar URLs, allowing https/http URLs or bounded raster base64 data URIs."""
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if cleaned.startswith(("http://", "https://")):
+        if len(cleaned) > 2048 or re.search(r"[\s<>\"']", cleaned):
+            raise ValueError("Invalid avatar URL.")
+        return cleaned
+    if _SAFE_DATA_IMAGE_RE.match(cleaned):
+        if len(cleaned) > 300_000:
+            raise ValueError("Avatar image exceeds maximum allowed size (300 KB base64).")
+        return cleaned
+    raise ValueError("Avatar must be an http(s) URL or a PNG/JPEG/WEBP/GIF base64 image.")
+
+
+def _validate_phone(value: Optional[str]) -> Optional[str]:
+    """Validate and normalize an optional phone number."""
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > 30 or not _PHONE_FORMAT_RE.match(cleaned):
+        raise ValueError("Invalid phone number format.")
+    return cleaned
+
+
+def _validate_bio(value: Optional[str]) -> Optional[str]:
+    """Normalize optional bio text up to 500 characters."""
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > 500:
+        raise ValueError("Bio must be at most 500 characters.")
+    return cleaned
+
+
+def _validate_preferred_language(value: Optional[str]) -> Optional[str]:
+    """Normalize optional quiz language preference using shared language sanitization."""
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    return sanitize_language_name(cleaned, allow_auto=True)
+
+
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -436,7 +517,12 @@ class UserResponse(BaseModel):
     email: str
     role: str
     is_active: bool = True
+    avatar_url: Optional[str] = None
+    phone: Optional[str] = None
+    bio: Optional[str] = None
+    preferred_language: Optional[str] = None
     created_at: Optional[Any] = None
+    updated_at: Optional[Any] = None
     quizzes_taken: Optional[int] = 0
     avg_score: Optional[float] = None
     last_active: Optional[str] = None
@@ -446,6 +532,60 @@ class UserResponse(BaseModel):
         if not self.name:
             self.name = self.full_name
         return self
+
+
+class UserProfileUpdateRequest(BaseModel):
+    full_name: Optional[str] = Field(None, min_length=2, max_length=100)
+    name: Optional[str] = Field(None, min_length=2, max_length=100)
+    avatar_url: Optional[str] = None
+    phone: Optional[str] = None
+    bio: Optional[str] = None
+    preferred_language: Optional[str] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def sync_names(cls, data: Any) -> Any:
+        return _normalize_optional_name_fields(data)
+
+    @field_validator("avatar_url")
+    @classmethod
+    def check_avatar(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_avatar_url(v)
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_phone(v)
+
+    @field_validator("bio")
+    @classmethod
+    def check_bio(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_bio(v)
+
+    @field_validator("preferred_language")
+    @classmethod
+    def check_lang(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_preferred_language(v)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=12, max_length=128)
+    confirm_password: str = Field(..., min_length=12, max_length=128)
+
+
+class EmailChangeRequest(BaseModel):
+    new_email: str = Field(..., min_length=5, max_length=255)
+    current_password: Optional[str] = Field(None, max_length=128)
+
+    @field_validator("new_email")
+    @classmethod
+    def check_email(cls, v: str) -> str:
+        return _validate_clean_email(v)
+
+
+class EmailChangeConfirmRequest(BaseModel):
+    token: str = Field(..., min_length=1, max_length=256)
 
 
 class AuthTokenResponse(BaseModel):
@@ -471,12 +611,67 @@ class AuthLogoutResponse(BaseModel):
 class AdminUserListItem(BaseModel):
     id: str
     name: str
+    full_name: Optional[str] = None
     email: str
     role: str
+    is_active: bool = True
+    avatar_url: Optional[str] = None
+    phone: Optional[str] = None
+    bio: Optional[str] = None
+    preferred_language: Optional[str] = None
     created_at: Optional[str] = None
+    updated_at: Optional[str] = None
     quizzes_taken: int = 0
     avg_score: Optional[float] = 0.0
     last_active: Optional[str] = None
+
+
+class AdminUserUpdateRequest(BaseModel):
+    full_name: Optional[str] = Field(None, min_length=2, max_length=100)
+    name: Optional[str] = Field(None, min_length=2, max_length=100)
+    email: Optional[str] = None
+    role: Optional[Literal["admin", "student"]] = None
+    is_active: Optional[bool] = None
+    avatar_url: Optional[str] = None
+    phone: Optional[str] = None
+    bio: Optional[str] = None
+    preferred_language: Optional[str] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def sync_names(cls, data: Any) -> Any:
+        return _normalize_optional_name_fields(data)
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        return _validate_clean_email(v)
+
+    @field_validator("avatar_url")
+    @classmethod
+    def check_avatar(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_avatar_url(v)
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_phone(v)
+
+    @field_validator("bio")
+    @classmethod
+    def check_bio(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_bio(v)
+
+    @field_validator("preferred_language")
+    @classmethod
+    def check_lang(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_preferred_language(v)
+
+
+class AdminUserStatusUpdateRequest(BaseModel):
+    is_active: bool
 
 
 class AdminUserHistoryItem(BaseModel):

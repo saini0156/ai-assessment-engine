@@ -85,23 +85,36 @@ app.include_router(tutor_router, prefix=settings.API_V1_PREFIX)
 app.include_router(leaderboard_router, prefix=settings.API_V1_PREFIX)
 
 
-def _ensure_password_reset_columns(engine) -> None:
-    """Idempotently add password reset columns on users when DB predates migration 002."""
+def _ensure_user_columns(engine) -> None:
+    """Idempotently add password reset and profile columns on users when DB predates migrations."""
     from sqlalchemy import inspect, text
 
     inspector = inspect(engine)
     if "users" not in inspector.get_table_names():
         return
     existing = {col["name"] for col in inspector.get_columns("users")}
-    col_type = "TIMESTAMPTZ" if engine.dialect.name == "postgresql" else "DATETIME"
+    ts_type = "TIMESTAMPTZ" if engine.dialect.name == "postgresql" else "DATETIME"
+    column_specs = [
+        ("password_reset_token", "VARCHAR(128)", "CREATE INDEX IF NOT EXISTS ix_users_password_reset_token ON users (password_reset_token)"),
+        ("password_reset_expires", ts_type, None),
+        ("avatar_url", "TEXT", None),
+        ("phone", "VARCHAR(30)", None),
+        ("bio", "VARCHAR(500)", None),
+        ("preferred_language", "VARCHAR(40)", None),
+        ("pending_email", "VARCHAR(255)", None),
+        ("email_change_token", "VARCHAR(128)", "CREATE INDEX IF NOT EXISTS ix_users_email_change_token ON users (email_change_token)"),
+        ("email_change_expires", ts_type, None),
+        ("updated_at", ts_type, None),
+    ]
     with engine.begin() as conn:
-        if "password_reset_token" not in existing:
-            conn.execute(text("ALTER TABLE users ADD COLUMN password_reset_token VARCHAR(128)"))
-            conn.execute(
-                text("CREATE INDEX IF NOT EXISTS ix_users_password_reset_token ON users (password_reset_token)")
-            )
-        if "password_reset_expires" not in existing:
-            conn.execute(text(f"ALTER TABLE users ADD COLUMN password_reset_expires {col_type}"))
+        for col_name, col_type, index_sql in column_specs:
+            if col_name not in existing:
+                conn.execute(text(f"ALTER TABLE users ADD COLUMN {col_name} {col_type}"))
+            if index_sql:
+                conn.execute(text(index_sql))
+
+
+_ensure_password_reset_columns = _ensure_user_columns
 
 
 def _bootstrap_db_background() -> None:
@@ -111,7 +124,7 @@ def _bootstrap_db_background() -> None:
     db = None
     try:
         Base.metadata.create_all(bind=engine)
-        _ensure_password_reset_columns(engine)
+        _ensure_user_columns(engine)
         db = SessionLocal()
         seed_default_users(db)
     except Exception as e:
