@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import String, Text, DateTime, Index
+from sqlalchemy import String, Text, DateTime
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -12,13 +12,6 @@ class AuditLog(Base):
     Tracks who did what, when, and from where.
     """
     __tablename__ = "audit_logs"
-
-    __table_args__ = (
-        Index("ix_audit_logs_actor_id", "actor_id"),
-        Index("ix_audit_logs_target_id", "target_id"),
-        Index("ix_audit_logs_action", "action"),
-        Index("ix_audit_logs_created_at", "created_at"),
-    )
 
     # Unique log entry ID
     id: Mapped[str] = mapped_column(

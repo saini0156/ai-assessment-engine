@@ -283,6 +283,13 @@ def create_user(
             "created_at": now,
         }
     
+    # Send welcome email (non-blocking)
+    try:
+        from app.services.email_service import send_welcome_email
+        send_welcome_email(new_user.email, new_user.full_name)
+    except Exception as e:
+        logger.warning(f"Welcome email failed for {new_user.email}: {e}")
+    
     return new_user
 
 
@@ -525,14 +532,19 @@ def generate_password_reset_token() -> str:
     return secrets.token_urlsafe(32)
 
 
+def _hash_reset_token(token: str) -> str:
+    """Hash a password reset token with SHA-256 before database storage/lookup."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
 def create_password_reset_token(db: Session, user: User) -> str:
-    """Generate and store a password reset token for a user."""
+    """Generate and store a hashed password reset token for a user, returning the raw token."""
     token = generate_password_reset_token()
     expires_at = datetime.now(timezone.utc) + timedelta(hours=PASSWORD_RESET_TOKEN_EXPIRY_HOURS)
-    
-    user.password_reset_token = token
+
+    user.password_reset_token = _hash_reset_token(token)
     user.password_reset_expires = expires_at
-    
+
     try:
         db.commit()
         db.refresh(user)
@@ -542,7 +554,7 @@ def create_password_reset_token(db: Session, user: User) -> str:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to generate password reset token."
         )
-    
+
     return token
 
 
@@ -550,25 +562,30 @@ def verify_password_reset_token(db: Session, token: str) -> Optional[User]:
     """Verify a password reset token and return the associated user if valid."""
     if not token:
         return None
-    
+
     try:
-        user = db.query(User).filter(User.password_reset_token == token).first()
+        token_hash = _hash_reset_token(token)
+        user = db.query(User).filter(User.password_reset_token == token_hash).first()
         if not user:
             return None
-        
+
         if not user.password_reset_expires:
             return None
-        
-        if datetime.now(timezone.utc) > user.password_reset_expires:
+
+        expires_at = user.password_reset_expires
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+
+        if datetime.now(timezone.utc) > expires_at:
             # Token expired, clear it
             user.password_reset_token = None
             user.password_reset_expires = None
             db.commit()
             return None
-        
+
         if not user.is_active:
             return None
-        
+
         return user
     except Exception:
         return None
@@ -599,9 +616,12 @@ def request_password_reset(db: Session, email: str) -> bool:
     
     try:
         token = create_password_reset_token(db, user)
-        # TODO: Send email with reset link
-        # send_password_reset_email(user.email, token)
-        logger.info(f"Password reset token generated for user: {user.email}")
+        # Send password reset email
+        from app.services.email_service import send_password_reset_email
+        if send_password_reset_email(user.email, token):
+            logger.info(f"Password reset email sent to: {user.email}")
+        else:
+            logger.warning(f"Password reset email delivery failed for: {user.email}")
         return True
     except Exception as e:
         logger.error(f"Failed to generate password reset token for {email}: {e}")
@@ -636,6 +656,16 @@ def reset_password_with_token(db: Session, token: str, new_password: str) -> boo
     
     logger.info(f"Password reset successful for user: {user.email}")
     return True
+
+
+def _send_admin_reset_notification_safe(to_email: str, new_password: str, actor_name: str) -> None:
+    """Send password reset notification email without rolling back an already committed reset."""
+    try:
+        from app.services.email_service import send_admin_password_reset_email
+        if not send_admin_password_reset_email(to_email, new_password, actor_name):
+            logger.warning(f"Admin password reset email delivery failed for: {to_email}")
+    except Exception as exc:
+        logger.warning(f"Admin password reset email error for {to_email}: {exc}")
 
 
 def admin_reset_password(db: Session, target_user_id: str, new_password: str, admin_user: User) -> bool:
@@ -676,7 +706,6 @@ def admin_reset_password(db: Session, target_user_id: str, new_password: str, ad
         db.commit()
         db.refresh(user)
         logger.info(f"Admin {admin_user.email} reset password for user: {user.email}")
-        return True
     except Exception as e:
         db.rollback()
         logger.error(f"Admin password reset failed: {e}")
@@ -684,6 +713,9 @@ def admin_reset_password(db: Session, target_user_id: str, new_password: str, ad
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to reset password."
         )
+
+    _send_admin_reset_notification_safe(user.email, new_password, admin_user.full_name or admin_user.email)
+    return True
 
 
 def manager_set_password(db: Session, target_user_id: str, new_password: str, manager_user: User) -> bool:
@@ -724,7 +756,6 @@ def manager_set_password(db: Session, target_user_id: str, new_password: str, ma
         db.commit()
         db.refresh(user)
         logger.info(f"Manager {manager_user.email} set password for student: {user.email}")
-        return True
     except Exception as e:
         db.rollback()
         logger.error(f"Manager set password failed: {e}")
@@ -732,3 +763,6 @@ def manager_set_password(db: Session, target_user_id: str, new_password: str, ma
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to set password."
         )
+
+    _send_admin_reset_notification_safe(user.email, new_password, manager_user.full_name or manager_user.email)
+    return True

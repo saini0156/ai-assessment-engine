@@ -1,6 +1,7 @@
+import re
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, Field, EmailStr
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 
 from app.config import settings
@@ -35,14 +36,26 @@ from app.services.auth_service import (
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 auth_rate_limiter = SlidingWindowRateLimiter(namespace="auth_login", window_seconds=60.0)
+forgot_password_rate_limiter = SlidingWindowRateLimiter(namespace="auth_forgot_password", window_seconds=60.0)
 
 
 # =========================================================================
 # PASSWORD RESET SCHEMAS
 # =========================================================================
 
+_EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
 class ForgotPasswordRequest(BaseModel):
-    email: EmailStr = Field(..., description="User's email address")
+    email: str = Field(..., min_length=5, max_length=255, description="User's email address")
+
+    @field_validator("email")
+    @classmethod
+    def validate_and_normalize_email(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if not _EMAIL_PATTERN.match(cleaned):
+            raise ValueError("Invalid email address format.")
+        return cleaned
 
 
 class ForgotPasswordResponse(BaseModel):
@@ -273,12 +286,19 @@ async def logout(
 )
 def forgot_password(
     payload: ForgotPasswordRequest,
+    request: Request,
     db: Session = Depends(get_db)
 ):
     """
     Request a password reset link for the given email.
     Always returns success to prevent email enumeration attacks.
     """
+    client_ip = request.client.host if request.client else "unknown"
+    forgot_password_rate_limiter.check(
+        client_ip,
+        settings.FORGOT_PASSWORD_RATE_LIMIT_PER_MIN,
+        "Too many password reset requests. Please wait a minute and try again.",
+    )
     success = request_password_reset(db, payload.email)
     if not success:
         raise HTTPException(

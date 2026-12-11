@@ -250,3 +250,229 @@ def test_google_login_missing_credential(client):
         json={}
     )
     assert res.status_code == 422
+
+
+def test_forgot_password_unknown_email_non_enumeration(client):
+    """Unknown email still returns 200 to prevent account enumeration."""
+    res = client.post(
+        "/api/v1/auth/forgot-password",
+        json={"email": f"missing_{uuid.uuid4().hex[:8]}@gmail.com"},
+    )
+    assert res.status_code == 200
+    assert "reset link" in res.json()["message"].lower()
+
+
+def test_forgot_and_reset_password_end_to_end(client, db, monkeypatch):
+    """Forgot password stores SHA-256 token hash, sends raw token, resets once, and rejects reuse."""
+    from app.models.user import User
+
+    email = f"reset_{uuid.uuid4().hex[:8]}@gmail.com"
+    old_password = "OldPassword2026!"
+    new_password = "NewPassword2026!"
+
+    signup_res = client.post(
+        "/api/v1/auth/signup",
+        json={
+            "full_name": "Reset Tester",
+            "email": email,
+            "password": old_password,
+            "role": "student",
+        },
+    )
+    assert signup_res.status_code == 201
+
+    captured = {}
+
+    def fake_send_reset_email(to_email: str, token: str) -> bool:
+        captured["to_email"] = to_email
+        captured["token"] = token
+        return True
+
+    monkeypatch.setattr("app.services.email_service.send_password_reset_email", fake_send_reset_email)
+
+    forgot_res = client.post("/api/v1/auth/forgot-password", json={"email": email})
+    assert forgot_res.status_code == 200
+    assert captured["to_email"] == email
+    raw_token = captured["token"]
+    assert raw_token
+
+    user = db.query(User).filter(User.email == email).first()
+    assert user is not None
+    db.refresh(user)
+    assert user.password_reset_token is not None
+    assert user.password_reset_token != raw_token
+    assert len(user.password_reset_token) == 64
+    assert user.password_reset_expires is not None
+
+    reset_res = client.post(
+        "/api/v1/auth/reset-password",
+        json={
+            "token": raw_token,
+            "password": new_password,
+            "confirm_password": new_password,
+        },
+    )
+    assert reset_res.status_code == 200
+
+    old_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": old_password},
+    )
+    assert old_login.status_code == 401
+
+    new_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": new_password},
+    )
+    assert new_login.status_code == 200
+
+    reuse_res = client.post(
+        "/api/v1/auth/reset-password",
+        json={
+            "token": raw_token,
+            "password": "AnotherPassword2026!",
+            "confirm_password": "AnotherPassword2026!",
+        },
+    )
+    assert reuse_res.status_code == 400
+
+
+def test_reset_password_expired_token_rejected(client, db):
+    """Expired reset token is rejected with 400 and cleared from the user row."""
+    from datetime import datetime, timezone
+    from app.models.user import User
+    from app.services.auth_service import _hash_reset_token
+
+    email = f"expired_{uuid.uuid4().hex[:8]}@gmail.com"
+    raw_token = "expired_test_token_12345"
+    user = User(
+        id=str(uuid.uuid4()),
+        full_name="Expired Token User",
+        email=email,
+        hashed_password=hash_password("ValidPass123!"),
+        role="student",
+        is_active=True,
+        password_reset_token=_hash_reset_token(raw_token),
+        password_reset_expires=datetime.now(timezone.utc) - timedelta(minutes=5),
+    )
+    db.add(user)
+    db.commit()
+
+    res = client.post(
+        "/api/v1/auth/reset-password",
+        json={
+            "token": raw_token,
+            "password": "NewValidPass123!",
+            "confirm_password": "NewValidPass123!",
+        },
+    )
+    assert res.status_code == 400
+    db.refresh(user)
+    assert user.password_reset_token is None
+    assert user.password_reset_expires is None
+
+
+def test_email_service_resend_payload_and_html_escaping(monkeypatch):
+    """Resend delivery uses httpx with Bearer key, clean URL encoding, and HTML escaping."""
+    from app.config import settings
+    from app.services.email_service import send_password_reset_email, send_welcome_email
+
+    monkeypatch.delenv("TESTING", raising=False)
+    monkeypatch.setattr(settings, "RESEND_API_KEY", "re_test_key_123")
+    monkeypatch.setattr(settings, "EMAIL_FROM", "QuizPro AI <onboarding@resend.dev>")
+    monkeypatch.setattr(settings, "FRONTEND_URL", "http://localhost:3000/")
+    monkeypatch.setattr(settings, "EMAIL_DEV_PRINT_ONLY", False)
+
+    calls = []
+
+    class FakeResponse:
+        def __init__(self, status_code=200, text='{"id": "email_1"}'):
+            self.status_code = status_code
+            self.text = text
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        calls.append({"url": url, "headers": headers, "json": json, "timeout": timeout})
+        return FakeResponse()
+
+    monkeypatch.setattr("app.services.email_service.httpx.post", fake_post)
+
+    assert send_password_reset_email("student@gmail.com", "tok+1/2") is True
+    assert len(calls) == 1
+    assert calls[0]["url"] == "https://api.resend.com/emails"
+    assert calls[0]["headers"]["Authorization"] == "Bearer re_test_key_123"
+    assert calls[0]["json"]["to"] == ["student@gmail.com"]
+    assert "http://localhost:3000/reset-password?token=tok%2B1%2F2" in calls[0]["json"]["html"]
+    assert "//reset-password" not in calls[0]["json"]["html"]
+
+    assert send_welcome_email("student@gmail.com", "<script>alert(1)</script>") is True
+    assert len(calls) == 2
+    assert "<script>" not in calls[1]["json"]["html"]
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in calls[1]["json"]["html"]
+
+
+def test_forgot_password_rate_limit(client, monkeypatch):
+    """Excessive /forgot-password requests from the same client IP return 429."""
+    from app.api.auth import forgot_password_rate_limiter
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "FORGOT_PASSWORD_RATE_LIMIT_PER_MIN", 2)
+    monkeypatch.setattr(forgot_password_rate_limiter, "enabled_in_tests", True)
+    forgot_password_rate_limiter._hits.clear()
+    try:
+        r1 = client.post("/api/v1/auth/forgot-password", json={"email": "a@gmail.com"})
+        r2 = client.post("/api/v1/auth/forgot-password", json={"email": "b@gmail.com"})
+        r3 = client.post("/api/v1/auth/forgot-password", json={"email": "c@gmail.com"})
+        assert r1.status_code == 200
+        assert r2.status_code == 200
+        assert r3.status_code == 429
+    finally:
+        forgot_password_rate_limiter._hits.clear()
+
+
+def test_email_service_apps_script_webhook_fallback(monkeypatch):
+    """When Resend rejects a recipient, email falls back to HTTPS webhook (Apps Script) cleanly."""
+    from app.config import settings
+    from app.services.email_service import send_password_reset_email
+
+    monkeypatch.delenv("TESTING", raising=False)
+    monkeypatch.setattr(settings, "RESEND_API_KEY", "re_test_key_123")
+    monkeypatch.setattr(settings, "EMAIL_FROM", "onboarding@resend.dev")
+    monkeypatch.setattr(settings, "FRONTEND_URL", "https://quizpro.example.com")
+    monkeypatch.setattr(settings, "EMAIL_DEV_PRINT_ONLY", False)
+    monkeypatch.setattr(settings, "EMAIL_WEBHOOK_URL", "https://script.google.com/macros/s/test/exec")
+    monkeypatch.setattr(settings, "EMAIL_WEBHOOK_SECRET", "super_webhook_secret")
+
+    calls = []
+
+    class FakeResponse:
+        def __init__(self, status_code=200, text="{}", json_data=None):
+            self.status_code = status_code
+            self.text = text
+            self._json = json_data
+
+        def json(self):
+            if self._json is None:
+                raise ValueError("not json")
+            return self._json
+
+    def fake_post(url, headers=None, json=None, timeout=None, follow_redirects=False):
+        calls.append({
+            "url": url,
+            "headers": headers,
+            "json": json,
+            "follow_redirects": follow_redirects,
+        })
+        if "resend.com" in url:
+            return FakeResponse(status_code=403, text='{"message": "sandbox restriction"}')
+        return FakeResponse(status_code=200, text='{"ok": true}', json_data={"ok": True})
+
+    monkeypatch.setattr("app.services.email_service.httpx.post", fake_post)
+
+    assert send_password_reset_email("otherstudent@gmail.com", "tok_xyz") is True
+    assert len(calls) == 2
+    assert "resend.com" in calls[0]["url"]
+    assert calls[1]["url"] == "https://script.google.com/macros/s/test/exec"
+    assert calls[1]["follow_redirects"] is True
+    assert calls[1]["json"]["to"] == "otherstudent@gmail.com"
+    assert calls[1]["json"]["secret"] == "super_webhook_secret"
+    assert "https://quizpro.example.com/reset-password?token=tok_xyz" in calls[1]["json"]["html"]

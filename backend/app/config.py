@@ -44,6 +44,7 @@ class Settings:
     QUIZ_RATE_LIMIT_PER_MIN: int = int(os.getenv("QUIZ_RATE_LIMIT_PER_MIN", "15"))
     QUIZ_FRESH_RATE_LIMIT_PER_MIN: int = int(os.getenv("QUIZ_FRESH_RATE_LIMIT_PER_MIN", "5"))
     AUTH_LOGIN_RATE_LIMIT_PER_MIN: int = int(os.getenv("AUTH_LOGIN_RATE_LIMIT_PER_MIN", "10"))
+    FORGOT_PASSWORD_RATE_LIMIT_PER_MIN: int = int(os.getenv("FORGOT_PASSWORD_RATE_LIMIT_PER_MIN", "5"))
     TUTOR_RATE_LIMIT_PER_MIN: int = int(os.getenv("TUTOR_RATE_LIMIT_PER_MIN", "20"))
 
     # Authentication & JWT Security
@@ -125,5 +126,15 @@ class Settings:
     
     # Mode: "mock", "gemini", "groq", "openai"
     DEFAULT_PROVIDER: str = os.getenv("DEFAULT_PROVIDER", "groq" if os.getenv("GROQ_API_KEY") else ("gemini" if os.getenv("GEMINI_API_KEY") else "mock"))
+
+    # Email Configuration (Resend primary, optional HTTPS webhook / Gmail SMTP fallback)
+    RESEND_API_KEY: str = os.getenv("RESEND_API_KEY", "").strip()
+    EMAIL_FROM: str = os.getenv("EMAIL_FROM", "noreply@yourdomain.com").strip()
+    FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:3000").strip()
+    EMAIL_DEV_PRINT_ONLY: bool = os.getenv("EMAIL_DEV_PRINT_ONLY", "false").strip().lower() == "true"
+    EMAIL_WEBHOOK_URL: str = os.getenv("EMAIL_WEBHOOK_URL", "").strip()
+    EMAIL_WEBHOOK_SECRET: str = os.getenv("EMAIL_WEBHOOK_SECRET", "").strip()
+    SMTP_EMAIL: str = os.getenv("SMTP_EMAIL", "").strip()
+    SMTP_APP_PASSWORD: str = os.getenv("SMTP_APP_PASSWORD", "").strip()
 
 settings = Settings()
