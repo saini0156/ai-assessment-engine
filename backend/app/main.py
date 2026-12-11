@@ -85,6 +85,25 @@ app.include_router(tutor_router, prefix=settings.API_V1_PREFIX)
 app.include_router(leaderboard_router, prefix=settings.API_V1_PREFIX)
 
 
+def _ensure_password_reset_columns(engine) -> None:
+    """Idempotently add password reset columns on users when DB predates migration 002."""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    if "users" not in inspector.get_table_names():
+        return
+    existing = {col["name"] for col in inspector.get_columns("users")}
+    col_type = "TIMESTAMPTZ" if engine.dialect.name == "postgresql" else "DATETIME"
+    with engine.begin() as conn:
+        if "password_reset_token" not in existing:
+            conn.execute(text("ALTER TABLE users ADD COLUMN password_reset_token VARCHAR(128)"))
+            conn.execute(
+                text("CREATE INDEX IF NOT EXISTS ix_users_password_reset_token ON users (password_reset_token)")
+            )
+        if "password_reset_expires" not in existing:
+            conn.execute(text(f"ALTER TABLE users ADD COLUMN password_reset_expires {col_type}"))
+
+
 def _bootstrap_db_background() -> None:
     """Initialize schema and seed defaults without blocking server port binding on cold starts."""
     from app.database import Base, engine, SessionLocal
@@ -92,8 +111,7 @@ def _bootstrap_db_background() -> None:
     db = None
     try:
         Base.metadata.create_all(bind=engine)
-        # NOTE: Schema migrations should be handled by Alembic in production
-        # _ensure_schema_columns removed - use alembic upgrade head instead
+        _ensure_password_reset_columns(engine)
         db = SessionLocal()
         seed_default_users(db)
     except Exception as e:
