@@ -6,7 +6,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { apiClient, ApiError } from "@/lib/api";
-import { getSession } from "@/lib/session";
+import { getSession, saveSession } from "@/lib/session";
+import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
 import type { TutorLanguage } from "@/types";
 import { ResponsiveView } from "@/components/mobile/ResponsiveView";
 import { MobileQuizBuilderView } from "@/components/mobile/views/MobileQuizBuilderView";
@@ -68,48 +69,16 @@ const optionClass = (selected: boolean) =>
     : "border-stone-300 bg-white text-stone-700 hover:border-stone-500"
   }`;
 
-type SubjectEntry = {
-  name: string;
-  topics: string[];
-};
+type DropdownOption = string | { value: string; label: string };
 
-const toTopic = (t: any): string =>
-  typeof t === "string" ? t : (t?.name ?? t?.title ?? t?.topic ?? "");
-
-function normalizeSubjects(raw: any): SubjectEntry[] {
-  const list = Array.isArray(raw) ? raw : (raw?.subjects ?? raw);
-
-  if (Array.isArray(list)) {
-    return list
-      .map((s: any) => ({
-        name:
-          typeof s === "string"
-            ? s
-            : (s?.subject ?? s?.name ?? s?.title ?? ""),
-        topics: (Array.isArray(s?.topics) ? s.topics : [])
-          .map(toTopic)
-          .filter(Boolean),
-      }))
-      .filter((s) => s.name);
-  }
-
-  if (list && typeof list === "object") {
-    return Object.entries(list).map(([name, topics]) => ({
-      name,
-      topics: (Array.isArray(topics) ? topics : [])
-        .map(toTopic)
-        .filter(Boolean),
-    }));
-  }
-
-  return [];
-}
+const toDropdownOption = (opt: DropdownOption): { value: string; label: string } =>
+  typeof opt === "string" ? { value: opt, label: opt } : opt;
 
 type DropdownProps = {
   id: string;
   icon: React.ReactNode;
   value: string;
-  options: string[];
+  options: DropdownOption[];
   onChange: (v: string) => void;
   placeholder: string;
   disabled?: boolean;
@@ -138,6 +107,11 @@ function Dropdown({
 
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const normalizedOptions = useMemo(
+    () => options.map(toDropdownOption),
+    [options]
+  );
+  const selectedOption = normalizedOptions.find((o) => o.value === value);
 
   const updatePosition = useCallback(() => {
     const el = rootRef.current;
@@ -172,7 +146,7 @@ function Dropdown({
   useLayoutEffect(() => {
     if (!open) return;
     updatePosition();
-  }, [open, updatePosition, options.length]);
+  }, [open, updatePosition, normalizedOptions.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -212,7 +186,12 @@ function Dropdown({
   const toggle = () => {
     if (disabled) return;
 
-    setActive(Math.max(0, options.indexOf(value)));
+    setActive(
+      Math.max(
+        0,
+        normalizedOptions.findIndex((o) => o.value === value)
+      )
+    );
     setOpen((o) => !o);
   };
 
@@ -228,7 +207,7 @@ function Dropdown({
       e.preventDefault();
 
       if (!open) toggle();
-      else setActive((i) => Math.min(i + 1, options.length - 1));
+      else setActive((i) => Math.min(i + 1, normalizedOptions.length - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
 
@@ -237,8 +216,8 @@ function Dropdown({
     } else if (e.key === "Enter" && open) {
       e.preventDefault();
 
-      if (options[active] !== undefined) {
-        select(options[active]);
+      if (normalizedOptions[active] !== undefined) {
+        select(normalizedOptions[active].value);
       }
     } else if (e.key === "Escape") {
       setOpen(false);
@@ -261,8 +240,10 @@ function Dropdown({
         aria-expanded={open}
         className={`${inputClass} flex items-center pr-11 text-left disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400`}
       >
-        <span className={`block truncate ${value ? "" : "text-stone-400"}`}>
-          {value || placeholder}
+        <span
+          className={`block truncate ${selectedOption ? "" : "text-stone-400"}`}
+        >
+          {selectedOption ? selectedOption.label : placeholder}
         </span>
       </button>
 
@@ -290,20 +271,20 @@ function Dropdown({
             }}
             className="overflow-auto overscroll-contain rounded-md border border-stone-300 bg-white py-1 shadow-lg"
           >
-            {options.map((opt, i) => (
+            {normalizedOptions.map((opt, i) => (
               <li
-                key={opt}
+                key={opt.value}
                 role="option"
-                aria-selected={opt === value}
+                aria-selected={opt.value === value}
                 onMouseEnter={() => setActive(i)}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => select(opt)}
+                onClick={() => select(opt.value)}
                 className={`flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-sm text-stone-800 sm:py-2.5 ${i === active ? "bg-stone-100" : ""
-                  } ${opt === value ? "font-semibold" : ""}`}
+                  } ${opt.value === value ? "font-semibold" : ""}`}
               >
-                <span className="truncate">{opt}</span>
+                <span className="truncate">{opt.label}</span>
 
-                {opt === value && <Check className="h-4 w-4 shrink-0" />}
+                {opt.value === value && <Check className="h-4 w-4 shrink-0" />}
               </li>
             ))}
           </ul>,
@@ -330,6 +311,7 @@ function QuizConfigForm() {
   const [language, setLanguage] = useState("Auto");
   const [useCustomLanguage, setUseCustomLanguage] = useState(false);
   const [customLanguage, setCustomLanguage] = useState("");
+  const [langInitialized, setLangInitialized] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -340,43 +322,76 @@ function QuizConfigForm() {
     subject: searchParams.get("subject"),
     topic: searchParams.get("topic"),
   });
+  const subjectRef = useRef("");
+  const topicRef = useRef("");
+  const userChangedLang = useRef(false);
 
-  const topics = useMemo(
-    () => entries.find((e) => e.name === subject)?.topics ?? [],
-    [entries, subject],
+  useEffect(() => {
+    subjectRef.current = subject;
+    topicRef.current = topic;
+  }, [subject, topic]);
+
+  const topicDetails = useMemo(
+    () => entries.find((e) => e.name === subject)?.details ?? [],
+    [entries, subject]
   );
 
+  // Load supported quiz languages & initialize default from user.preferred_language
   useEffect(() => {
     let cancelled = false;
 
+    const applyPreferred = (pref: string, list: TutorLanguage[]) => {
+      const clean = pref.trim();
+      if (!clean || clean === "Auto") {
+        setUseCustomLanguage(false);
+        setLanguage("Auto");
+        return;
+      }
+      const listed = list.find(
+        (l) => l.code.toLowerCase() === clean.toLowerCase()
+      );
+      if (listed) {
+        setUseCustomLanguage(false);
+        setLanguage(listed.code);
+      } else {
+        setUseCustomLanguage(true);
+        setCustomLanguage(clean);
+      }
+    };
+
     (async () => {
+      let langList = FALLBACK_LANGUAGES;
       try {
-        const list = normalizeSubjects(await apiClient.getSubjects());
-
+        const res = await apiClient.getQuizLanguages();
         if (cancelled) return;
-
-        setEntries(list);
-
-        const { subject: s, topic: t } = initialParams.current;
-        const match = list.find((e) => e.name === s) ?? list[0];
-
-        if (match) {
-          setSubject(match.name);
-          setTopic(
-            t && match.topics.includes(t)
-              ? t
-              : (match.topics[0] ?? ""),
-          );
+        if (res.languages?.length) {
+          langList = res.languages;
+          setLanguages(res.languages);
         }
-      } catch (err: any) {
-        if (!cancelled) {
-          setError(err.message || "Failed to load subjects");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoadingSubjects(false);
+        setAllowCustomLanguage(!!res.supports_custom_language);
+      } catch {
+        /* keep fallback */
+      }
+
+      const session = getSession();
+      let pref = session?.user?.preferred_language?.trim() || "Auto";
+
+      if (session?.access_token) {
+        try {
+          const me = await apiClient.getMe();
+          if (cancelled) return;
+          const latest = getSession();
+          if (latest) saveSession({ ...latest, user: me });
+          pref = me.preferred_language?.trim() || "Auto";
+        } catch {
+          /* keep cached session pref */
         }
       }
+
+      if (!cancelled && !userChangedLang.current) {
+        applyPreferred(pref, langList);
+      }
+      if (!cancelled) setLangInitialized(true);
     })();
 
     return () => {
@@ -384,25 +399,53 @@ function QuizConfigForm() {
     };
   }, []);
 
-  // Load supported quiz languages; keep fallback list if it fails
+  const activeLanguage = useCustomLanguage
+    ? customLanguage.trim() || "Auto"
+    : language;
+
   useEffect(() => {
+    if (!langInitialized) return;
     let cancelled = false;
 
-    apiClient
-      .getQuizLanguages()
-      .then((res) => {
-        if (cancelled) return;
-        if (res.languages?.length) setLanguages(res.languages);
-        setAllowCustomLanguage(!!res.supports_custom_language);
-      })
-      .catch(() => {
-        /* keep fallback languages */
-      });
+    const timer = setTimeout(() => {
+      setLoadingSubjects(true);
+      apiClient
+        .getSubjects(activeLanguage)
+        .then((raw) => {
+          if (cancelled) return;
+          const list = normalizeSubjects(raw);
+          setEntries(list);
+
+          const curSubject = subjectRef.current || initialParams.current.subject;
+          const curTopic = topicRef.current || initialParams.current.topic;
+          const match = list.find((e) => e.name === curSubject) ?? list[0];
+
+          if (match) {
+            setSubject(match.name);
+            setTopic(
+              curTopic && match.topics.includes(curTopic)
+                ? curTopic
+                : (match.topics[0] ?? "")
+            );
+          }
+        })
+        .catch((err: any) => {
+          if (!cancelled) {
+            setError(err.message || "Failed to load subjects");
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setLoadingSubjects(false);
+          }
+        });
+    }, useCustomLanguage ? 350 : 0);
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, []);
+  }, [langInitialized, activeLanguage, useCustomLanguage]);
 
   const handleSubjectChange = (name: string) => {
     setSubject(name);
@@ -538,7 +581,10 @@ function QuizConfigForm() {
               id="subject"
               icon={<BookOpen className="h-5 w-5" />}
               value={subject}
-              options={entries.map((e) => e.name)}
+              options={entries.map((e) => ({
+                value: e.name,
+                label: e.displayName,
+              }))}
               onChange={handleSubjectChange}
               disabled={loadingSubjects || entries.length === 0}
               placeholder={
@@ -564,11 +610,14 @@ function QuizConfigForm() {
               id="topic"
               icon={<Layers className="h-5 w-5" />}
               value={topic}
-              options={topics}
+              options={topicDetails.map((d) => ({
+                value: d.name,
+                label: d.displayName,
+              }))}
               onChange={setTopic}
-              disabled={loadingSubjects || topics.length === 0}
+              disabled={loadingSubjects || topicDetails.length === 0}
               placeholder={
-                topics.length === 0 ? "No topics available" : "Select a topic"
+                topicDetails.length === 0 ? "No topics available" : "Select a topic"
               }
             />
           </div>
@@ -657,30 +706,28 @@ function QuizConfigForm() {
             <Dropdown
               id="quiz-language"
               icon={<Languages className="h-5 w-5" />}
-              value={useCustomLanguage ? "Other language…" : language === "Auto" ? "Original" : languages.find(l => l.code === language)?.native_name && languages.find(l => l.code === language)?.native_name !== languages.find(l => l.code === language)?.label ? `${languages.find(l => l.code === language)?.label} · ${languages.find(l => l.code === language)?.native_name}` : languages.find(l => l.code === language)?.label || language}
+              value={useCustomLanguage ? CUSTOM_LANGUAGE : language}
               options={[
-                "Original",
-                ...languages.filter(l => l.code !== "Auto").map(l => l.native_name && l.native_name !== l.label ? `${l.label} · ${l.native_name}` : l.label),
-                ...(allowCustomLanguage ? ["Other language…"] : []),
+                ...languages.map((l) => ({
+                  value: l.code,
+                  label:
+                    l.code === "Auto"
+                      ? "Original"
+                      : l.native_name && l.native_name !== l.label
+                        ? `${l.label} · ${l.native_name}`
+                        : l.label,
+                })),
+                ...(allowCustomLanguage
+                  ? [{ value: CUSTOM_LANGUAGE, label: "Other language…" }]
+                  : []),
               ]}
               onChange={(val) => {
-                if (val === "Other language…") {
+                userChangedLang.current = true;
+                if (val === CUSTOM_LANGUAGE) {
                   setUseCustomLanguage(true);
-                } else if (val === "Original") {
-                  setUseCustomLanguage(false);
-                  setLanguage("Auto");
                 } else {
-                  const lang = languages.find(
-                    (l) =>
-                      l.code !== "Auto" &&
-                      (l.native_name && l.native_name !== l.label
-                        ? `${l.label} · ${l.native_name}`
-                        : l.label) === val
-                  );
-                  if (lang) {
-                    setUseCustomLanguage(false);
-                    setLanguage(lang.code);
-                  }
+                  setUseCustomLanguage(false);
+                  setLanguage(val);
                 }
               }}
               disabled={loading}
@@ -691,7 +738,10 @@ function QuizConfigForm() {
               <input
                 type="text"
                 value={customLanguage}
-                onChange={(e) => setCustomLanguage(e.target.value)}
+                onChange={(e) => {
+                  userChangedLang.current = true;
+                  setCustomLanguage(e.target.value);
+                }}
                 maxLength={40}
                 disabled={loading}
                 placeholder="e.g. Dutch, Turkish"
@@ -702,7 +752,7 @@ function QuizConfigForm() {
           </div>
 
           {/* Force Fresh AI (AI mode only) */}
-          {mode === "ai" && (
+          {mode === "ai"  && (
             <label
               htmlFor="force-fresh"
               className="flex cursor-pointer items-start gap-3 rounded-md border border-stone-200 bg-stone-50 p-3"
@@ -716,12 +766,11 @@ function QuizConfigForm() {
                 className="mt-0.5 h-4 w-4 shrink-0 accent-black"
               />
               <span>
-                <span className="block text-sm font-bold text-black">
-                  Force fresh AI questions
+                <span className="block text-lg font-bold text-black">
+                  Prioritise fresh questions over speed
                 </span>
                 <span className="block text-xs text-stone-500">
-                  Slower, but always brand-new questions. Leave off to use
-                  questions you haven&apos;t seen yet for an instant start.
+                  Takes longer but delivers entirely new questions.
                 </span>
               </span>
             </label>

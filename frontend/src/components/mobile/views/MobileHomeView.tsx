@@ -379,9 +379,16 @@ export function MobileHomeView() {
               <Link
                 href={user ? "/history" : "/login"}
                 aria-label={user ? "Profile and history" : "Log in"}
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/35 bg-white/20 text-white backdrop-blur-md transition-colors hover:bg-white/30 active:scale-95"
+                className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl border border-white/35 bg-white/20 text-white backdrop-blur-md transition-colors hover:bg-white/30 active:scale-95"
               >
-                {user ? (
+                {user?.avatar_url ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={user.avatar_url}
+                    alt={user.name}
+                    className="h-full w-full object-cover"
+                  />
+                ) : user ? (
                   <span className="text-xs font-semibold text-white">
                     {firstName.charAt(0).toUpperCase()}
                   </span>
@@ -566,7 +573,7 @@ export function MobileHomeView() {
                       </div>
                       <div className="mt-2.5">
                         <p className="truncate text-xs font-semibold text-slate-900">
-                          {s.name}
+                          {s.displayName}
                         </p>
                         <p className="mt-0.5 text-[11px] tabular-nums text-slate-500">
                           {s.topics.length}{" "}

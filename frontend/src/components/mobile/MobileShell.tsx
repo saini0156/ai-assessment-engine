@@ -216,7 +216,9 @@ const TABS = [
     label: "Profile",
     icon: User,
     match: (p: string) =>
-      p.startsWith("/history") || p.startsWith("/admin/upload-pdf"),
+      p.startsWith("/history") ||
+      p.startsWith("/profile") ||
+      p.startsWith("/admin/upload-pdf"),
   },
 ];
 

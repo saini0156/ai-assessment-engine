@@ -1,23 +1,61 @@
-export type TopicDetail = { id: string; name: string; summary: string; subtopics: string[] };
-export type SubjectEntry = { name: string; topics: string[]; details: TopicDetail[] };
+export type TopicDetail = {
+  id: string;
+  name: string;
+  displayName: string;
+  summary: string;
+  displaySummary: string;
+  subtopics: string[];
+};
+
+export type SubjectEntry = {
+  name: string;
+  displayName: string;
+  topics: string[];
+  details: TopicDetail[];
+};
 
 const toTopic = (t: any): string =>
-  typeof t === "string" ? t : t?.name ?? t?.title ?? t?.topic ?? t?.topic_name ?? "";
+  typeof t === "string"
+    ? t
+    : t?.name ?? t?.topic_name ?? t?.title ?? t?.topic ?? "";
+
+const toTopicDisplay = (t: any, canonical: string): string =>
+  typeof t === "object" && t?.display_name ? String(t.display_name) : canonical;
 
 const toDetails = (arr: any): TopicDetail[] =>
   (Array.isArray(arr) ? arr : [])
-    .map((t: any, i: number) => ({
-      id: (typeof t === "object" && (t?.topic_id ?? t?.id)) || `top_${i + 1}`,
-      name: toTopic(t),
-      summary: (typeof t === "object" && (t?.summary ?? t?.description)) || "",
-      subtopics:
-        typeof t === "object" && Array.isArray(t?.subtopics) ? t.subtopics.map(String) : [],
-    }))
+    .map((t: any, i: number) => {
+      const name = toTopic(t);
+      const summary =
+        (typeof t === "object" && (t?.summary ?? t?.description)) || "";
+      const displaySummary =
+        (typeof t === "object" && t?.display_summary) || summary;
+      return {
+        id: (typeof t === "object" && (t?.topic_id ?? t?.id)) || `top_${i + 1}`,
+        name,
+        displayName: toTopicDisplay(t, name),
+        summary,
+        displaySummary,
+        subtopics:
+          typeof t === "object" && Array.isArray(t?.subtopics)
+            ? t.subtopics.map(String)
+            : [],
+      };
+    })
     .filter((d: TopicDetail) => d.name);
 
-const makeEntry = (name: string, rawTopics: any): SubjectEntry => {
+const makeEntry = (
+  name: string,
+  displayName: string,
+  rawTopics: any
+): SubjectEntry => {
   const details = toDetails(rawTopics);
-  return { name, details, topics: details.map((d) => d.name) };
+  return {
+    name,
+    displayName: displayName || name,
+    details,
+    topics: details.map((d) => d.name),
+  };
 };
 
 export function normalizeSubjects(raw: any): SubjectEntry[] {
@@ -25,16 +63,19 @@ export function normalizeSubjects(raw: any): SubjectEntry[] {
 
   if (Array.isArray(list)) {
     return list
-      .map((s: any) =>
-        makeEntry(
-          typeof s === "string" ? s : s?.subject ?? s?.name ?? s?.title ?? "",
-          s?.topics
-        )
-      )
+      .map((s: any) => {
+        const name =
+          typeof s === "string" ? s : s?.name ?? s?.subject ?? s?.title ?? "";
+        const displayName =
+          typeof s === "object" && s?.display_name ? String(s.display_name) : name;
+        return makeEntry(name, displayName, s?.topics);
+      })
       .filter((s) => s.name);
   }
   if (list && typeof list === "object") {
-    return Object.entries(list).map(([name, topics]) => makeEntry(name, topics));
+    return Object.entries(list).map(([name, topics]) =>
+      makeEntry(name, name, topics)
+    );
   }
   return [];
-}   
+}

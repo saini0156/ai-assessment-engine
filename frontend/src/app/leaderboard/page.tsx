@@ -427,8 +427,8 @@ function DesktopLeaderboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
-  const topics = useMemo(
-    () => entries.find((e) => e.name === subject)?.topics ?? [],
+  const topicDetails = useMemo(
+    () => entries.find((e) => e.name === subject)?.details ?? [],
     [entries, subject]
   );
 
@@ -587,7 +587,7 @@ function DesktopLeaderboardPage() {
                 {entries.length === 0 && <option>No subjects yet</option>}
                 {entries.map((e) => (
                   <option key={e.name} value={e.name}>
-                    {e.name}
+                    {e.displayName}
                   </option>
                 ))}
               </select>
@@ -600,13 +600,13 @@ function DesktopLeaderboardPage() {
                 id="lb-topic"
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
-                disabled={topics.length === 0}
+                disabled={topicDetails.length === 0}
                 className={selectClass}
               >
-                {topics.length === 0 && <option>No topics</option>}
-                {topics.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
+                {topicDetails.length === 0 && <option>No topics</option>}
+                {topicDetails.map((d) => (
+                  <option key={d.name} value={d.name}>
+                    {d.displayName}
                   </option>
                 ))}
               </select>

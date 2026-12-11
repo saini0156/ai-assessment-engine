@@ -4,27 +4,31 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  Ban,
+  Camera,
   Check,
   CheckCircle2,
   Copy,
   KeyRound,
   Loader2,
+  Pencil,
   RefreshCw,
   Search,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Users,
   X,
 } from "lucide-react";
 
 import { apiClient } from "@/lib/api";
+import { readAvatarFile, validateAvatarInput } from "@/lib/avatar";
 import { validatePassword } from "@/lib/password";
-import { getSession } from "@/lib/session";
+import { getSession, saveSession } from "@/lib/session";
 
 import type {
   AdminUserHistoryItem,
   AdminUserListItem,
-  UserRole,
 } from "@/types";
 
 /* ----------------------------- helpers ----------------------------- */
@@ -322,6 +326,460 @@ function ResetPasswordModal({
   );
 }
 
+/* ------------------------- edit user modal ------------------------- */
+
+function EditUserModal({
+  user,
+  isSelf,
+  onClose,
+  onSaved,
+}: {
+  user: AdminUserListItem;
+  isSelf: boolean;
+  onClose: () => void;
+  onSaved: (updated: AdminUserListItem) => void;
+}) {
+  const [fullName, setFullName] = useState(user.name);
+  const [email, setEmail] = useState(user.email);
+  const [role, setRole] = useState<"admin" | "student">(
+    user.role === "admin" ? "admin" : "student"
+  );
+  const [isActive, setIsActive] = useState(user.is_active !== false);
+  const [phone, setPhone] = useState(user.phone || "");
+  const [preferredLanguage, setPreferredLanguage] = useState(
+    user.preferred_language || ""
+  );
+  const [bio, setBio] = useState(user.bio || "");
+  const [avatarUrl, setAvatarUrl] = useState(user.avatar_url || "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiClient
+      .getAdminUser(user.id)
+      .then((fresh) => {
+        if (cancelled) return;
+        setFullName(fresh.name || user.name);
+        setEmail(fresh.email || user.email);
+        setRole(fresh.role === "admin" ? "admin" : "student");
+        setIsActive(fresh.is_active !== false);
+        setPhone(fresh.phone || "");
+        setPreferredLanguage(fresh.preferred_language || "");
+        setBio(fresh.bio || "");
+        setAvatarUrl(fresh.avatar_url || "");
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [onClose]);
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setError(null);
+    try {
+      const dataUrl = await readAvatarFile(file);
+      setAvatarUrl(dataUrl);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not load avatar.");
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!fullName.trim() || !email.trim()) {
+      setError("Name and email are required.");
+      return;
+    }
+    if (bio.length > 500) {
+      setError("Bio cannot exceed 500 characters.");
+      return;
+    }
+    const avatarErr = validateAvatarInput(avatarUrl);
+    if (avatarErr) {
+      setError(avatarErr);
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const updated = await apiClient.updateAdminUser(user.id, {
+        full_name: fullName.trim(),
+        email: email.trim(),
+        role,
+        is_active: isActive,
+        phone: phone.trim(),
+        bio: bio.trim(),
+        preferred_language: preferredLanguage.trim(),
+        avatar_url: avatarUrl.trim(),
+      });
+      onSaved({
+        ...user,
+        ...updated,
+        quizzes_taken: updated.quizzes_taken || user.quizzes_taken,
+        avg_score:
+          updated.avg_score !== null && updated.avg_score !== undefined
+            ? updated.avg_score
+            : user.avg_score,
+        last_active: updated.last_active || user.last_active,
+      });
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to update user.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="edit-user-title"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 id="edit-user-title" className="text-lg font-extrabold text-neutral-900">
+              Edit user
+            </h2>
+            <p className="mt-0.5 text-xs text-neutral-500">{user.email}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-md p-1.5 text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-700"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <div className="flex items-center gap-3">
+            {avatarUrl && !validateAvatarInput(avatarUrl) ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={avatarUrl}
+                alt={fullName}
+                className="h-12 w-12 shrink-0 rounded-full object-cover"
+              />
+            ) : (
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-sm font-bold text-white">
+                {(fullName || "U").charAt(0).toUpperCase()}
+              </span>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-50">
+                <Camera className="h-3.5 w-3.5" />
+                Upload photo
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  className="hidden"
+                  onChange={handleAvatarUpload}
+                />
+              </label>
+              {avatarUrl && (
+                <button
+                  type="button"
+                  onClick={() => setAvatarUrl("")}
+                  className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <div>
+              <label htmlFor="eu-name" className="block text-xs font-bold text-neutral-700">
+                Full name
+              </label>
+              <input
+                id="eu-name"
+                type="text"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-black focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="eu-email" className="block text-xs font-bold text-neutral-700">
+                Email
+              </label>
+              <input
+                id="eu-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-black focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="eu-role" className="block text-xs font-bold text-neutral-700">
+                Role
+              </label>
+              <select
+                id="eu-role"
+                value={role}
+                disabled={isSelf}
+                onChange={(e) => setRole(e.target.value as "admin" | "student")}
+                className="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm font-semibold text-neutral-900 focus:border-black focus:outline-none disabled:bg-neutral-100 disabled:text-neutral-400"
+              >
+                <option value="student">Student</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="eu-phone" className="block text-xs font-bold text-neutral-700">
+                Phone
+              </label>
+              <input
+                id="eu-phone"
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="Optional"
+                className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-black focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="eu-lang" className="block text-xs font-bold text-neutral-700">
+                Preferred language
+              </label>
+              <input
+                id="eu-lang"
+                type="text"
+                value={preferredLanguage}
+                onChange={(e) => setPreferredLanguage(e.target.value)}
+                placeholder="e.g. English, Hindi"
+                className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-black focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-end">
+              <label className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2">
+                <span className="text-xs font-bold text-neutral-800">
+                  Account active
+                </span>
+                <input
+                  type="checkbox"
+                  checked={isActive}
+                  disabled={isSelf}
+                  onChange={(e) => setIsActive(e.target.checked)}
+                  className="h-4 w-4 accent-black disabled:opacity-50"
+                />
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="eu-avatar" className="block text-xs font-bold text-neutral-700">
+              Avatar URL
+            </label>
+            <input
+              id="eu-avatar"
+              type="text"
+              value={avatarUrl}
+              onChange={(e) => setAvatarUrl(e.target.value)}
+              placeholder="https://..."
+              className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-black focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between">
+              <label htmlFor="eu-bio" className="block text-xs font-bold text-neutral-700">
+                Bio
+              </label>
+              <span className="text-[11px] tabular-nums text-neutral-400">
+                {bio.length}/500
+              </span>
+            </div>
+            <textarea
+              id="eu-bio"
+              rows={2}
+              maxLength={500}
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-black focus:outline-none"
+            />
+          </div>
+
+          {isSelf && (
+            <p className="text-xs text-neutral-500">
+              You cannot demote or deactivate your own admin account.
+            </p>
+          )}
+
+          {error && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+            >
+              {error}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-neutral-300 px-4 py-2 text-sm font-semibold text-neutral-700 hover:bg-neutral-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-2 rounded-xl bg-black px-5 py-2 text-sm font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-60"
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save changes"
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------- delete confirm modal ------------------------- */
+
+function DeleteUserModal({
+  user,
+  onClose,
+  onDeleted,
+}: {
+  user: AdminUserListItem;
+  onClose: () => void;
+  onDeleted: (userId: string) => void;
+}) {
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const handleDelete = async () => {
+    setDeleting(true);
+    setError(null);
+    try {
+      await apiClient.deleteAdminUser(user.id);
+      onDeleted(user.id);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to delete user.");
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-user-title"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600">
+            <Trash2 className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 id="delete-user-title" className="text-lg font-extrabold text-neutral-900">
+              Delete user
+            </h2>
+            <p className="mt-1 text-sm text-neutral-600">
+              Permanently delete <strong>{user.name}</strong> ({user.email})? This
+              action cannot be undone.
+            </p>
+          </div>
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          >
+            {error}
+          </div>
+        )}
+
+        <div className="mt-6 flex items-center justify-end gap-2.5">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={deleting}
+            className="rounded-xl border border-neutral-300 px-4 py-2 text-sm font-semibold text-neutral-700 hover:bg-neutral-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleDelete()}
+            disabled={deleting}
+            className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-60"
+          >
+            {deleting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Deleting...
+              </>
+            ) : (
+              "Delete user"
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* --------------------------- history drawer --------------------------- */
 
 function HistoryDrawer({
@@ -526,7 +984,9 @@ export default function UsersPage() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<AdminUserListItem | null>(null);
+  const [editTarget, setEditTarget] = useState<AdminUserListItem | null>(null);
   const [resetTarget, setResetTarget] = useState<AdminUserListItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminUserListItem | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
 
   const [notice, setNotice] = useState<{
@@ -578,6 +1038,40 @@ export default function UsersPage() {
     } catch (err: any) {
       // The list is unchanged, so the dropdown snaps back to the old role
       setNotice({ type: "error", text: err?.message || "Could not update the role." });
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const handleStatusToggle = async (user: AdminUserListItem) => {
+    const nextActive = user.is_active === false;
+    setSavingId(user.id);
+    setNotice(null);
+    try {
+      const updated = await apiClient.updateAdminUserStatus(user.id, nextActive);
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === user.id
+            ? {
+                ...u,
+                is_active:
+                  typeof updated.is_active === "boolean"
+                    ? updated.is_active
+                    : nextActive,
+              }
+            : u
+        )
+      );
+      setNotice({
+        type: "ok",
+        text: `${user.name} is now ${nextActive ? "active" : "suspended"}.`,
+      });
+    } catch (err: unknown) {
+      setNotice({
+        type: "error",
+        text:
+          err instanceof Error ? err.message : "Could not update user status.",
+      });
     } finally {
       setSavingId(null);
     }
@@ -739,6 +1233,7 @@ export default function UsersPage() {
                 <tr>
                   <th className="px-5 py-3.5">User</th>
                   <th className="px-5 py-3.5">Role</th>
+                  <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5">Quizzes</th>
                   <th className="px-5 py-3.5">Avg score</th>
                   <th className="px-5 py-3.5">Last active</th>
@@ -747,82 +1242,157 @@ export default function UsersPage() {
               </thead>
 
               <tbody className="divide-y divide-neutral-100">
-                {filtered.map((u) => (
-                  <tr
-                    key={u.id}
-                    onClick={() => setSelected(u)}
-                    className="cursor-pointer transition hover:bg-neutral-50"
-                  >
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-sm font-bold text-white">
-                          {u.name.trim().charAt(0).toUpperCase() || "U"}
-                        </span>
-
-                        <div className="min-w-0">
-                          <p className="truncate font-semibold text-neutral-900">
-                            {u.name}
-                            {u.id === myId && (
-                              <span className="ml-2 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-semibold text-neutral-600">
-                                You
-                              </span>
-                            )}
-                          </p>
-
-                          <p className="truncate text-neutral-500">
-                            {u.email}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <RoleSelect user={u} />
-                    </td>
-
-                    <td className="px-5 py-4 font-semibold text-neutral-900">
-                      {u.quizzes_taken}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      {u.avg_score === null ? (
-                        <span className="text-neutral-400">—</span>
-                      ) : (
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-xs font-bold ${scoreTone(
-                            u.avg_score
-                          )}`}
-                        >
-                          {formatAvg(u.avg_score)}
-                        </span>
-                      )}
-                    </td>
-
-                    <td className="px-5 py-4 text-neutral-500">
-                      {formatDate(u.last_active)}
-                    </td>
-
-                    <td
-                      className="px-5 py-4 text-right"
-                      onClick={(e) => e.stopPropagation()}
+                {filtered.map((u) => {
+                  const active = u.is_active !== false;
+                  const isSelf = u.id === myId;
+                  return (
+                    <tr
+                      key={u.id}
+                      onClick={() => setSelected(u)}
+                      className="cursor-pointer transition hover:bg-neutral-50"
                     >
-                      <button
-                        type="button"
-                        disabled={u.id === myId}
-                        onClick={() => setResetTarget(u)}
-                        title={
-                          u.id === myId
-                            ? "You cannot reset your own password here"
-                            : `Reset password for ${u.name}`
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-3">
+                          {u.avatar_url ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={u.avatar_url}
+                              alt={u.name}
+                              className="h-9 w-9 shrink-0 rounded-full object-cover"
+                            />
+                          ) : (
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-sm font-bold text-white">
+                              {u.name.trim().charAt(0).toUpperCase() || "U"}
+                            </span>
+                          )}
+
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-neutral-900">
+                              {u.name}
+                              {isSelf && (
+                                <span className="ml-2 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-semibold text-neutral-600">
+                                  You
+                                </span>
+                              )}
+                            </p>
+
+                            <p className="truncate text-neutral-500">
+                              {u.email}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <RoleSelect user={u} />
+                      </td>
+
+                      <td
+                        className="px-5 py-4"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        <KeyRound className="h-3.5 w-3.5" />
-                        Reset password
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                        <button
+                          type="button"
+                          disabled={isSelf || savingId === u.id}
+                          onClick={() => void handleStatusToggle(u)}
+                          title={
+                            isSelf
+                              ? "Cannot suspend your own account"
+                              : active
+                                ? "Click to suspend user"
+                                : "Click to activate user"
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                            active
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                              : "border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+                          }`}
+                        >
+                          {active ? (
+                            <>
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Active
+                            </>
+                          ) : (
+                            <>
+                              <Ban className="h-3.5 w-3.5" />
+                              Suspended
+                            </>
+                          )}
+                        </button>
+                      </td>
+
+                      <td className="px-5 py-4 font-semibold text-neutral-900">
+                        {u.quizzes_taken}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        {u.avg_score === null ? (
+                          <span className="text-neutral-400">—</span>
+                        ) : (
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-xs font-bold ${scoreTone(
+                              u.avg_score
+                            )}`}
+                          >
+                            {formatAvg(u.avg_score)}
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="px-5 py-4 text-neutral-500">
+                        {formatDate(u.last_active)}
+                      </td>
+
+                      <td
+                        className="px-5 py-4 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditTarget(u)}
+                            title={`Edit ${u.name}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 hover:bg-neutral-50"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isSelf}
+                            onClick={() => setResetTarget(u)}
+                            title={
+                              isSelf
+                                ? "You cannot reset your own password here"
+                                : `Reset password for ${u.name}`
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            <KeyRound className="h-3.5 w-3.5" />
+                            Password
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isSelf}
+                            onClick={() => setDeleteTarget(u)}
+                            aria-label={`Delete ${u.name}`}
+                            title={
+                              isSelf
+                                ? "You cannot delete your own account"
+                                : `Delete ${u.name}`
+                            }
+                            className="inline-flex items-center justify-center rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -896,21 +1466,56 @@ export default function UsersPage() {
                     </div>
                   </div>
 
-                  {u.id !== myId && (
-                    <div
-                      className="mt-3 flex justify-end"
-                      onClick={(e) => e.stopPropagation()}
+                  <div
+                    className="mt-3 flex flex-wrap items-center justify-between gap-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      disabled={u.id === myId || savingId === u.id}
+                      onClick={() => void handleStatusToggle(u)}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold disabled:opacity-50 ${
+                        u.is_active !== false
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          : "border-red-200 bg-red-50 text-red-700"
+                      }`}
                     >
+                      {u.is_active !== false ? "Active" : "Suspended"}
+                    </button>
+
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setResetTarget(u)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-50"
+                        onClick={() => setEditTarget(u)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-50"
                       >
-                        <KeyRound className="h-3.5 w-3.5" />
-                        Reset password
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
                       </button>
+
+                      {u.id !== myId && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setResetTarget(u)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-50"
+                          >
+                            <KeyRound className="h-3.5 w-3.5" />
+                            Password
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(u)}
+                            aria-label={`Delete ${u.name}`}
+                            className="inline-flex items-center justify-center rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-700"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
                     </div>
-                  )}
+                  </div>
                 </div>
               </li>
             ))}
@@ -930,11 +1535,60 @@ export default function UsersPage() {
         />
       )}
 
+      {editTarget && (
+        <EditUserModal
+          user={editTarget}
+          isSelf={editTarget.id === myId}
+          onClose={() => setEditTarget(null)}
+          onSaved={(updated) => {
+            setUsers((prev) =>
+              prev.map((u) => (u.id === updated.id ? updated : u))
+            );
+            if (updated.id === myId) {
+              const cur = getSession();
+              if (cur) {
+                saveSession({
+                  ...cur,
+                  user: {
+                    ...cur.user,
+                    name: updated.name,
+                    email: updated.email,
+                    role: updated.role,
+                    is_active: updated.is_active,
+                    avatar_url: updated.avatar_url,
+                    phone: updated.phone,
+                    bio: updated.bio,
+                    preferred_language: updated.preferred_language,
+                  },
+                });
+              }
+            }
+            setEditTarget(null);
+            setNotice({ type: "ok", text: `Updated ${updated.name}.` });
+          }}
+        />
+      )}
+
       {resetTarget && (
         <ResetPasswordModal
           user={resetTarget}
           onClose={() => setResetTarget(null)}
           onSuccess={(text) => setNotice({ type: "ok", text })}
+        />
+      )}
+
+      {deleteTarget && (
+        <DeleteUserModal
+          user={deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+          onDeleted={(userId) => {
+            setUsers((prev) => prev.filter((u) => u.id !== userId));
+            setDeleteTarget(null);
+            setNotice({
+              type: "ok",
+              text: `Deleted ${deleteTarget.name}.`,
+            });
+          }}
         />
       )}
     </div>

@@ -13,7 +13,11 @@ import {
   SignupRequest,
   AuthResponse,
   AuthUser,
+  ProfileUpdateRequest,
+  ChangePasswordRequest,
+  EmailChangeRequest,
   AdminUserListItem,
+  AdminUserUpdateRequest,
   AdminUserHistoryItem,
   LeaderboardPeriod,
   LeaderboardResponse,
@@ -198,6 +202,57 @@ async function request<T>(
 // Normalize authentication response
 // ---------------------------------------------------------------
 
+function normalizeUser(
+  user: any,
+  fallbackUser: Partial<AuthUser> = {},
+  fallbackRole?: string
+): AuthUser {
+  return {
+    id: String(user?.id ?? fallbackUser.id ?? ""),
+    name:
+      user?.full_name ??
+      user?.name ??
+      fallbackUser.name ??
+      fallbackUser.email?.split("@")[0] ??
+      "",
+    email: user?.email ?? fallbackUser.email ?? "",
+    role: String(
+      user?.role ?? fallbackRole ?? fallbackUser.role ?? "student"
+    ).toLowerCase() as AuthUser["role"],
+    is_active:
+      typeof user?.is_active === "boolean" ? user.is_active : true,
+    avatar_url: user?.avatar_url ?? null,
+    phone: user?.phone ?? null,
+    bio: user?.bio ?? null,
+    preferred_language: user?.preferred_language ?? null,
+    created_at: user?.created_at ?? null,
+    updated_at: user?.updated_at ?? null,
+  };
+}
+
+function normalizeAdminUser(raw: any): AdminUserListItem {
+  const u = raw?.user ?? raw;
+  return {
+    id: String(u?.id ?? ""),
+    name: u?.full_name ?? u?.name ?? "",
+    email: u?.email ?? "",
+    role: String(u?.role ?? "student").toLowerCase() as AdminUserListItem["role"],
+    is_active: typeof u?.is_active === "boolean" ? u.is_active : true,
+    avatar_url: u?.avatar_url ?? null,
+    phone: u?.phone ?? null,
+    bio: u?.bio ?? null,
+    preferred_language: u?.preferred_language ?? null,
+    created_at: String(u?.created_at ?? ""),
+    updated_at: u?.updated_at ?? null,
+    quizzes_taken: Number(u?.quizzes_taken ?? 0),
+    avg_score:
+      u?.avg_score === null || u?.avg_score === undefined
+        ? null
+        : Number(u.avg_score),
+    last_active: u?.last_active ?? null,
+  };
+}
+
 async function normalizeAuth(
   data: any,
   fallbackUser: Partial<AuthUser>
@@ -226,19 +281,7 @@ async function normalizeAuth(
 
   return {
     access_token: token,
-    user: {
-      id: String(user?.id ?? fallbackUser.id ?? ""),
-      name:
-        user?.full_name ??
-        user?.name ??
-        fallbackUser.name ??
-        fallbackUser.email?.split("@")[0] ??
-        "",
-      email: user?.email ?? fallbackUser.email ?? "",
-      role: String(
-        user?.role ?? data.role ?? "student"
-      ).toLowerCase() as AuthUser["role"],
-    },
+    user: normalizeUser(user, fallbackUser, data.role),
   };
 }
 
@@ -375,9 +418,18 @@ export const apiClient = {
     );
   },
 
-  /** Screen 2: Fetch uploaded subjects and topics */
-  getSubjects: () =>
-    request("/syllabus/subjects", {}, "Failed to fetch subjects from database"),
+  /** Screen 2: Fetch uploaded subjects and topics (optionally in target language) */
+  getSubjects: (language?: string) => {
+    const query =
+      language && language.trim()
+        ? `?language=${encodeURIComponent(language.trim())}`
+        : "";
+    return request(
+      `/syllabus/subjects${query}`,
+      {},
+      "Failed to fetch subjects from database"
+    );
+  },
 
   /** Screen 3: Supported quiz languages (no auth required) */
   getQuizLanguages: (): Promise<TutorLanguagesResponse> =>
@@ -532,14 +584,47 @@ export const apiClient = {
       {},
       "Could not load your profile"
     );
-    const u = raw.user ?? raw;
+    return normalizeUser(raw.user ?? raw);
+  },
 
-    return {
-      id: String(u.id),
-      name: u.full_name ?? u.name ?? "",
-      email: u.email,
-      role: String(u.role ?? "student").toLowerCase() as AuthUser["role"],
-    };
+  /** Auth: Update Current User Profile */
+  updateProfile: async (payload: ProfileUpdateRequest): Promise<AuthUser> => {
+    const raw = await request<any>(
+      AUTH.me,
+      { method: "PATCH", json: payload },
+      "Failed to update profile"
+    );
+    return normalizeUser(raw?.user ?? raw);
+  },
+
+  /** Auth: Change Password */
+  changePassword: (
+    payload: ChangePasswordRequest
+  ): Promise<{ status: string; message?: string }> =>
+    request<{ status: string; message?: string }>(
+      "/auth/change-password",
+      { method: "POST", json: payload },
+      "Failed to change password"
+    ),
+
+  /** Auth: Request Verified Email Change */
+  requestEmailChange: (
+    payload: EmailChangeRequest
+  ): Promise<{ status: string; message?: string }> =>
+    request<{ status: string; message?: string }>(
+      "/auth/me/email-change",
+      { method: "POST", json: payload },
+      "Failed to request email change"
+    ),
+
+  /** Auth: Confirm Verified Email Change */
+  confirmEmailChange: async (token: string): Promise<AuthUser> => {
+    const raw = await request<any>(
+      "/auth/me/confirm-email-change",
+      { method: "POST", json: { token } },
+      "Failed to verify email change"
+    );
+    return normalizeUser(raw?.user ?? raw);
   },
 
   /** Auth: Logout */
@@ -625,8 +710,20 @@ export const apiClient = {
   },
 
   /** Admin: List All Users */
-  getAdminUsers: (): Promise<AdminUserListItem[]> =>
-    request<AdminUserListItem[]>("/admin/users", {}, "Failed to load users"),
+  getAdminUsers: async (): Promise<AdminUserListItem[]> => {
+    const list = await request<any[]>("/admin/users", {}, "Failed to load users");
+    return Array.isArray(list) ? list.map(normalizeAdminUser) : [];
+  },
+
+  /** Admin: Get Single User Details */
+  getAdminUser: async (userId: string): Promise<AdminUserListItem> => {
+    const raw = await request<any>(
+      `/admin/users/${encodeURIComponent(userId)}`,
+      {},
+      "Failed to load user details"
+    );
+    return normalizeAdminUser(raw);
+  },
 
   /** Admin: Quiz History for One User */
   getAdminUserHistory: (userId: string): Promise<AdminUserHistoryItem[]> =>
@@ -653,6 +750,40 @@ export const apiClient = {
       `/admin/users/${encodeURIComponent(userId)}/role`,
       { method: "PATCH", json: { role } },
       "Failed to update role"
+    ),
+
+  /** Admin: Edit User Details */
+  updateAdminUser: async (
+    userId: string,
+    payload: AdminUserUpdateRequest
+  ): Promise<AdminUserListItem> => {
+    const raw = await request<any>(
+      `/admin/users/${encodeURIComponent(userId)}`,
+      { method: "PATCH", json: payload },
+      "Failed to update user"
+    );
+    return normalizeAdminUser(raw);
+  },
+
+  /** Admin: Suspend / Activate User */
+  updateAdminUserStatus: async (
+    userId: string,
+    is_active: boolean
+  ): Promise<AdminUserListItem> => {
+    const raw = await request<any>(
+      `/admin/users/${encodeURIComponent(userId)}/status`,
+      { method: "PATCH", json: { is_active } },
+      "Failed to update user status"
+    );
+    return normalizeAdminUser(raw);
+  },
+
+  /** Admin: Delete User */
+  deleteAdminUser: (userId: string): Promise<void> =>
+    request<void>(
+      `/admin/users/${encodeURIComponent(userId)}`,
+      { method: "DELETE" },
+      "Failed to delete user"
     ),
 
   /** Admin: Reset any user's password */
