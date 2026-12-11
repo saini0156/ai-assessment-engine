@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "@/lib/api";
+import { getSession } from "@/lib/session";
 import { TutorExplainResponse, TutorLanguage } from "@/types";
 import { MathText } from "@/components/ui/MathText";
 import {
@@ -127,7 +128,10 @@ export function TutorModal({
 
   const fetchReply = useCallback(
     async (isCancelled: () => boolean) => {
-      const startLanguage = initialLanguage?.trim() || "Auto";
+      const startLanguage =
+        initialLanguage?.trim() ||
+        getSession()?.user?.preferred_language?.trim() ||
+        "Auto";
 
       sessionRef.current += 1;
       setLoading(true);
@@ -147,7 +151,7 @@ export function TutorModal({
           selected_option: selectedOption,
           correct_option: correctOption,
           explanation,
-          ...(startLanguage !== "Auto" ? { language: startLanguage } : {}),
+          language: startLanguage,
         });
         if (!isCancelled()) setData(res);
       } catch (err: any) {

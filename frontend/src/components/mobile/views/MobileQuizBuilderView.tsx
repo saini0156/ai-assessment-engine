@@ -13,7 +13,7 @@ import {
   LockKeyhole,
 } from "lucide-react";
 import { apiClient, ApiError } from "@/lib/api";
-import { getSession } from "@/lib/session";
+import { getSession, saveSession } from "@/lib/session";
 import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
 import type { TutorLanguage } from "@/types";
 import {
@@ -58,6 +58,7 @@ function MobileQuizBuilderInner() {
   const [language, setLanguage] = useState("Auto");
   const [useCustomLanguage, setUseCustomLanguage] = useState(false);
   const [customLanguage, setCustomLanguage] = useState("");
+  const [langInitialized, setLangInitialized] = useState(false);
 
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,52 +68,128 @@ function MobileQuizBuilderInner() {
     subject: searchParams.get("subject"),
     topic: searchParams.get("topic"),
   });
+  const subjectRef = useRef("");
+  const topicRef = useRef("");
+  const userChangedLang = useRef(false);
 
-  const topics = useMemo(
-    () => entries.find((e) => e.name === subject)?.topics ?? [],
+  useEffect(() => {
+    subjectRef.current = subject;
+    topicRef.current = topic;
+  }, [subject, topic]);
+
+  const selectedEntry = useMemo(
+    () => entries.find((e) => e.name === subject),
     [entries, subject]
+  );
+  const topicDetails = useMemo(
+    () => selectedEntry?.details ?? [],
+    [selectedEntry]
   );
 
   useEffect(() => {
     let cancelled = false;
-    apiClient
-      .getSubjects()
-      .then((raw) => {
+
+    const applyPreferred = (pref: string, list: TutorLanguage[]) => {
+      const clean = pref.trim();
+      if (!clean || clean === "Auto") {
+        setUseCustomLanguage(false);
+        setLanguage("Auto");
+        return;
+      }
+      const listed = list.find(
+        (l) => l.code.toLowerCase() === clean.toLowerCase()
+      );
+      if (listed) {
+        setUseCustomLanguage(false);
+        setLanguage(listed.code);
+      } else {
+        setUseCustomLanguage(true);
+        setCustomLanguage(clean);
+      }
+    };
+
+    (async () => {
+      let langList = FALLBACK_LANGUAGES;
+      try {
+        const res = await apiClient.getQuizLanguages();
         if (cancelled) return;
-        const list = normalizeSubjects(raw);
-        setEntries(list);
-        const { subject: s, topic: t } = initialParams.current;
-        const match = list.find((e) => e.name === s) ?? list[0];
-        if (match) {
-          setSubject(match.name);
-          setTopic(t && match.topics.includes(t) ? t : (match.topics[0] ?? ""));
+        if (res.languages?.length) {
+          langList = res.languages;
+          setLanguages(res.languages);
         }
-      })
-      .catch((err: any) => {
-        if (!cancelled) setError(err?.message || "Failed to load subjects");
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingSubjects(false);
-      });
+        setAllowCustomLanguage(!!res.supports_custom_language);
+      } catch {
+        /* keep fallback */
+      }
+
+      const session = getSession();
+      let pref = session?.user?.preferred_language?.trim() || "Auto";
+
+      if (session?.access_token) {
+        try {
+          const me = await apiClient.getMe();
+          if (cancelled) return;
+          const latest = getSession();
+          if (latest) saveSession({ ...latest, user: me });
+          pref = me.preferred_language?.trim() || "Auto";
+        } catch {
+          /* keep cached session pref */
+        }
+      }
+
+      if (!cancelled && !userChangedLang.current) {
+        applyPreferred(pref, langList);
+      }
+      if (!cancelled) setLangInitialized(true);
+    })();
+
     return () => {
       cancelled = true;
     };
   }, []);
 
+  const activeLanguage = useCustomLanguage
+    ? customLanguage.trim() || "Auto"
+    : language;
+
   useEffect(() => {
+    if (!langInitialized) return;
     let cancelled = false;
-    apiClient
-      .getQuizLanguages()
-      .then((res) => {
-        if (cancelled) return;
-        if (res.languages?.length) setLanguages(res.languages);
-        setAllowCustomLanguage(!!res.supports_custom_language);
-      })
-      .catch(() => {});
+
+    const timer = setTimeout(() => {
+      setLoadingSubjects(true);
+      apiClient
+        .getSubjects(activeLanguage)
+        .then((raw) => {
+          if (cancelled) return;
+          const list = normalizeSubjects(raw);
+          setEntries(list);
+
+          const curSubject = subjectRef.current || initialParams.current.subject;
+          const curTopic = topicRef.current || initialParams.current.topic;
+          const match = list.find((e) => e.name === curSubject) ?? list[0];
+          if (match) {
+            setSubject(match.name);
+            setTopic(
+              curTopic && match.topics.includes(curTopic)
+                ? curTopic
+                : (match.topics[0] ?? "")
+            );
+          }
+        })
+        .catch((err: any) => {
+          if (!cancelled) setError(err?.message || "Failed to load subjects");
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingSubjects(false);
+        });
+    }, useCustomLanguage ? 350 : 0);
+
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, []);
+  }, [langInitialized, activeLanguage, useCustomLanguage]);
 
   const handleSubjectChange = (name: string) => {
     setSubject(name);
@@ -178,7 +255,9 @@ function MobileQuizBuilderInner() {
             Building your quiz
           </h2>
           <p className="mt-1 max-w-xs text-xs tabular-nums text-slate-600">
-            {subject} · {topic} · {count} {difficulty} questions
+            {selectedEntry?.displayName || subject} ·{" "}
+            {topicDetails.find((d) => d.name === topic)?.displayName || topic} ·{" "}
+            {count} {difficulty} questions
           </p>
 
           <div className="mt-7 w-full max-w-xs space-y-2.5 rounded-2xl border border-slate-900/[0.08] bg-white p-4">
@@ -240,7 +319,10 @@ function MobileQuizBuilderInner() {
                   id="m-subject"
                   icon={<BookOpen className="h-4 w-4" strokeWidth={1.6} />}
                   value={subject}
-                  options={entries.map((e) => ({ value: e.name, label: e.name }))}
+                  options={entries.map((e) => ({
+                    value: e.name,
+                    label: e.displayName,
+                  }))}
                   onChange={handleSubjectChange}
                   disabled={loadingSubjects || entries.length === 0}
                   placeholder={
@@ -264,9 +346,12 @@ function MobileQuizBuilderInner() {
                   id="m-topic"
                   icon={<Layers className="h-4 w-4" strokeWidth={1.6} />}
                   value={topic}
-                  options={topics.map((t) => ({ value: t, label: t }))}
+                  options={topicDetails.map((d) => ({
+                    value: d.name,
+                    label: d.displayName,
+                  }))}
                   onChange={setTopic}
-                  disabled={loadingSubjects || topics.length === 0}
+                  disabled={loadingSubjects || topicDetails.length === 0}
                   placeholder="No topics available"
                   triggerClassName="h-11"
                 />
@@ -384,6 +469,7 @@ function MobileQuizBuilderInner() {
                       : []),
                   ]}
                   onChange={(val) => {
+                    userChangedLang.current = true;
                     if (val === CUSTOM_LANGUAGE) {
                       setUseCustomLanguage(true);
                     } else {
@@ -399,7 +485,10 @@ function MobileQuizBuilderInner() {
                 <input
                   type="text"
                   value={customLanguage}
-                  onChange={(e) => setCustomLanguage(e.target.value)}
+                  onChange={(e) => {
+                    userChangedLang.current = true;
+                    setCustomLanguage(e.target.value);
+                  }}
                   maxLength={40}
                   placeholder="Dutch, Turkish"
                   className="mt-2 h-11 w-full rounded-xl border border-slate-900/10 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none"

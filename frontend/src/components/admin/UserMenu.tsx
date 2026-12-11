@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, LayoutDashboard, LogOut } from "lucide-react";
+import { ChevronDown, LayoutDashboard, LogOut, User } from "lucide-react";
 import { getSession, clearSession } from "@/lib/session";
 import { apiClient } from "@/lib/api";
 import type { AuthUser } from "@/types";
@@ -14,9 +14,12 @@ export default function UserMenu() {
   const [open, setOpen] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
 
-  // Read the session after mount (avoids hydration mismatch)
+  // Read the session after mount and stay synced on profile updates
   useEffect(() => {
-    setUser(getSession()?.user ?? null);
+    const sync = () => setUser(getSession()?.user ?? null);
+    sync();
+    window.addEventListener("mm-session-updated", sync);
+    return () => window.removeEventListener("mm-session-updated", sync);
   }, []);
 
   // Close when clicking outside
@@ -57,9 +60,18 @@ export default function UserMenu() {
         onClick={() => setOpen((o) => !o)}
         className="flex items-center gap-2.5 rounded-full border border-neutral-200 bg-white py-1.5 pl-1.5 pr-3 transition hover:border-neutral-400"
       >
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black text-sm font-bold text-white">
-          {user.name.charAt(0).toUpperCase()}
-        </span>
+        {user.avatar_url ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={user.avatar_url}
+            alt={user.name}
+            className="h-9 w-9 shrink-0 rounded-full object-cover"
+          />
+        ) : (
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black text-sm font-bold text-white">
+            {user.name.charAt(0).toUpperCase()}
+          </span>
+        )}
         <span className="text-sm font-semibold text-neutral-900">{user.name}</span>
         <ChevronDown
           className={`h-4 w-4 text-neutral-500 transition ${open ? "rotate-180" : ""}`}
@@ -68,6 +80,14 @@ export default function UserMenu() {
 
       {open && (
         <div className="absolute right-0 z-50 mt-2 w-52 overflow-hidden rounded-xl border border-neutral-200 bg-white py-1 shadow-lg">
+          <Link
+            href="/profile"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
+          >
+            <User className="h-4 w-4" />
+            Profile
+          </Link>
           {user.role === "admin" && (
             <Link
               href="/admin"

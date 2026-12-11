@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trophy,
+  User,
 } from "lucide-react";
 import { clearSession, getSession } from "@/lib/session";
 import { apiClient } from "@/lib/api";
@@ -43,11 +44,17 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Re-read the session on every page change (so it updates right after login)
+  // Re-read the session on every page change or profile update
   useEffect(() => {
     setSession(getSession());
     setMenuOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    const sync = () => setSession(getSession());
+    window.addEventListener("mm-session-updated", sync);
+    return () => window.removeEventListener("mm-session-updated", sync);
+  }, []);
 
   // Close the account menu on outside click or Esc
   useEffect(() => {
@@ -67,8 +74,8 @@ export function Navbar() {
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href === "/quiz/new" ? "/quiz" : href);
 
-  // Hidden on login, signup, forgot/reset password, the quiz builder (/quiz/new) and the test player (/quiz/<id>)
-  if (/^\/(login|signup|forgot-password|reset-password)$|^\/quiz\/[^/]+$/.test(pathname)) return null;
+  // Hidden on login, signup, forgot/reset/verify password/email, the quiz builder (/quiz/new) and the test player (/quiz/<id>)
+  if (/^\/(login|signup|forgot-password|reset-password|verify-email)$|^\/quiz\/[^/]+$/.test(pathname)) return null;
 
   // Desktop only: transparent on home before scrolling
   const transparent = isHome && !scrolled;
@@ -189,9 +196,18 @@ export function Navbar() {
                   onClick={() => setMenuOpen((o) => !o)}
                   aria-label="Account menu"
                   aria-expanded={menuOpen}
-                  className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold transition-colors ${avatarColor}`}
+                  className={`flex h-10 w-10 items-center justify-center overflow-hidden rounded-full text-sm font-bold transition-colors ${avatarColor}`}
                 >
-                  {initial}
+                  {session.user.avatar_url ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={session.user.avatar_url}
+                      alt={session.user.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    initial
+                  )}
                 </button>
 
                 {menuOpen && (
@@ -202,6 +218,16 @@ export function Navbar() {
                       </p>
                       <p className="truncate text-xs text-stone-500">{session.user.email}</p>
                     </div>
+
+                    {/* Profile & Account */}
+                    <Link
+                      href="/profile"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50"
+                    >
+                      <User className="h-4 w-4" />
+                      My profile
+                    </Link>
 
                     {/* Past quiz attempts */}
                     <Link

@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
+import { getSession } from "@/lib/session";
 import { MathText } from "@/components/ui/MathText";
 import { MobileDropdown } from "@/components/mobile/MobileDropdown";
 import type { TutorExplainResponse, TutorLanguage } from "@/types";
@@ -122,7 +123,10 @@ export function MobileTutorSheet({
 
   const fetchReply = useCallback(
     async (isCancelled: () => boolean) => {
-      const startLanguage = initialLanguage?.trim() || "Auto";
+      const startLanguage =
+        initialLanguage?.trim() ||
+        getSession()?.user?.preferred_language?.trim() ||
+        "Auto";
       sessionRef.current += 1;
       setLoading(true);
       setError(null);
@@ -141,7 +145,7 @@ export function MobileTutorSheet({
           selected_option: selectedOption,
           correct_option: correctOption,
           explanation,
-          ...(startLanguage !== "Auto" ? { language: startLanguage } : {}),
+          language: startLanguage,
         });
         if (!isCancelled()) setData(res);
       } catch (err: any) {

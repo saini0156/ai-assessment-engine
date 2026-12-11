@@ -18,6 +18,7 @@ import {
   Loader2,
   LogIn,
   LogOut,
+  Pencil,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -27,7 +28,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { apiClient, ApiError } from "@/lib/api";
-import { clearSession, getSession } from "@/lib/session";
+import { clearSession, getSession, saveSession } from "@/lib/session";
 import { getResultLocally } from "@/lib/resultsCache";
 import { MathText } from "@/components/ui/MathText";
 import {
@@ -110,6 +111,18 @@ export function MobileProfileView() {
 
     setLoading(true);
     setHistoryError(null);
+
+    apiClient
+      .getMe()
+      .then((me) => {
+        const current = getSession();
+        if (current) {
+          saveSession({ ...current, user: me });
+        }
+        setUser(me);
+      })
+      .catch(() => {});
+
     apiClient
       .getMyQuizHistory()
       .then((items) => setHistory(Array.isArray(items) ? items : []))
@@ -282,11 +295,20 @@ export function MobileProfileView() {
         {/* Frosted Glass Account Card */}
         {user ? (
           <div className="rounded-2xl border border-white/80 bg-white/80 p-4 shadow-[0_8px_28px_rgba(15,23,42,0.06)] backdrop-blur-xl">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center justify-between gap-2.5">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-slate-700 text-base font-semibold text-white">
-                  {user.name.charAt(0).toUpperCase()}
-                </span>
+                {user.avatar_url ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={user.avatar_url}
+                    alt={user.name}
+                    className="h-12 w-12 shrink-0 rounded-2xl object-cover shadow-sm"
+                  />
+                ) : (
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-slate-700 text-base font-semibold text-white">
+                    {user.name.charAt(0).toUpperCase()}
+                  </span>
+                )}
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-slate-900">
                     {user.name}
@@ -295,15 +317,39 @@ export function MobileProfileView() {
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-medium text-rose-700"
-              >
-                <LogOut className="h-3 w-3" strokeWidth={1.6} />
-                Log out
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Link
+                  href="/profile"
+                  aria-label="Edit profile"
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-900/10 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                >
+                  <Pencil className="h-3 w-3" strokeWidth={1.6} />
+                  Edit
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-medium text-rose-700"
+                >
+                  <LogOut className="h-3 w-3" strokeWidth={1.6} />
+                  Log out
+                </button>
+              </div>
             </div>
+
+            {(user.bio || user.phone || user.preferred_language) && (
+              <div className="mt-3 space-y-1.5 border-t border-slate-900/[0.06] pt-2.5 text-xs text-slate-600">
+                {user.bio && (
+                  <p className="line-clamp-2 leading-relaxed">{user.bio}</p>
+                )}
+                <div className="flex flex-wrap gap-2 text-[11px] text-slate-500">
+                  {user.phone && <span>Phone: {user.phone}</span>}
+                  {user.preferred_language && (
+                    <span>Language: {user.preferred_language}</span>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div className="rounded-2xl border border-white/80 bg-white/85 p-6 text-center shadow-[0_8px_28px_rgba(15,23,42,0.06)] backdrop-blur-xl">

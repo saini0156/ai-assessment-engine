@@ -87,8 +87,8 @@ export function MobileLeaderboardView() {
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
-  const topics = useMemo(
-    () => entries.find((e) => e.name === subject)?.topics ?? [],
+  const topicDetails = useMemo(
+    () => entries.find((e) => e.name === subject)?.details ?? [],
     [entries, subject]
   );
 
@@ -205,7 +205,10 @@ export function MobileLeaderboardView() {
             <MobileDropdown
               ariaLabel="Select subject"
               value={subject}
-              options={entries.map((e) => ({ value: e.name, label: e.name }))}
+              options={entries.map((e) => ({
+                value: e.name,
+                label: e.displayName,
+              }))}
               onChange={(next) => {
                 setSubject(next);
                 setTopic(entries.find((x) => x.name === next)?.topics[0] ?? "");
@@ -218,9 +221,12 @@ export function MobileLeaderboardView() {
             <MobileDropdown
               ariaLabel="Select topic"
               value={topic}
-              options={topics.map((t) => ({ value: t, label: t }))}
+              options={topicDetails.map((d) => ({
+                value: d.name,
+                label: d.displayName,
+              }))}
               onChange={setTopic}
-              disabled={topics.length === 0}
+              disabled={topicDetails.length === 0}
               placeholder="Topic"
               triggerClassName="h-10 bg-white"
               minMenuWidth={240}

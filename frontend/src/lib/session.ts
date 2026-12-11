@@ -5,6 +5,9 @@ const KEY = "quizpro_session";
 export function saveSession(data: AuthResponse) {
   try {
     localStorage.setItem(KEY, JSON.stringify(data));
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("mm-session-updated"));
+    }
   } catch {
     /* storage unavailable: ignore */
   }
@@ -22,6 +25,9 @@ export function getSession(): AuthResponse | null {
 export function clearSession() {
   try {
     localStorage.removeItem(KEY);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("mm-session-updated"));
+    }
   } catch {
     /* ignore */
   }

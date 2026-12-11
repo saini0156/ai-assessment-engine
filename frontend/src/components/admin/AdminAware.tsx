@@ -8,6 +8,8 @@ const MOBILE_APP_PREFIXES = [
   "/register",
   "/forgot-password",
   "/reset-password",
+  "/profile",
+  "/verify-email",
   "/quiz",
   "/leaderboard",
   "/history",

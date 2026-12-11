@@ -24,7 +24,13 @@ export default function SubjectsPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = [...subjects].reverse(); // newest first
-    return q ? list.filter((s) => s.name.toLowerCase().includes(q)) : list;
+    return q
+      ? list.filter(
+          (s) =>
+            s.name.toLowerCase().includes(q) ||
+            s.displayName.toLowerCase().includes(q)
+        )
+      : list;
   }, [subjects, query]);
 
   return (
@@ -76,7 +82,7 @@ export default function SubjectsPage() {
                 aria-expanded={open}
                 className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-neutral-50"
               >
-                <span className="truncate text-base font-bold text-neutral-900">{s.name}</span>
+                <span className="truncate text-base font-bold text-neutral-900">{s.displayName}</span>
                 <span className="flex shrink-0 items-center gap-3">
                   <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
                     {s.topics.length} {s.topics.length === 1 ? "topic" : "topics"}
@@ -93,9 +99,9 @@ export default function SubjectsPage() {
                   <ul className="grid gap-3 md:grid-cols-2">
                     {s.details.map((d) => (
                       <li key={d.id + d.name} className="rounded-xl border border-neutral-200 bg-white p-4">
-                        <p className="text-sm font-bold text-neutral-900">{d.name}</p>
-                        {d.summary && (
-                          <p className="mt-1 text-xs leading-relaxed text-neutral-600">{d.summary}</p>
+                        <p className="text-sm font-bold text-neutral-900">{d.displayName}</p>
+                        {d.displaySummary && (
+                          <p className="mt-1 text-xs leading-relaxed text-neutral-600">{d.displaySummary}</p>
                         )}
                         {d.subtopics.length > 0 && (
                           <div className="mt-2 flex flex-wrap gap-1.5">

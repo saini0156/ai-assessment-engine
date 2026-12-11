@@ -137,6 +137,32 @@ export interface AuthUser {
   name: string;
   email: string;
   role?: UserRole;
+  is_active?: boolean;
+  avatar_url?: string | null;
+  phone?: string | null;
+  bio?: string | null;
+  preferred_language?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface ProfileUpdateRequest {
+  full_name?: string;
+  phone?: string;
+  bio?: string;
+  preferred_language?: string;
+  avatar_url?: string;
+}
+
+export interface ChangePasswordRequest {
+  current_password: string;
+  new_password: string;
+  confirm_password: string;
+}
+
+export interface EmailChangeRequest {
+  new_email: string;
+  current_password?: string;
 }
 
 export interface LoginRequest {
@@ -162,10 +188,27 @@ export interface AdminUserListItem {
   name: string;
   email: string;
   role: UserRole;
+  is_active?: boolean;
+  avatar_url?: string | null;
+  phone?: string | null;
+  bio?: string | null;
+  preferred_language?: string | null;
   created_at: string;
+  updated_at?: string | null;
   quizzes_taken: number;
   avg_score: number | null;
   last_active: string | null;
+}
+
+export interface AdminUserUpdateRequest {
+  full_name?: string;
+  email?: string;
+  role?: "admin" | "student";
+  is_active?: boolean;
+  phone?: string;
+  bio?: string;
+  preferred_language?: string;
+  avatar_url?: string;
 }
 
 export interface AdminUserHistoryItem {
