@@ -194,8 +194,12 @@ def get_user_by_email(db: Session, email: str) -> Optional[User]:
         user = db.query(User).filter(User.email == clean_email).first()
         if user:
             return user
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Database lookup failed in get_user_by_email for %s: %s", clean_email, exc)
+        try:
+            db.rollback()
+        except Exception:
+            pass
     
     # Check in-memory store
     if clean_email in _in_memory_users:
@@ -609,9 +613,11 @@ def request_password_reset(db: Session, email: str) -> bool:
     user = get_user_by_email(db, email)
     if not user:
         # Don't reveal if email exists or not
+        logger.info("Password reset skipped (email not registered or DB lookup unavailable): %s", email)
         return True
-    
+
     if not user.is_active:
+        logger.info("Password reset skipped (inactive account): %s", user.email)
         return True
     
     try:

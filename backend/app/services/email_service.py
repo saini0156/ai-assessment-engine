@@ -96,13 +96,23 @@ def _send_via_webhook(
             follow_redirects=True,
         )
         if 200 <= response.status_code < 300:
+            content_type = response.headers.get("content-type", "").lower() if hasattr(response, "headers") else ""
+            body_preview = (response.text or "").strip()[:300]
+            if "text/html" in content_type or body_preview.lower().startswith(("<!doctype", "<html")):
+                logger.error(
+                    "Email webhook returned HTML instead of JSON for %s (check Apps Script 'Who has access: Anyone'): %s",
+                    to_email,
+                    body_preview,
+                )
+                return False
             try:
                 data = response.json()
                 if isinstance(data, dict) and data.get("ok") is False:
                     logger.error("Email webhook rejected delivery for %s: %s", to_email, data.get("error", data))
                     return False
             except ValueError:
-                pass
+                logger.error("Email webhook returned non-JSON response for %s: %s", to_email, body_preview)
+                return False
             logger.info("Sent email via HTTPS webhook to %s (status=%s)", to_email, response.status_code)
             return True
 
