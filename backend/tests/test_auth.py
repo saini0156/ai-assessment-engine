@@ -445,10 +445,11 @@ def test_email_service_apps_script_webhook_fallback(monkeypatch):
     calls = []
 
     class FakeResponse:
-        def __init__(self, status_code=200, text="{}", json_data=None):
+        def __init__(self, status_code=200, text="{}", json_data=None, headers=None):
             self.status_code = status_code
             self.text = text
             self._json = json_data
+            self.headers = headers or {"content-type": "application/json"}
 
         def json(self):
             if self._json is None:
@@ -476,3 +477,15 @@ def test_email_service_apps_script_webhook_fallback(monkeypatch):
     assert calls[1]["json"]["to"] == "otherstudent@gmail.com"
     assert calls[1]["json"]["secret"] == "super_webhook_secret"
     assert "https://quizpro.example.com/reset-password?token=tok_xyz" in calls[1]["json"]["html"]
+
+    # If Google Apps Script returns an HTML login page (wrong deployment access), treat as failure
+    monkeypatch.setattr(settings, "RESEND_API_KEY", "")
+    monkeypatch.setattr(
+        "app.services.email_service.httpx.post",
+        lambda *a, **kw: FakeResponse(
+            status_code=200,
+            text="<!DOCTYPE html><html>Sign in</html>",
+            headers={"content-type": "text/html"},
+        ),
+    )
+    assert send_password_reset_email("otherstudent@gmail.com", "tok_xyz") is False
