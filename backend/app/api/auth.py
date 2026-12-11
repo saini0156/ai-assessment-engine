@@ -13,6 +13,10 @@ from app.models.schemas import (
     GoogleLoginRequest,
     AuthTokenResponse,
     UserProfileResponse,
+    UserProfileUpdateRequest,
+    ChangePasswordRequest,
+    EmailChangeRequest,
+    EmailChangeConfirmRequest,
     UserResponse,
     AuthLogoutResponse
 )
@@ -30,6 +34,10 @@ from app.services.auth_service import (
     reset_password_with_token,
     admin_reset_password,
     manager_set_password,
+    update_own_profile,
+    change_own_password,
+    request_email_change,
+    confirm_email_change,
     get_current_admin,
     get_current_user_manager
 )
@@ -92,6 +100,30 @@ class ManagerSetPasswordResponse(BaseModel):
     message: str = "Password has been set successfully for the student."
 
 
+class EmailChangeInitiateResponse(BaseModel):
+    status: str = "success"
+    message: str
+    pending_email: str
+
+
+def _user_to_response(user: User) -> UserResponse:
+    """Serialize a User ORM object into UserResponse consistently."""
+    return UserResponse(
+        id=user.id,
+        full_name=user.full_name,
+        name=user.full_name,
+        email=user.email,
+        role=user.role,
+        is_active=user.is_active,
+        avatar_url=getattr(user, "avatar_url", None),
+        phone=getattr(user, "phone", None),
+        bio=getattr(user, "bio", None),
+        preferred_language=getattr(user, "preferred_language", None),
+        created_at=str(user.created_at) if user.created_at else None,
+        updated_at=str(user.updated_at) if getattr(user, "updated_at", None) else None,
+    )
+
+
 @router.post(
     "/signup",
     response_model=AuthTokenResponse,
@@ -125,14 +157,7 @@ def signup(
     return AuthTokenResponse(
         access_token=access_token,
         token_type="bearer",
-        user=UserResponse(
-            id=user.id,
-            full_name=user.full_name,
-            email=user.email,
-            role=user.role,
-            is_active=user.is_active,
-            created_at=str(user.created_at) if user.created_at else None
-        )
+        user=_user_to_response(user),
     )
 
 
@@ -174,14 +199,7 @@ def login(
     return AuthTokenResponse(
         access_token=access_token,
         token_type="bearer",
-        user=UserResponse(
-            id=user.id,
-            full_name=user.full_name,
-            email=user.email,
-            role=user.role,
-            is_active=user.is_active,
-            created_at=str(user.created_at) if user.created_at else None
-        )
+        user=_user_to_response(user),
     )
 
 
@@ -214,14 +232,7 @@ def google_login(
     return AuthTokenResponse(
         access_token=access_token,
         token_type="bearer",
-        user=UserResponse(
-            id=user.id,
-            full_name=user.full_name,
-            email=user.email,
-            role=user.role,
-            is_active=user.is_active,
-            created_at=str(user.created_at) if user.created_at else None
-        )
+        user=_user_to_response(user),
     )
 
 
@@ -239,14 +250,92 @@ def get_me(
     """
     return UserProfileResponse(
         status="success",
-        user=UserResponse(
-            id=current_user.id,
-            full_name=current_user.full_name,
-            email=current_user.email,
-            role=current_user.role,
-            is_active=current_user.is_active,
-            created_at=str(current_user.created_at) if current_user.created_at else None
-        )
+        user=_user_to_response(current_user),
+    )
+
+
+@router.patch(
+    "/me",
+    response_model=UserProfileResponse,
+    summary="Update current user's profile"
+)
+@router.put(
+    "/me",
+    response_model=UserProfileResponse,
+    include_in_schema=False,
+)
+def update_me(
+    payload: UserProfileUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Allow an authenticated user to update their name, avatar, phone, bio, and quiz language."""
+    updated = update_own_profile(db, current_user, payload)
+    return UserProfileResponse(
+        status="success",
+        user=_user_to_response(updated),
+    )
+
+
+@router.post(
+    "/change-password",
+    summary="Change current authenticated user's password"
+)
+def change_password(
+    payload: ChangePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Verify current password and update to a new strong password."""
+    change_own_password(
+        db,
+        current_user,
+        payload.current_password,
+        payload.new_password,
+        payload.confirm_password,
+    )
+    return {"status": "success", "message": "Password updated successfully."}
+
+
+@router.post(
+    "/me/email-change",
+    response_model=EmailChangeInitiateResponse,
+    summary="Request verified email address change"
+)
+def initiate_email_change(
+    payload: EmailChangeRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Send a verification link/token to the user's new email address before updating."""
+    pending = request_email_change(
+        db,
+        current_user,
+        payload.new_email,
+        payload.current_password,
+    )
+    return EmailChangeInitiateResponse(
+        status="success",
+        message=f"Verification email sent to {pending}.",
+        pending_email=pending,
+    )
+
+
+@router.post(
+    "/me/confirm-email-change",
+    response_model=UserProfileResponse,
+    summary="Confirm verified email address change"
+)
+def complete_email_change(
+    payload: EmailChangeConfirmRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Confirm pending email change using the verification token sent to the new address."""
+    updated = confirm_email_change(db, current_user, payload.token)
+    return UserProfileResponse(
+        status="success",
+        user=_user_to_response(updated),
     )
 
 

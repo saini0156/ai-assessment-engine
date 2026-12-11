@@ -317,3 +317,53 @@ def send_welcome_email(to_email: str, full_name: str) -> bool:
         subject="Welcome to QuizPro AI!",
         html_body=html_body,
     )
+
+
+def send_email_change_verification_email(to_email: str, token: str, full_name: str = "") -> bool:
+    """Send verification email when a user requests to update their email address."""
+    base_url = settings.FRONTEND_URL.rstrip("/")
+    verify_link = f"{base_url}/verify-email?token={quote(token, safe='')}"
+    safe_link = html.escape(verify_link, quote=True)
+    safe_name = html.escape(full_name or "there")
+    safe_token = html.escape(token)
+
+    html_body = f"""<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
+    <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; border-radius: 12px 12px 0 0; text-align: center;">
+        <h1 style="color: white; margin: 0; font-size: 24px;">QuizPro AI</h1>
+    </div>
+    <div style="background: #f9fafb; padding: 30px; border-radius: 0 0 12px 12px; border: 1px solid #e5e7eb; border-top: none;">
+        <h2 style="color: #1f2937; margin-top: 0;">Confirm Your New Email Address</h2>
+        <p style="color: #4b5563;">Hi <strong>{safe_name}</strong>, click below to confirm changing your QuizPro AI email address to this address:</p>
+        <div style="text-align: center; margin: 28px 0;">
+            <a href="{safe_link}" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 14px 28px; border-radius: 8px; text-decoration: none; font-weight: 600; display: inline-block;">
+                Confirm New Email
+            </a>
+        </div>
+        <p style="color: #6b7280; font-size: 14px;">
+            Verification token (if prompted in app): <code>{safe_token}</code>
+        </p>
+        <p style="color: #9ca3af; font-size: 13px; margin: 0;">
+            This verification expires in <strong>1 hour</strong>. If you didn't request this change, ignore this email.
+        </p>
+    </div>
+</body>
+</html>"""
+
+    text_body = (
+        "Confirm Your New Email Address - QuizPro AI\n\n"
+        f"Verify using link: {verify_link}\n\n"
+        f"Or use verification token: {token}\n\n"
+        "Expires in 1 hour.\n"
+    )
+    return _dispatch_email(
+        to_email=to_email,
+        subject="Verify Your New Email Address - QuizPro AI",
+        html_body=html_body,
+        text_body=text_body,
+    )

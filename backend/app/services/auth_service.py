@@ -410,9 +410,18 @@ def get_or_create_google_user(db: Session, google_info: dict) -> User:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="User account is deactivated. Please contact an administrator."
             )
+        picture = google_info.get("picture")
+        if picture and not getattr(user, "avatar_url", None):
+            try:
+                user.avatar_url = str(picture)[:2048]
+                db.commit()
+                db.refresh(user)
+            except Exception:
+                db.rollback()
         return user
 
     full_name = google_info.get("name") or google_info.get("given_name") or email.split("@")[0].capitalize()
+    picture = google_info.get("picture")
     random_password = secrets.token_urlsafe(32)
     hashed = hash_password(random_password)
     user_id = str(uuid.uuid4())
@@ -425,6 +434,7 @@ def get_or_create_google_user(db: Session, google_info: dict) -> User:
         hashed_password=hashed,
         role="student",
         is_active=True,
+        avatar_url=str(picture)[:2048] if picture else None,
         created_at=now,
     )
 
@@ -772,3 +782,181 @@ def manager_set_password(db: Session, target_user_id: str, new_password: str, ma
 
     _send_admin_reset_notification_safe(user.email, new_password, manager_user.full_name or manager_user.email)
     return True
+
+
+def update_own_profile(db: Session, user: User, payload: Any) -> User:
+    """Update editable self-profile fields on the authenticated user."""
+    fields = payload.model_fields_set
+    changed = False
+
+    if "full_name" in fields or "name" in fields:
+        new_name = payload.full_name or payload.name
+        if new_name:
+            user.full_name = new_name.strip()
+            changed = True
+
+    for attr in ("avatar_url", "phone", "bio", "preferred_language"):
+        if attr in fields:
+            setattr(user, attr, getattr(payload, attr))
+            changed = True
+
+    if changed:
+        user.updated_at = datetime.now(timezone.utc)
+        try:
+            db.commit()
+            db.refresh(user)
+        except Exception as exc:
+            db.rollback()
+            logger.error("Failed to update profile for %s: %s", user.email, exc)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to update profile.",
+            )
+    return user
+
+
+def change_own_password(
+    db: Session,
+    user: User,
+    current_password: str,
+    new_password: str,
+    confirm_password: str,
+) -> None:
+    """Verify current password, enforce strength policy, and update password."""
+    if new_password != confirm_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New passwords do not match.",
+        )
+
+    if not verify_password(current_password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect.",
+        )
+
+    is_valid, error_msg = validate_password_strength(new_password)
+    if not is_valid:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Password validation failed: {error_msg}",
+        )
+
+    user.hashed_password = hash_password(new_password)
+    user.password_reset_token = None
+    user.password_reset_expires = None
+    user.updated_at = datetime.now(timezone.utc)
+    try:
+        db.commit()
+        db.refresh(user)
+    except Exception as exc:
+        db.rollback()
+        logger.error("Failed to change password for %s: %s", user.email, exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to update password.",
+        )
+
+
+def request_email_change(
+    db: Session,
+    user: User,
+    new_email: str,
+    current_password: Optional[str] = None,
+) -> str:
+    """Initiate a verified email-address change for an authenticated user."""
+    clean_new_email = new_email.strip().lower()
+    if clean_new_email == user.email.strip().lower():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New email must be different from your current email.",
+        )
+
+    if current_password is not None and not verify_password(current_password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect.",
+        )
+
+    existing = get_user_by_email(db, clean_new_email)
+    if existing and existing.id != user.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="An account with this email address already exists.",
+        )
+
+    raw_token = generate_password_reset_token()
+    user.pending_email = clean_new_email
+    user.email_change_token = _hash_reset_token(raw_token)
+    user.email_change_expires = datetime.now(timezone.utc) + timedelta(hours=PASSWORD_RESET_TOKEN_EXPIRY_HOURS)
+    user.updated_at = datetime.now(timezone.utc)
+
+    try:
+        db.commit()
+        db.refresh(user)
+    except Exception as exc:
+        db.rollback()
+        logger.error("Failed to initiate email change for %s: %s", user.email, exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to initiate email change.",
+        )
+
+    from app.services.email_service import send_email_change_verification_email
+    if not send_email_change_verification_email(clean_new_email, raw_token, user.full_name):
+        logger.warning("Email-change verification delivery failed for: %s", clean_new_email)
+
+    return clean_new_email
+
+
+def confirm_email_change(db: Session, user: User, token: str) -> User:
+    """Complete a pending email-address change using a valid verification token."""
+    if not token or not user.email_change_token or not user.pending_email or not user.email_change_expires:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or missing email change verification request.",
+        )
+
+    expires_at = user.email_change_expires
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+
+    if datetime.now(timezone.utc) > expires_at:
+        user.pending_email = None
+        user.email_change_token = None
+        user.email_change_expires = None
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email verification token has expired. Please request a new one.",
+        )
+
+    if not secrets.compare_digest(_hash_reset_token(token), user.email_change_token):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid email verification token.",
+        )
+
+    existing = get_user_by_email(db, user.pending_email)
+    if existing and existing.id != user.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This email address is already registered to another account.",
+        )
+
+    user.email = user.pending_email
+    user.pending_email = None
+    user.email_change_token = None
+    user.email_change_expires = None
+    user.updated_at = datetime.now(timezone.utc)
+    try:
+        db.commit()
+        db.refresh(user)
+    except Exception as exc:
+        db.rollback()
+        logger.error("Failed to confirm email change for %s: %s", user.id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to update email address.",
+        )
+    return user

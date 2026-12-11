@@ -214,3 +214,114 @@ def test_auth_responses_include_role(client):
     assert me_res.status_code == 200
     me_data = me_res.json()
     assert "role" in me_data["user"]
+
+
+def test_admin_get_and_update_user_profile(client, db, test_admin_user, test_normal_user):
+    """Admin can inspect and edit any user's profile; non-admins get 403."""
+    student_headers = get_auth_header(test_normal_user)
+    admin_headers = get_auth_header(test_admin_user)
+
+    assert client.get(f"/api/v1/admin/users/{test_normal_user.id}", headers=student_headers).status_code == 403
+    assert client.patch(
+        f"/api/v1/admin/users/{test_normal_user.id}",
+        headers=student_headers,
+        json={"full_name": "Hack"},
+    ).status_code == 403
+
+    new_email = f"edited_{uuid.uuid4().hex[:6]}@gmail.com"
+    upd_res = client.patch(
+        f"/api/v1/admin/users/{test_normal_user.id}",
+        headers=admin_headers,
+        json={
+            "full_name": "Updated By Admin",
+            "email": new_email,
+            "phone": "+91 99999 88888",
+            "bio": "Verified batch student",
+            "preferred_language": "Marathi",
+        },
+    )
+    assert upd_res.status_code == 200
+    body = upd_res.json()
+    assert body["full_name"] == "Updated By Admin"
+    assert body["email"] == new_email
+    assert body["phone"] == "+91 99999 88888"
+    assert body["preferred_language"] == "Marathi"
+
+    detail_res = client.get(f"/api/v1/admin/users/{test_normal_user.id}", headers=admin_headers)
+    assert detail_res.status_code == 200
+    assert detail_res.json()["email"] == new_email
+    assert detail_res.json()["bio"] == "Verified batch student"
+
+    # Duplicate email rejected
+    dup_res = client.patch(
+        f"/api/v1/admin/users/{test_normal_user.id}",
+        headers=admin_headers,
+        json={"email": test_admin_user.email},
+    )
+    assert dup_res.status_code == 400
+
+
+def test_admin_status_toggle_and_self_protection(client, db, test_admin_user):
+    """Admin can suspend/activate students, but cannot deactivate themselves."""
+    admin_headers = get_auth_header(test_admin_user)
+
+    self_suspend = client.patch(
+        f"/api/v1/admin/users/{test_admin_user.id}/status",
+        headers=admin_headers,
+        json={"is_active": False},
+    )
+    assert self_suspend.status_code == 400
+
+    email = f"susp_{uuid.uuid4().hex[:6]}@gmail.com"
+    pw = "SuspendTestPass2026!"
+    signup_res = client.post(
+        "/api/v1/auth/signup",
+        json={"full_name": "Suspend Target", "email": email, "password": pw},
+    )
+    assert signup_res.status_code == 201
+    uid = signup_res.json()["user"]["id"]
+
+    suspend_res = client.patch(
+        f"/api/v1/admin/users/{uid}/status",
+        headers=admin_headers,
+        json={"is_active": False},
+    )
+    assert suspend_res.status_code == 200
+    assert suspend_res.json()["is_active"] is False
+
+    # Suspended user is blocked on login (401 on password login)
+    assert client.post("/api/v1/auth/login", json={"email": email, "password": pw}).status_code == 401
+
+    reactivate_res = client.patch(
+        f"/api/v1/admin/users/{uid}/status",
+        headers=admin_headers,
+        json={"is_active": True},
+    )
+    assert reactivate_res.status_code == 200
+    assert reactivate_res.json()["is_active"] is True
+    assert client.post("/api/v1/auth/login", json={"email": email, "password": pw}).status_code == 200
+
+
+def test_admin_delete_user_cleanly_and_blocks_self(client, db, test_admin_user):
+    """Admin can delete a student cleanly, while self-deletion is blocked."""
+    admin_headers = get_auth_header(test_admin_user)
+
+    self_del = client.delete(f"/api/v1/admin/users/{test_admin_user.id}", headers=admin_headers)
+    assert self_del.status_code == 400
+
+    victim_id = str(uuid.uuid4())
+    victim = User(
+        id=victim_id,
+        full_name="Delete Me",
+        email=f"del_{uuid.uuid4().hex[:6]}@gmail.com",
+        hashed_password=hash_password("DeleteMePass2026!"),
+        role="student",
+        is_active=True,
+    )
+    db.add(victim)
+    db.commit()
+
+    del_res = client.delete(f"/api/v1/admin/users/{victim_id}", headers=admin_headers)
+    assert del_res.status_code == 200
+    assert del_res.json()["deleted_user_id"] == victim_id
+    assert client.get(f"/api/v1/admin/users/{victim_id}", headers=admin_headers).status_code == 404

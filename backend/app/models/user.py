@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, String
+from sqlalchemy import Boolean, CheckConstraint, DateTime, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -77,3 +77,13 @@ class User(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+
+    # User profile fields & verified email-change state
+    avatar_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    phone: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    bio: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    preferred_language: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    pending_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    email_change_token: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, index=True)
+    email_change_expires: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

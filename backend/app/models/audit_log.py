@@ -82,6 +82,8 @@ class AuditLog(Base):
 # Action types for consistency
 class AuditAction:
     USER_CREATE = "user_create"
+    USER_UPDATE = "user_update"
+    USER_DELETE = "user_delete"
     USER_ROLE_CHANGE = "user_role_change"
     USER_DEACTIVATE = "user_deactivate"
     USER_ACTIVATE = "user_activate"
