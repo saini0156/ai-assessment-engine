@@ -83,13 +83,17 @@ def generate_quiz(
         "Too many quiz generation requests. Please wait a minute and try again.",
     )
 
+    effective_language = getattr(request, "language", "Auto")
+    if "language" not in request.model_fields_set and current_user and getattr(current_user, "preferred_language", None):
+        effective_language = current_user.preferred_language
+
     try:
         internal_session = llm_service.generate_quiz(
             subject=request.subject,
             topic=request.topic,
             count=request.count,
             difficulty=request.difficulty,
-            language=getattr(request, "language", "Auto"),
+            language=effective_language,
             force_fresh=force_fresh,
             context=getattr(request, "context", None),
             is_full_syllabus=getattr(request, "is_full_syllabus", False)

@@ -1,3 +1,4 @@
+import hashlib
 import logging
 import os
 import threading
@@ -20,7 +21,8 @@ from app.models.quiz_session import QuizSession
 from app.models.quiz_session_question import QuizSessionQuestion
 from app.models.quiz_answer import QuizAnswer
 from app.models.feedback import Feedback
-from app.models.schemas import InternalQuizSession, QuestionReview, InternalQuestion
+from app.models.curriculum_translation import CurriculumTranslation
+from app.models.schemas import InternalQuizSession, QuestionReview, InternalQuestion, sanitize_language_name
 
 logger = logging.getLogger(__name__)
 
@@ -86,12 +88,32 @@ class _TTLCache:
 
 
 _SUBJECTS_CACHE = _TTLCache(ttl_seconds=60.0)
+_TRANSLATED_SUBJECTS_CACHE = _TTLCache(ttl_seconds=120.0)
 _NOTES_CACHE = _TTLCache(ttl_seconds=60.0)
+_TRANSLATION_LOCKS_GUARD = threading.Lock()
+_TRANSLATION_LOCKS: Dict[str, threading.Lock] = {}
+
+
+def _get_translation_lock(lang_key: str) -> threading.Lock:
+    """Return a per-language lock to prevent duplicate AI calls on concurrent cold cache misses."""
+    with _TRANSLATION_LOCKS_GUARD:
+        lock = _TRANSLATION_LOCKS.get(lang_key)
+        if lock is None:
+            lock = threading.Lock()
+            _TRANSLATION_LOCKS[lang_key] = lock
+        return lock
+
+
+def _curriculum_source_hash(name: str, summary: Optional[str] = None) -> str:
+    """Compute a deterministic hash of canonical curriculum text to detect edits/re-uploads."""
+    raw = f"{(name or '').strip()}||{(summary or '').strip()}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def invalidate_curriculum_cache() -> None:
     """Clear in-memory curriculum caches after syllabus/subject/topic mutations."""
     _SUBJECTS_CACHE.clear()
+    _TRANSLATED_SUBJECTS_CACHE.clear()
     _NOTES_CACHE.clear()
 
 
@@ -350,18 +372,43 @@ class DatabaseService:
         finally:
             db.close()
 
-    def get_all_subjects(self) -> List[Dict[str, Any]]:
+    def get_all_subjects(self, language: Optional[str] = None) -> List[Dict[str, Any]]:
         """
-        Retrieves all persistent subjects and their topics from PostgreSQL in 2 flat queries + TTL cache.
+        Retrieves all persistent subjects and topics, optionally localized using
+        PostgreSQL-persisted translations + RAM TTL cache (canonical names stay unchanged).
         """
+        base_subjects = self._get_canonical_subjects()
+        if not language:
+            return base_subjects
+
+        clean_lang = sanitize_language_name(language, allow_auto=True)
+        lang_key = clean_lang.strip().lower()
+        if lang_key in ("auto", "english", ""):
+            return base_subjects
+
+        cached = _TRANSLATED_SUBJECTS_CACHE.get(lang_key)
+        if cached is not None:
+            return cached
+
+        with _get_translation_lock(lang_key):
+            cached = _TRANSLATED_SUBJECTS_CACHE.get(lang_key)
+            if cached is not None:
+                return cached
+            localized, all_resolved = self._localize_subjects(base_subjects, clean_lang, lang_key)
+            if all_resolved:
+                _TRANSLATED_SUBJECTS_CACHE.set(lang_key, localized)
+            return localized
+
+    def _get_canonical_subjects(self) -> List[Dict[str, Any]]:
+        """Fetch raw subjects and topics from PostgreSQL in 2 flat queries + short TTL cache."""
         cached = _SUBJECTS_CACHE.get("all_subjects")
         if cached is not None:
             return cached
 
         db = SessionLocal()
         try:
-            subjects = db.query(Subject).all()
-            topics = db.query(Topic).all()
+            subjects = db.query(Subject).filter(Subject.is_active == True).all()
+            topics = db.query(Topic).filter(Topic.is_active == True).all()
             topics_by_subject: Dict[str, List[Topic]] = {}
             for t in topics:
                 topics_by_subject.setdefault(t.subject_id, []).append(t)
@@ -370,12 +417,15 @@ class DatabaseService:
                 {
                     "id": s.id,
                     "name": s.name,
+                    "display_name": s.name,
                     "topics": [
                         {
                             "id": t.id,
                             "name": t.name,
+                            "display_name": t.name,
                             "subtopics": t.subtopics or [],
                             "summary": t.summary,
+                            "display_summary": t.summary,
                         }
                         for t in topics_by_subject.get(s.id, [])
                     ],
@@ -387,6 +437,122 @@ class DatabaseService:
         except Exception as e:
             logger.error(f"Failed to fetch subjects from DB: {e}", exc_info=True)
             return []
+        finally:
+            db.close()
+
+    def _localize_subjects(
+        self,
+        base_subjects: List[Dict[str, Any]],
+        clean_lang: str,
+        lang_key: str,
+    ) -> Tuple[List[Dict[str, Any]], bool]:
+        """Load DB-cached translations for clean_lang, translate only missing/changed items once, and fall back safely."""
+        if not base_subjects:
+            return [], True
+
+        db = SessionLocal()
+        try:
+            existing_rows = (
+                db.query(CurriculumTranslation)
+                .filter(CurriculumTranslation.language == lang_key)
+                .all()
+            )
+            by_key: Dict[str, CurriculumTranslation] = {
+                f"{row.entity_type}:{row.entity_id}": row for row in existing_rows
+            }
+
+            missing_items: List[Dict[str, str]] = []
+            expected_hashes: Dict[str, str] = {}
+            for s in base_subjects:
+                s_key = f"subject:{s['id']}"
+                s_hash = _curriculum_source_hash(s["name"])
+                expected_hashes[s_key] = s_hash
+                if s_key not in by_key or by_key[s_key].source_hash != s_hash:
+                    missing_items.append({"key": s_key, "name": s["name"], "summary": ""})
+
+                for t in s.get("topics", []):
+                    t_key = f"topic:{t['id']}"
+                    t_hash = _curriculum_source_hash(t["name"], t.get("summary"))
+                    expected_hashes[t_key] = t_hash
+                    if t_key not in by_key or by_key[t_key].source_hash != t_hash:
+                        missing_items.append({
+                            "key": t_key,
+                            "name": t["name"],
+                            "summary": t.get("summary") or "",
+                        })
+
+            if missing_items:
+                from app.services.llm_service import llm_service
+
+                fresh = llm_service.translate_curriculum_items(missing_items, clean_lang)
+                now = datetime.now(timezone.utc)
+                for item in missing_items:
+                    key = item["key"]
+                    tr = fresh.get(key)
+                    if not tr or not tr.get("name"):
+                        continue
+                    entity_type, entity_id = key.split(":", 1)
+                    row = by_key.get(key)
+                    if row:
+                        row.translated_name = tr["name"]
+                        row.translated_summary = tr.get("summary") or item.get("summary") or None
+                        row.source_hash = expected_hashes[key]
+                        row.updated_at = now
+                    else:
+                        row = CurriculumTranslation(
+                            id=str(uuid.uuid4()),
+                            entity_type=entity_type,
+                            entity_id=entity_id,
+                            language=lang_key,
+                            translated_name=tr["name"],
+                            translated_summary=tr.get("summary") or None,
+                            source_hash=expected_hashes[key],
+                            created_at=now,
+                            updated_at=now,
+                        )
+                        db.add(row)
+                        by_key[key] = row
+                try:
+                    db.commit()
+                except Exception as commit_exc:
+                    db.rollback()
+                    logger.warning("Failed to persist curriculum translations for %s: %s", clean_lang, commit_exc)
+
+            all_resolved = all(
+                (key in by_key and by_key[key].source_hash == expected_hashes[key])
+                for key in expected_hashes
+            )
+
+            localized: List[Dict[str, Any]] = []
+            for s in base_subjects:
+                s_tr = by_key.get(f"subject:{s['id']}")
+                s_display = s_tr.translated_name if (s_tr and s_tr.translated_name) else s["name"]
+                localized_topics = []
+                for t in s.get("topics", []):
+                    t_tr = by_key.get(f"topic:{t['id']}")
+                    localized_topics.append({
+                        "id": t["id"],
+                        "name": t["name"],
+                        "display_name": t_tr.translated_name if (t_tr and t_tr.translated_name) else t["name"],
+                        "subtopics": t.get("subtopics") or [],
+                        "summary": t.get("summary"),
+                        "display_summary": (
+                            t_tr.translated_summary
+                            if (t_tr and t_tr.translated_summary)
+                            else t.get("summary")
+                        ),
+                    })
+                localized.append({
+                    "id": s["id"],
+                    "name": s["name"],
+                    "display_name": s_display,
+                    "language": clean_lang,
+                    "topics": localized_topics,
+                })
+            return localized, all_resolved
+        except Exception as exc:
+            logger.warning("Curriculum localization fallback to English (%s): %s", clean_lang, exc)
+            return base_subjects, False
         finally:
             db.close()
 
