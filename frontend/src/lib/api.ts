@@ -187,6 +187,10 @@ async function request<T>(
     throw new ApiError(await parseError(res, fallback), res.status);
   }
 
+  if (res.status === 204 || res.headers.get("content-length") === "0") {
+    return undefined as T;
+  }
+
   return res.json();
 }
 
@@ -550,6 +554,26 @@ export const apiClient = {
     }
   },
 
+  /** Auth: Request password reset email */
+  forgotPassword: (email: string): Promise<{ status: string; message: string }> =>
+    request<{ status: string; message: string }>(
+      "/auth/forgot-password",
+      { method: "POST", auth: false, json: { email } },
+      "Failed to request password reset"
+    ),
+
+  /** Auth: Reset password with token */
+  resetPassword: (payload: {
+    token: string;
+    password: string;
+    confirm_password: string;
+  }): Promise<{ status: string; message: string }> =>
+    request<{ status: string; message: string }>(
+      "/auth/reset-password",
+      { method: "POST", auth: false, json: payload },
+      "Failed to reset password"
+    ),
+
   /** Student: My Quiz History */
   getMyQuizHistory: (): Promise<AdminUserHistoryItem[]> =>
     request<AdminUserHistoryItem[]>(
@@ -629,5 +653,27 @@ export const apiClient = {
       `/admin/users/${encodeURIComponent(userId)}/role`,
       { method: "PATCH", json: { role } },
       "Failed to update role"
+    ),
+
+  /** Admin: Reset any user's password */
+  adminResetPassword: (
+    userId: string,
+    password: string
+  ): Promise<{ status: string; message: string }> =>
+    request<{ status: string; message: string }>(
+      `/auth/admin/users/${encodeURIComponent(userId)}/reset-password`,
+      { method: "POST", json: { password } },
+      "Failed to reset user password"
+    ),
+
+  /** User Manager: Set a student's password */
+  managerSetPassword: (
+    userId: string,
+    password: string
+  ): Promise<{ status: string; message: string }> =>
+    request<{ status: string; message: string }>(
+      `/auth/admin/users/${encodeURIComponent(userId)}/set-password`,
+      { method: "POST", json: { password } },
+      "Failed to set student password"
     ),
 };

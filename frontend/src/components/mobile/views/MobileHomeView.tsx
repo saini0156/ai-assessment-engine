@@ -219,74 +219,114 @@ export function MobileHomeView() {
   if (!ready) {
     return (
       <div className="flex flex-1 items-center justify-center">
-        <div className="h-7 w-7 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
+        <div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-700 border-t-transparent" />
       </div>
     );
   }
 
   /* ---------------- Splash / Onboarding ---------------- */
   if (!onboarded) {
+    const onboardingSteps = [
+      {
+        icon: BookOpen,
+        title: "1. Pick syllabus & level",
+        desc: "Choose any subject, topic, difficulty, and Notes, Hybrid, or AI questions.",
+      },
+      {
+        icon: Clock,
+        title: "2. Practice with a timer",
+        desc: "Stay exam-ready with 30s-per-question pacing, palette jump, and review flags.",
+      },
+      {
+        icon: Sparkles,
+        title: "3. Learn from QuizBot",
+        desc: "Review every mistake with step-by-step explanations, memory tips, and analogies.",
+      },
+    ];
+
     return (
-      <div className="flex flex-1 flex-col justify-between pb-7">
+      <div className="flex flex-1 flex-col justify-between pb-6">
         {/* Embedded full-bleed top illustration blending into #f7f8fa */}
         <div className="relative h-60 w-full overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/images/mobile-onboarding.jpg"
-            alt="Open geometry study notebook with cobalt bookmark and quiz flashcards"
+            alt="Open geometry study notebook and quiz flashcards"
             className="absolute inset-0 h-full w-full object-cover"
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-b from-white/30 via-transparent to-[#f7f8fa]"
+            className="absolute inset-0 bg-gradient-to-b from-slate-900/20 via-transparent to-[#f7f8fa]"
           />
 
           <header className="relative z-10 flex items-center justify-between px-4 pt-3.5">
-            <span className="rounded-xl border border-white/60 bg-white/80 px-2.5 py-1 shadow-sm backdrop-blur-xl">
+            <span className="rounded-xl border border-white/70 bg-white/85 px-2.5 py-1 shadow-sm backdrop-blur-xl">
               <MindMarkLogo size="sm" tone="dark" />
             </span>
             <Link
               href="/login"
-              className="rounded-xl border border-white/60 bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm backdrop-blur-xl transition-colors hover:bg-white"
+              className="rounded-xl border border-white/70 bg-white/85 px-3.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm backdrop-blur-xl transition-colors hover:bg-white"
             >
               Log in
             </Link>
           </header>
         </div>
 
-        <div className="-mt-6 relative z-10 flex flex-1 flex-col justify-between px-5">
-          <div className="space-y-4">
-            <div className="rounded-2xl border border-white/80 bg-white/80 p-4 shadow-[0_8px_28px_rgba(15,23,42,0.06)] backdrop-blur-xl">
-              <h1 className="text-xl font-semibold leading-snug tracking-tight text-slate-900">
+        <div className="-mt-8 relative z-10 flex flex-1 flex-col justify-between gap-4 px-4">
+          <div className="space-y-3.5">
+            {/* Hero Intro Card */}
+            <div className="rounded-2xl border border-white/80 bg-white/85 p-4 shadow-[0_8px_28px_rgba(15,23,42,0.06)] backdrop-blur-xl">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+                <Target className="h-3 w-3" strokeWidth={1.75} />
+                Syllabus to mastery
+              </span>
+              <h1 className="mt-2 text-xl font-semibold leading-snug tracking-tight text-slate-900">
                 Turn your syllabus into practice quizzes
               </h1>
               <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                Generate timed MCQs from uploaded course PDFs and review every
-                mistake with a step-by-step AI tutor.
+                Generate timed MCQs from uploaded course PDFs and master tricky
+                concepts with a step-by-step AI tutor.
               </p>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-xl border border-white/80 bg-white/75 p-3 shadow-sm backdrop-blur-md">
-                <p className="text-xs font-semibold text-orange-500">1. Choose</p>
-                <p className="mt-0.5 text-[11px] text-slate-500">Subject &amp; topic</p>
+            {/* Structured How-it-works Stack */}
+            <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-3.5 shadow-sm">
+              <div className="mb-2.5 flex items-center justify-between px-0.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  How MindMark works
+                </p>
+                <span className="text-[11px] font-medium text-slate-500">
+                  30s / question
+                </span>
               </div>
-              <div className="rounded-xl border border-white/80 bg-white/75 p-3 shadow-sm backdrop-blur-md">
-                <p className="text-xs font-semibold text-orange-500">2. Practice</p>
-                <p className="mt-0.5 text-[11px] text-slate-500">Timed MCQs</p>
-              </div>
-              <div className="rounded-xl border border-white/80 bg-white/75 p-3 shadow-sm backdrop-blur-md">
-                <p className="text-xs font-semibold text-orange-500">3. Review</p>
-                <p className="mt-0.5 text-[11px] text-slate-500">AI tutor tips</p>
+              <div className="space-y-2.5">
+                {onboardingSteps.map((step) => (
+                  <div
+                    key={step.title}
+                    className="flex items-start gap-3 rounded-xl border border-slate-900/[0.05] bg-[#f7f8fa] p-3"
+                  >
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-700 text-white shadow-sm">
+                      <step.icon className="h-4 w-4" strokeWidth={1.75} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-900">
+                        {step.title}
+                      </p>
+                      <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
+                        {step.desc}
+                      </p>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
 
-          <div className="mt-6 space-y-2.5">
+          <div className="space-y-2.5 pt-1">
             <button
               type="button"
               onClick={startFromSplash}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-orange-500 text-sm font-semibold text-white transition-colors hover:bg-orange-600 active:scale-[0.99]"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-700 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 active:scale-[0.99]"
             >
               Get started
               <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
@@ -294,7 +334,7 @@ export function MobileHomeView() {
 
             <Link
               href="/signup"
-              className="flex h-11 items-center justify-center rounded-xl border border-slate-900/10 bg-white/80 text-xs font-medium text-slate-700 backdrop-blur-md transition-colors hover:bg-white"
+              className="flex h-11 items-center justify-center rounded-xl border border-slate-900/10 bg-white/85 text-xs font-semibold text-slate-700 backdrop-blur-md transition-colors hover:bg-white"
             >
               Create a free account
             </Link>
@@ -372,7 +412,7 @@ export function MobileHomeView() {
             <div className="relative flex items-center justify-between p-4">
               <div className="z-10 space-y-1 pr-3">
                 <div className="flex items-center gap-2">
-                  <span className="h-3.5 w-1 rounded-full bg-orange-500" />
+                  <span className="h-3.5 w-1 rounded-full bg-slate-700" />
                   <span className="text-[11px] font-medium text-slate-500">
                     Timed MCQ session
                   </span>
@@ -385,7 +425,7 @@ export function MobileHomeView() {
                 </p>
               </div>
 
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-500 text-white shadow-sm">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-700 text-white shadow-sm">
                 <ArrowRight className="h-5 w-5" strokeWidth={1.75} />
               </span>
             </div>
@@ -395,22 +435,22 @@ export function MobileHomeView() {
           {draftQuiz && (
             <Link
               href={`/quiz/${draftQuiz.quizId}`}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-orange-200/80 bg-orange-50/85 p-3.5 backdrop-blur-md transition-colors hover:bg-orange-50"
+              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/85 p-3.5 backdrop-blur-md transition-colors hover:bg-slate-50"
             >
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-500 text-white">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-700 text-white">
                   <Play className="h-4 w-4" strokeWidth={1.75} />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-orange-800">
+                  <p className="text-xs font-semibold text-slate-800">
                     Resume quiz in progress
                   </p>
-                  <p className="truncate text-[11px] tabular-nums text-orange-500">
+                  <p className="truncate text-[11px] tabular-nums text-slate-500">
                     {draftQuiz.topic} · {draftQuiz.answered}/{draftQuiz.total} answered
                   </p>
                 </div>
               </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-orange-500" strokeWidth={1.75} />
+              <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" strokeWidth={1.75} />
             </Link>
           )}
 
@@ -431,7 +471,7 @@ export function MobileHomeView() {
                 className="rounded-2xl border border-white/80 bg-white/80 p-3 shadow-sm backdrop-blur-md"
               >
                 <p className="text-[11px] text-slate-500">Average</p>
-                <p className="mt-0.5 text-lg font-semibold tabular-nums text-orange-500">
+                <p className="mt-0.5 text-lg font-semibold tabular-nums text-slate-700">
                   {stats.avg}%
                 </p>
               </Link>
@@ -457,7 +497,7 @@ export function MobileHomeView() {
               </div>
               <Link
                 href="/login"
-                className="shrink-0 rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-semibold text-white"
+                className="shrink-0 rounded-xl bg-slate-700 px-3.5 py-2 text-xs font-semibold text-white"
               >
                 Log in
               </Link>
@@ -472,7 +512,7 @@ export function MobileHomeView() {
                 <button
                   type="button"
                   onClick={() => loadData(!!user)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-orange-500"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-700"
                 >
                   <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.6} />
                   Retry
@@ -480,7 +520,7 @@ export function MobileHomeView() {
               ) : subjects.length > 0 ? (
                 <Link
                   href="/quiz/new"
-                  className="text-xs font-medium text-orange-500"
+                  className="text-xs font-medium text-slate-700"
                 >
                   All topics
                 </Link>
@@ -507,11 +547,11 @@ export function MobileHomeView() {
                     <Link
                       key={s.name}
                       href={`/quiz/new?subject=${encodeURIComponent(s.name)}`}
-                      className="relative flex w-40 shrink-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-white p-3.5 pl-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-orange-500/40 active:scale-[0.99]"
+                      className="relative flex w-40 shrink-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-white p-3.5 pl-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-slate-700/40 active:scale-[0.99]"
                     >
                       <span
                         aria-hidden="true"
-                        className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-orange-500"
+                        className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-slate-700"
                       />
                       <div className="flex items-center justify-between">
                         <BookOpen
@@ -519,7 +559,7 @@ export function MobileHomeView() {
                           strokeWidth={1.6}
                         />
                         {subAvg !== null && (
-                          <span className="text-[11px] font-semibold tabular-nums text-orange-500">
+                          <span className="text-[11px] font-semibold tabular-nums text-slate-700">
                             {subAvg}% avg
                           </span>
                         )}
@@ -551,7 +591,7 @@ export function MobileHomeView() {
               {user && history.length > 0 && (
                 <Link
                   href="/history"
-                  className="inline-flex items-center gap-0.5 text-xs font-medium text-orange-500"
+                  className="inline-flex items-center gap-0.5 text-xs font-medium text-slate-700"
                 >
                   View history
                   <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -589,7 +629,7 @@ export function MobileHomeView() {
                   <Link
                     key={item.quiz_session_id}
                     href={`/quiz/${item.quiz_session_id}/results`}
-                    className="flex w-28 shrink-0 flex-col items-center rounded-2xl border border-slate-900/[0.08] bg-white p-3 text-center transition-colors hover:border-orange-500/40 active:scale-[0.99]"
+                    className="flex w-28 shrink-0 flex-col items-center rounded-2xl border border-slate-900/[0.08] bg-white p-3 text-center transition-colors hover:border-slate-700/40 active:scale-[0.99]"
                   >
                     <ScoreRing pct={item.score_percentage} />
                     <p className="mt-2 w-full truncate text-xs font-semibold text-slate-900">
@@ -622,7 +662,7 @@ export function MobileHomeView() {
                     />
                   </div>
                   <div className="p-3">
-                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-orange-500">
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
                       <card.icon className="h-3.5 w-3.5" strokeWidth={1.6} />
                       <span>{card.tag}</span>
                     </div>

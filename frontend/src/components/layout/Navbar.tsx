@@ -17,6 +17,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { clearSession, getSession } from "@/lib/session";
+import { apiClient } from "@/lib/api";
 import { AuthResponse } from "@/types";
 
 // Admin link is no longer here: it only shows for admins (see isAdmin below)
@@ -66,8 +67,8 @@ export function Navbar() {
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href === "/quiz/new" ? "/quiz" : href);
 
-  // Hidden on login, signup, the quiz builder (/quiz/new) and the test player (/quiz/<id>)
-  if (/^\/(login|signup)$|^\/quiz\/[^/]+$/.test(pathname)) return null;
+  // Hidden on login, signup, forgot/reset password, the quiz builder (/quiz/new) and the test player (/quiz/<id>)
+  if (/^\/(login|signup|forgot-password|reset-password)$|^\/quiz\/[^/]+$/.test(pathname)) return null;
 
   // Desktop only: transparent on home before scrolling
   const transparent = isHome && !scrolled;
@@ -99,11 +100,16 @@ export function Navbar() {
   const initial = session?.user.name?.trim().charAt(0).toUpperCase() || "U";
   const isAdmin = session?.user?.role === "admin";
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await apiClient.logout();
+    } catch {
+      /* ignore */
+    }
     clearSession();
     setSession(null);
     setMenuOpen(false);
-    router.push("/");
+    router.replace("/login");
   };
 
   const goToHighlights = () => {

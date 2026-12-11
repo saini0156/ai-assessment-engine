@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2, Lock, Mail, User } from "lucide-react";
 import { apiClient } from "@/lib/api";
+import { validatePassword } from "@/lib/password";
 import { saveSession } from "@/lib/session";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { EmbeddedTopBanner } from "@/components/mobile/MobileShell";
@@ -15,23 +16,6 @@ function getRedirectTarget(): string {
     ? target
     : "/";
 }
-
-const validatePassword = (pw: string): string | null => {
-  if (pw.length < 12) return "At least 12 characters";
-  if (!/[A-Z]/.test(pw)) return "Needs uppercase";
-  if (!/[a-z]/.test(pw)) return "Needs lowercase";
-  if (!/\d/.test(pw)) return "Needs number";
-  if (!/[!@#$%^&*]/.test(pw)) return "Needs special char (!@#$%^&*)";
-  if (/1234|abcd|password/i.test(pw)) return "Too common";
-  if (/(.)\1{3,}/.test(pw)) return "No repeated chars";
-  if (
-    /1234|2345|3456|4567|5678|6789|abcd|bcde|cdef|defg|efgh|fghi|ghij|hijk|ijkl|jklm|klmn|lmno|mnop|nopq|opqr|pqrs|qrst|rstu|stuv|tuvw|uvwx|vwxy|wxyz/i.test(
-      pw
-    )
-  )
-    return "No sequential chars";
-  return null;
-};
 
 export function MobileSignupView() {
   const router = useRouter();
@@ -126,7 +110,7 @@ export function MobileSignupView() {
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Full name"
                 autoComplete="name"
-                className="h-11 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                className="h-11 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-700"
               />
             </div>
 
@@ -142,7 +126,7 @@ export function MobileSignupView() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Email address"
                 autoComplete="email"
-                className="h-11 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                className="h-11 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-700"
               />
             </div>
 
@@ -159,7 +143,7 @@ export function MobileSignupView() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password (12+ chars, A-z, 0-9, !@#)"
                 autoComplete="new-password"
-                className="h-11 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                className="h-11 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-700"
               />
             </div>
 
@@ -175,7 +159,7 @@ export function MobileSignupView() {
                 onChange={(e) => setConfirm(e.target.value)}
                 placeholder="Confirm password"
                 autoComplete="new-password"
-                className="h-11 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                className="h-11 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-700"
               />
             </div>
 
@@ -191,7 +175,7 @@ export function MobileSignupView() {
             <button
               type="submit"
               disabled={loading}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-orange-500 text-sm font-semibold text-white transition-colors hover:bg-orange-600 active:scale-[0.99] disabled:opacity-60"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-700 text-sm font-semibold text-white transition-colors hover:bg-slate-800 active:scale-[0.99] disabled:opacity-60"
             >
               {loading ? (
                 <>
@@ -223,7 +207,7 @@ export function MobileSignupView() {
 
         <p className="mt-5 text-center text-xs text-slate-600">
           Already have an account?{" "}
-          <Link href={loginHref} className="font-semibold text-orange-500 hover:underline">
+          <Link href={loginHref} className="font-semibold text-slate-700 hover:underline">
             Log in
           </Link>
         </p>

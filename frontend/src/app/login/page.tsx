@@ -111,6 +111,15 @@ function DesktopLoginPage() {
           autoComplete="current-password"
         />
 
+        <div className="flex justify-end -mt-2">
+          <Link
+            href="/forgot-password"
+            className="text-sm font-medium text-stone-600 transition hover:text-black hover:underline"
+          >
+            Forgot password?
+          </Link>
+        </div>
+
         {error && (
           <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             {error}

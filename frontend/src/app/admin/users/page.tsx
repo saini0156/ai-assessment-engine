@@ -4,16 +4,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  Copy,
+  KeyRound,
   Loader2,
   RefreshCw,
   Search,
   ShieldCheck,
+  Sparkles,
   Users,
   X,
 } from "lucide-react";
 
 import { apiClient } from "@/lib/api";
+import { validatePassword } from "@/lib/password";
 import { getSession } from "@/lib/session";
 
 import type {
@@ -69,6 +74,253 @@ const LEVEL_TONE: Record<string, string> = {
   Medium: "bg-amber-50 text-amber-700",
   Hard: "bg-red-50 text-red-700",
 };
+
+function generateCompliantPassword(): string {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghijkmnopqrstuvwxyz";
+  const digits = "23456789";
+  const special = "!@#$%^&*";
+  const all = upper + lower + digits + special;
+
+  const pick = (pool: string) => {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return pool[buf[0] % pool.length];
+  };
+
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const chars = [pick(upper), pick(lower), pick(digits), pick(special)];
+    while (chars.length < 16) chars.push(pick(all));
+    for (let i = chars.length - 1; i > 0; i--) {
+      const buf = new Uint32Array(1);
+      crypto.getRandomValues(buf);
+      const j = buf[0] % (i + 1);
+      [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    const candidate = chars.join("");
+    if (!validatePassword(candidate)) return candidate;
+  }
+  return "MindMark!9xQp#72";
+}
+
+/* ------------------------- reset password modal ------------------------- */
+
+function ResetPasswordModal({
+  user,
+  onClose,
+  onSuccess,
+}: {
+  user: AdminUserListItem;
+  onClose: () => void;
+  onSuccess: (message: string) => void;
+}) {
+  const [password, setPassword] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [savedPassword, setSavedPassword] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [onClose]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    const pwError = validatePassword(password);
+    if (pwError) {
+      setError(pwError);
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await apiClient.adminResetPassword(user.id, password);
+      setSavedPassword(password);
+      onSuccess(`Password reset for ${user.name}.`);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "Failed to reset user password."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCopy = async () => {
+    if (!savedPassword) return;
+    try {
+      await navigator.clipboard.writeText(savedPassword);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard blocked */
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="reset-pw-title"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2
+              id="reset-pw-title"
+              className="text-lg font-extrabold text-neutral-900"
+            >
+              Reset password
+            </h2>
+            <p className="mt-0.5 truncate text-sm text-neutral-500">
+              {user.name} · {user.email}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-md p-1.5 text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-700"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {savedPassword ? (
+          <div className="mt-5 space-y-4">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                New password (shown once)
+              </p>
+              <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2">
+                <code className="select-all truncate font-mono text-sm font-semibold text-neutral-900">
+                  {savedPassword}
+                </code>
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-neutral-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-neutral-700"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy
+                    </>
+                  )}
+                </button>
+              </div>
+              <p className="mt-2 text-xs text-emerald-800">
+                Share this password securely with the user. It cannot be viewed again.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full rounded-xl bg-black py-2.5 text-sm font-semibold text-white transition hover:bg-neutral-800"
+            >
+              Done
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="admin-new-pw"
+                  className="text-sm font-semibold text-neutral-800"
+                >
+                  New password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPassword(generateCompliantPassword());
+                    setError(null);
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-neutral-700 hover:text-black"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Generate strong
+                </button>
+              </div>
+
+              <input
+                id="admin-new-pw"
+                type="text"
+                required
+                minLength={12}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="12+ chars, A-Z, a-z, 0-9, !@#$%^&*"
+                autoComplete="new-password"
+                className="mt-1.5 w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 font-mono text-sm text-neutral-900 placeholder:font-sans placeholder:text-neutral-400 focus:border-black focus:outline-none focus:ring-1 focus:ring-black"
+              />
+              <p className="mt-1.5 text-xs text-neutral-500">
+                Must be 12+ chars with uppercase, lowercase, number, special char
+                (!@#$%^&amp;*), and no repeated/sequential patterns.
+              </p>
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+              >
+                {error}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-neutral-300 px-4 py-2 text-sm font-semibold text-neutral-700 hover:bg-neutral-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-2 rounded-xl bg-black px-4 py-2 text-sm font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-60"
+              >
+                {saving ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  "Set new password"
+                )}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /* --------------------------- history drawer --------------------------- */
 
@@ -274,6 +526,7 @@ export default function UsersPage() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<AdminUserListItem | null>(null);
+  const [resetTarget, setResetTarget] = useState<AdminUserListItem | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
 
   const [notice, setNotice] = useState<{
@@ -355,7 +608,7 @@ export default function UsersPage() {
         value={user.role}
         disabled={savingId === user.id || savingId !== null}
         onChange={(e) =>
-          void handleRoleChange(user, e.target.value as UserRole)
+          void handleRoleChange(user, e.target.value as "admin" | "student")
         }
         aria-label={`Role for ${user.name}`}
         className={`rounded-lg border py-1.5 pl-3 pr-8 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-black/20 disabled:cursor-wait disabled:opacity-60 ${
@@ -364,8 +617,13 @@ export default function UsersPage() {
             : "border-neutral-300 bg-white text-neutral-800"
         }`}
       >
-        <option value="user">Student</option>
+        <option value="student">Student</option>
         <option value="admin">Admin</option>
+        {user.role === "user_manager" && (
+          <option value="user_manager" disabled>
+            User Manager
+          </option>
+        )}
       </select>
 
       {savingId === user.id && (
@@ -484,6 +742,7 @@ export default function UsersPage() {
                   <th className="px-5 py-3.5">Quizzes</th>
                   <th className="px-5 py-3.5">Avg score</th>
                   <th className="px-5 py-3.5">Last active</th>
+                  <th className="px-5 py-3.5 text-right">Actions</th>
                 </tr>
               </thead>
 
@@ -541,6 +800,26 @@ export default function UsersPage() {
 
                     <td className="px-5 py-4 text-neutral-500">
                       {formatDate(u.last_active)}
+                    </td>
+
+                    <td
+                      className="px-5 py-4 text-right"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        disabled={u.id === myId}
+                        onClick={() => setResetTarget(u)}
+                        title={
+                          u.id === myId
+                            ? "You cannot reset your own password here"
+                            : `Reset password for ${u.name}`
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <KeyRound className="h-3.5 w-3.5" />
+                        Reset password
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -616,6 +895,22 @@ export default function UsersPage() {
                       </p>
                     </div>
                   </div>
+
+                  {u.id !== myId && (
+                    <div
+                      className="mt-3 flex justify-end"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setResetTarget(u)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-50"
+                      >
+                        <KeyRound className="h-3.5 w-3.5" />
+                        Reset password
+                      </button>
+                    </div>
+                  )}
                 </div>
               </li>
             ))}
@@ -632,6 +927,14 @@ export default function UsersPage() {
         <HistoryDrawer
           user={selected}
           onClose={() => setSelected(null)}
+        />
+      )}
+
+      {resetTarget && (
+        <ResetPasswordModal
+          user={resetTarget}
+          onClose={() => setResetTarget(null)}
+          onSuccess={(text) => setNotice({ type: "ok", text })}
         />
       )}
     </div>

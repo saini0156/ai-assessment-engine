@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   BookOpen,
-  ChevronDown,
   Clock,
   Languages,
   Layers,
@@ -22,6 +21,7 @@ import {
   MobileBottomNav,
   MobileTopBar,
 } from "@/components/mobile/MobileShell";
+import { MobileDropdown } from "@/components/mobile/MobileDropdown";
 
 const COUNTS = [10, 15, 20];
 const LEVELS = ["Easy", "Medium", "Hard"];
@@ -171,7 +171,7 @@ function MobileQuizBuilderInner() {
         <MobileTopBar title="Quiz builder" backHref="/" />
         <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-slate-900/[0.08] bg-white shadow-sm">
-            <Loader2 className="h-7 w-7 animate-spin text-orange-500" strokeWidth={1.75} />
+            <Loader2 className="h-7 w-7 animate-spin text-slate-700" strokeWidth={1.75} />
           </div>
 
           <h2 className="mt-5 text-lg font-semibold text-slate-900">
@@ -204,18 +204,18 @@ function MobileQuizBuilderInner() {
         backHref="/"
         title="Create your quiz"
         subtitle="Set topic, level & language"
-        heightClass="h-32"
+        heightClass="h-36"
       />
 
-      <div className="relative z-10 -mt-4 flex-1 space-y-2.5 px-4 pb-2">
+      <div className="relative z-10 -mt-5 flex flex-1 flex-col gap-3 px-4 pb-3">
         {/* Compact Frosted Glass 5-step indicator */}
-        <div className="flex items-center justify-between gap-1.5 rounded-xl border border-white/80 bg-white/85 px-3 py-1.5 shadow-[0_6px_20px_rgba(15,23,42,0.05)] backdrop-blur-xl">
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/80 bg-white/85 px-4 py-2.5 shadow-[0_6px_20px_rgba(15,23,42,0.05)] backdrop-blur-xl">
           {[1, 2, 3, 4, 5].map((num, idx) => (
-            <div key={num} className="flex flex-1 items-center gap-1.5">
+            <div key={num} className="flex flex-1 items-center gap-2">
               <span
                 className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold tabular-nums ${
                   stepDone[idx]
-                    ? "bg-orange-500 text-white"
+                    ? "bg-slate-700 text-white"
                     : "border border-slate-900/10 bg-white text-slate-400"
                 }`}
               >
@@ -228,251 +228,227 @@ function MobileQuizBuilderInner() {
 
         <form
           onSubmit={handleStartQuiz}
-          className="space-y-2.5 rounded-2xl border border-slate-900/[0.08] bg-white p-3.5 shadow-sm"
+          className="flex flex-1 flex-col justify-between rounded-2xl border border-slate-900/[0.08] bg-white p-4 shadow-sm"
         >
-          <div>
-            <label htmlFor="m-subject" className="block text-[11px] font-semibold text-slate-700">
-              Subject
-            </label>
-            <div className="relative mt-1">
-              <BookOpen
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                strokeWidth={1.6}
-              />
-              <select
-                id="m-subject"
-                value={subject}
-                onChange={(e) => handleSubjectChange(e.target.value)}
-                disabled={loadingSubjects || entries.length === 0}
-                className="h-10 w-full appearance-none rounded-xl border border-slate-900/10 bg-[#f7f8fa] pl-9 pr-9 text-xs font-medium text-slate-900 focus:border-orange-500 focus:bg-white focus:outline-none disabled:opacity-50"
-              >
-                {loadingSubjects && <option value="">Loading subjects...</option>}
-                {!loadingSubjects && entries.length === 0 && (
-                  <option value="">No subjects available</option>
-                )}
-                {entries.map((e) => (
-                  <option key={e.name} value={e.name}>
-                    {e.name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                strokeWidth={1.6}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="m-topic" className="block text-[11px] font-semibold text-slate-700">
-              Topic
-            </label>
-            <div className="relative mt-1">
-              <Layers
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                strokeWidth={1.6}
-              />
-              <select
-                id="m-topic"
-                value={topic}
-                onChange={(e) => setTopic(e.target.value)}
-                disabled={loadingSubjects || topics.length === 0}
-                className="h-10 w-full appearance-none rounded-xl border border-slate-900/10 bg-[#f7f8fa] pl-9 pr-9 text-xs font-medium text-slate-900 focus:border-orange-500 focus:bg-white focus:outline-none disabled:opacity-50"
-              >
-                {topics.length === 0 && <option value="">No topics available</option>}
-                {topics.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                strokeWidth={1.6}
-              />
-            </div>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="block text-[11px] font-semibold text-slate-700">
-                Questions
-              </span>
-              <span className="inline-flex items-center gap-1 text-[10px] tabular-nums text-slate-500">
-                <Clock className="h-3 w-3" strokeWidth={1.6} />
-                {estMinutes} min limit (30s each)
-              </span>
-            </div>
-            <div className="mt-1 grid grid-cols-3 gap-2">
-              {COUNTS.map((num) => (
-                <button
-                  key={num}
-                  type="button"
-                  onClick={() => setCount(num)}
-                  aria-pressed={count === num}
-                  className={`h-9 rounded-xl border text-xs font-semibold tabular-nums transition-colors ${
-                    count === num
-                      ? "border-orange-500 bg-orange-500 text-white"
-                      : "border-slate-900/10 bg-[#f7f8fa] text-slate-700"
-                  }`}
-                >
-                  {num}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <span className="block text-[11px] font-semibold text-slate-700">
-              Difficulty
-            </span>
-            <div className="mt-1 grid grid-cols-3 gap-2">
-              {LEVELS.map((lvl) => (
-                <button
-                  key={lvl}
-                  type="button"
-                  onClick={() => setDifficulty(lvl)}
-                  aria-pressed={difficulty === lvl}
-                  className={`h-9 rounded-xl border text-xs font-medium transition-colors ${
-                    difficulty === lvl
-                      ? "border-orange-500 bg-orange-500 font-semibold text-white"
-                      : "border-slate-900/10 bg-[#f7f8fa] text-slate-700"
-                  }`}
-                >
-                  {lvl}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="block text-[11px] font-semibold text-slate-700">
-                Question source
-              </span>
-              <span className="text-[10px] text-slate-400">
-                {MODES.find((m) => m.id === mode)?.label === "Notes"
-                  ? "From syllabus PDF"
-                  : MODES.find((m) => m.id === mode)?.label === "Hybrid"
-                    ? "Notes + AI"
-                    : "AI generated"}
-              </span>
-            </div>
-            <div className="mt-1 grid grid-cols-3 gap-2">
-              {MODES.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => {
-                    setMode(m.id);
-                    if (m.id !== "ai") setForceFresh(false);
-                  }}
-                  aria-pressed={mode === m.id}
-                  className={`h-9 rounded-xl border text-xs font-medium transition-colors ${
-                    mode === m.id
-                      ? "border-orange-500 bg-orange-500 font-semibold text-white"
-                      : "border-slate-900/10 bg-[#f7f8fa] text-slate-700"
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="m-lang" className="block text-[11px] font-semibold text-slate-700">
-              Language
-            </label>
-            <div className="relative mt-1">
-              <Languages
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                strokeWidth={1.6}
-              />
-              <select
-                id="m-lang"
-                value={useCustomLanguage ? CUSTOM_LANGUAGE : language}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val === CUSTOM_LANGUAGE) {
-                    setUseCustomLanguage(true);
-                  } else {
-                    setUseCustomLanguage(false);
-                    setLanguage(val);
+          <div className="space-y-3.5">
+            <div>
+              <label htmlFor="m-subject" className="block text-xs font-semibold text-slate-700">
+                Subject
+              </label>
+              <div className="mt-1.5">
+                <MobileDropdown
+                  id="m-subject"
+                  icon={<BookOpen className="h-4 w-4" strokeWidth={1.6} />}
+                  value={subject}
+                  options={entries.map((e) => ({ value: e.name, label: e.name }))}
+                  onChange={handleSubjectChange}
+                  disabled={loadingSubjects || entries.length === 0}
+                  placeholder={
+                    loadingSubjects
+                      ? "Loading subjects..."
+                      : entries.length === 0
+                        ? "No subjects available"
+                        : "Select subject"
                   }
-                }}
-                className="h-10 w-full appearance-none rounded-xl border border-slate-900/10 bg-[#f7f8fa] pl-9 pr-9 text-xs font-medium text-slate-900 focus:border-orange-500 focus:bg-white focus:outline-none"
-              >
-                {languages.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.code === "Auto"
-                      ? "Original"
-                      : l.native_name && l.native_name !== l.label
-                        ? `${l.label} · ${l.native_name}`
-                        : l.label}
-                  </option>
-                ))}
-                {allowCustomLanguage && (
-                  <option value={CUSTOM_LANGUAGE}>Other language…</option>
-                )}
-              </select>
-              <ChevronDown
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                strokeWidth={1.6}
-              />
+                  triggerClassName="h-11"
+                />
+              </div>
             </div>
 
-            {useCustomLanguage && (
-              <input
-                type="text"
-                value={customLanguage}
-                onChange={(e) => setCustomLanguage(e.target.value)}
-                maxLength={40}
-                placeholder="Dutch, Turkish"
-                className="mt-2 h-10 w-full rounded-xl border border-slate-900/10 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-orange-500 focus:outline-none"
-              />
+            <div>
+              <label htmlFor="m-topic" className="block text-xs font-semibold text-slate-700">
+                Topic
+              </label>
+              <div className="mt-1.5">
+                <MobileDropdown
+                  id="m-topic"
+                  icon={<Layers className="h-4 w-4" strokeWidth={1.6} />}
+                  value={topic}
+                  options={topics.map((t) => ({ value: t, label: t }))}
+                  onChange={setTopic}
+                  disabled={loadingSubjects || topics.length === 0}
+                  placeholder="No topics available"
+                  triggerClassName="h-11"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="block text-xs font-semibold text-slate-700">
+                  Questions
+                </span>
+                <span className="inline-flex items-center gap-1 text-[11px] tabular-nums text-slate-500">
+                  <Clock className="h-3 w-3" strokeWidth={1.6} />
+                  {estMinutes} min limit (30s each)
+                </span>
+              </div>
+              <div className="mt-1.5 grid grid-cols-3 gap-2.5">
+                {COUNTS.map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    onClick={() => setCount(num)}
+                    aria-pressed={count === num}
+                    className={`h-10 rounded-xl border text-xs font-semibold tabular-nums transition-colors ${
+                      count === num
+                        ? "border-slate-700 bg-slate-700 text-white"
+                        : "border-slate-900/10 bg-[#f7f8fa] text-slate-700"
+                    }`}
+                  >
+                    {num}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <span className="block text-xs font-semibold text-slate-700">
+                Difficulty
+              </span>
+              <div className="mt-1.5 grid grid-cols-3 gap-2.5">
+                {LEVELS.map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => setDifficulty(lvl)}
+                    aria-pressed={difficulty === lvl}
+                    className={`h-10 rounded-xl border text-xs font-medium transition-colors ${
+                      difficulty === lvl
+                        ? "border-slate-700 bg-slate-700 font-semibold text-white"
+                        : "border-slate-900/10 bg-[#f7f8fa] text-slate-700"
+                    }`}
+                  >
+                    {lvl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="block text-xs font-semibold text-slate-700">
+                  Question source
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  {MODES.find((m) => m.id === mode)?.label === "Notes"
+                    ? "From syllabus PDF"
+                    : MODES.find((m) => m.id === mode)?.label === "Hybrid"
+                      ? "Notes + AI"
+                      : "AI generated"}
+                </span>
+              </div>
+              <div className="mt-1.5 grid grid-cols-3 gap-2.5">
+                {MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setMode(m.id);
+                      if (m.id !== "ai") setForceFresh(false);
+                    }}
+                    aria-pressed={mode === m.id}
+                    className={`h-10 rounded-xl border text-xs font-medium transition-colors ${
+                      mode === m.id
+                        ? "border-slate-700 bg-slate-700 font-semibold text-white"
+                        : "border-slate-900/10 bg-[#f7f8fa] text-slate-700"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="m-lang" className="block text-xs font-semibold text-slate-700">
+                Language
+              </label>
+              <div className="mt-1.5">
+                <MobileDropdown
+                  id="m-lang"
+                  icon={<Languages className="h-4 w-4" strokeWidth={1.6} />}
+                  value={useCustomLanguage ? CUSTOM_LANGUAGE : language}
+                  options={[
+                    ...languages.map((l) => ({
+                      value: l.code,
+                      label:
+                        l.code === "Auto"
+                          ? "Original"
+                          : l.native_name && l.native_name !== l.label
+                            ? `${l.label} · ${l.native_name}`
+                            : l.label,
+                    })),
+                    ...(allowCustomLanguage
+                      ? [{ value: CUSTOM_LANGUAGE, label: "Other language…" }]
+                      : []),
+                  ]}
+                  onChange={(val) => {
+                    if (val === CUSTOM_LANGUAGE) {
+                      setUseCustomLanguage(true);
+                    } else {
+                      setUseCustomLanguage(false);
+                      setLanguage(val);
+                    }
+                  }}
+                  triggerClassName="h-11"
+                />
+              </div>
+
+              {useCustomLanguage && (
+                <input
+                  type="text"
+                  value={customLanguage}
+                  onChange={(e) => setCustomLanguage(e.target.value)}
+                  maxLength={40}
+                  placeholder="Dutch, Turkish"
+                  className="mt-2 h-11 w-full rounded-xl border border-slate-900/10 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none"
+                />
+              )}
+            </div>
+
+            {mode === "ai" && (
+              <label
+                htmlFor="m-fresh"
+                className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-900/[0.08] bg-[#f7f8fa] px-3.5 py-2.5"
+              >
+                <input
+                  id="m-fresh"
+                  type="checkbox"
+                  checked={forceFresh}
+                  onChange={(e) => setForceFresh(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-slate-700"
+                />
+                <span className="text-xs font-medium text-slate-800">
+                  Force fresh AI questions
+                </span>
+              </label>
             )}
           </div>
 
-          {mode === "ai" && (
-            <label
-              htmlFor="m-fresh"
-              className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-900/[0.08] bg-[#f7f8fa] px-3 py-2"
-            >
-              <input
-                id="m-fresh"
-                type="checkbox"
-                checked={forceFresh}
-                onChange={(e) => setForceFresh(e.target.checked)}
-                className="h-3.5 w-3.5 accent-orange-500"
-              />
-              <span className="text-[11px] font-medium text-slate-800">
-                Force fresh AI questions
-              </span>
-            </label>
-          )}
+          <div className="space-y-2.5 pt-4">
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs font-medium text-rose-700"
+              >
+                {error}
+              </div>
+            )}
 
-          {error && (
-            <div
-              role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs font-medium text-rose-700"
+            <button
+              type="submit"
+              disabled={
+                !subject ||
+                !topic ||
+                (useCustomLanguage && !customLanguage.trim())
+              }
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-700 text-sm font-semibold text-white transition-colors hover:bg-slate-800 active:scale-[0.99] disabled:opacity-50"
             >
-              {error}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={
-              !subject ||
-              !topic ||
-              (useCustomLanguage && !customLanguage.trim())
-            }
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-orange-500 text-sm font-semibold text-white transition-colors hover:bg-orange-600 active:scale-[0.99] disabled:opacity-50"
-          >
-            Generate &amp; start quiz
-            <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
-          </button>
+              Generate &amp; start quiz
+              <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+          </div>
         </form>
       </div>
 
@@ -485,7 +461,7 @@ function MobileQuizBuilderInner() {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-t-2xl border-t border-slate-900/[0.08] bg-white p-6 text-center shadow-xl"
           >
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-orange-50 text-orange-500">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
               <LockKeyhole className="h-5 w-5" strokeWidth={1.6} />
             </div>
             <h3 className="mt-3 text-base font-semibold text-slate-900">
@@ -496,7 +472,7 @@ function MobileQuizBuilderInner() {
             </p>
             <Link
               href="/login?redirect=/quiz/new"
-              className="mt-5 flex h-11 w-full items-center justify-center rounded-xl bg-orange-500 text-sm font-semibold text-white"
+              className="mt-5 flex h-11 w-full items-center justify-center rounded-xl bg-slate-700 text-sm font-semibold text-white"
             >
               Log in to continue
             </Link>

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { clearSession, getSession, saveSession } from "@/lib/session";
 import { apiClient } from "@/lib/api";
+import UserMenu from "@/components/admin/UserMenu";
 
 const links = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
@@ -105,10 +106,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const current = links.find((l) => isActive(l.href));
   const mobileTitle = !current || current.href === "/admin" ? "Admin Dashboard" : current.label;
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await apiClient.logout();
+    } catch {
+      /* ignore */
+    }
     clearSession();
     setMenuOpen(false);
-    router.push("/");
+    router.replace("/login");
   };
 
   const isMobileUploadPage = pathname === "/admin/upload-pdf";
@@ -238,6 +244,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             : "min-w-0 flex-1 p-4 pb-24 sm:p-8 md:pb-8"
         }
       >
+        <div className="mb-4 hidden items-center justify-end md:flex">
+          <UserMenu />
+        </div>
         {children}
       </main>
     </div>
