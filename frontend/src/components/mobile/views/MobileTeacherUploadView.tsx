@@ -92,7 +92,7 @@ export function MobileTeacherUploadView() {
 
         {checking ? (
           <div className="flex flex-col items-center justify-center py-16 text-slate-500">
-            <Loader2 className="h-6 w-6 animate-spin text-orange-500" />
+            <Loader2 className="h-6 w-6 animate-spin text-slate-700" />
             <p className="mt-2 text-xs">Verifying teacher access...</p>
           </div>
         ) : !allowed ? (
@@ -108,7 +108,7 @@ export function MobileTeacherUploadView() {
             <div className="mt-4 flex flex-col gap-2">
               <Link
                 href="/login?redirect=/admin/upload-pdf"
-                className="flex h-11 items-center justify-center rounded-xl bg-orange-500 text-xs font-semibold text-white"
+                className="flex h-11 items-center justify-center rounded-xl bg-slate-700 text-xs font-semibold text-white"
               >
                 Log in as teacher
               </Link>
@@ -140,12 +140,12 @@ export function MobileTeacherUploadView() {
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
                   placeholder="Computer Science"
-                  className="mt-1.5 h-11 w-full rounded-xl border border-slate-900/10 bg-[#f7f8fa] px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-orange-500 focus:bg-white focus:outline-none"
+                  className="mt-1.5 h-11 w-full rounded-xl border border-slate-900/10 bg-[#f7f8fa] px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:bg-white focus:outline-none"
                 />
               </div>
 
-              <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-[#f7f8fa] p-6 text-center transition-colors hover:border-orange-500">
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-orange-500 shadow-sm">
+              <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-[#f7f8fa] p-6 text-center transition-colors hover:border-slate-700">
+                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-slate-700 shadow-sm">
                   <UploadCloud className="h-5 w-5" strokeWidth={1.6} />
                 </span>
                 <p className="mt-2.5 text-sm font-semibold text-slate-900">
@@ -184,7 +184,7 @@ export function MobileTeacherUploadView() {
               <button
                 type="submit"
                 disabled={uploading || !subject.trim() || !file}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-orange-500 text-sm font-semibold text-white transition-colors hover:bg-orange-600 disabled:opacity-50"
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-700 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
               >
                 {uploading ? (
                   <>
@@ -204,7 +204,7 @@ export function MobileTeacherUploadView() {
               <section className="space-y-3 rounded-2xl border border-slate-900/[0.08] bg-white p-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-orange-500" strokeWidth={1.6} />
+                    <FileText className="h-4 w-4 text-slate-700" strokeWidth={1.6} />
                     <h2 className="text-sm font-semibold text-slate-900">
                       {result.subject} · Topic tree
                     </h2>
@@ -230,7 +230,7 @@ export function MobileTeacherUploadView() {
                         </p>
                         <Link
                           href={`/quiz/new?subject=${encodeURIComponent(result.subject)}&topic=${encodeURIComponent(t.topic_name)}`}
-                          className="shrink-0 rounded-lg bg-orange-50 px-2.5 py-0.5 text-[11px] font-semibold text-orange-500"
+                          className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700"
                         >
                           Quiz
                         </Link>

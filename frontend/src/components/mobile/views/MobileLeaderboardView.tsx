@@ -14,6 +14,7 @@ import {
   EmbeddedTopBanner,
   MobileBottomNav,
 } from "@/components/mobile/MobileShell";
+import { MobileDropdown } from "@/components/mobile/MobileDropdown";
 import type {
   LeaderboardPeriod,
   LeaderboardResponse,
@@ -160,7 +161,7 @@ export function MobileLeaderboardView() {
       idx: 2,
       place: 3,
       height: "h-16",
-      tone: "bg-orange-100 border-orange-300 text-orange-800",
+      tone: "bg-slate-200 border-slate-400 text-slate-800",
     },
   ];
 
@@ -190,7 +191,7 @@ export function MobileLeaderboardView() {
               onClick={() => setTab(t.id)}
               className={`rounded-lg py-2 transition-colors ${
                 tab === t.id
-                  ? "bg-orange-500 font-semibold text-white"
+                  ? "bg-slate-700 font-semibold text-white"
                   : "text-slate-600"
               }`}
             >
@@ -201,32 +202,29 @@ export function MobileLeaderboardView() {
 
         {tab === "topic" && (
           <div className="grid grid-cols-2 gap-2">
-            <select
+            <MobileDropdown
+              ariaLabel="Select subject"
               value={subject}
-              onChange={(e) => {
-                const next = e.target.value;
+              options={entries.map((e) => ({ value: e.name, label: e.name }))}
+              onChange={(next) => {
                 setSubject(next);
                 setTopic(entries.find((x) => x.name === next)?.topics[0] ?? "");
               }}
-              className="h-10 rounded-xl border border-slate-900/10 bg-white px-3 text-xs font-medium text-slate-800"
-            >
-              {entries.map((e) => (
-                <option key={e.name} value={e.name}>
-                  {e.name}
-                </option>
-              ))}
-            </select>
-            <select
+              disabled={entries.length === 0}
+              placeholder="Subject"
+              triggerClassName="h-10 bg-white"
+              minMenuWidth={240}
+            />
+            <MobileDropdown
+              ariaLabel="Select topic"
               value={topic}
-              onChange={(e) => setTopic(e.target.value)}
-              className="h-10 rounded-xl border border-slate-900/10 bg-white px-3 text-xs font-medium text-slate-800"
-            >
-              {topics.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
+              options={topics.map((t) => ({ value: t, label: t }))}
+              onChange={setTopic}
+              disabled={topics.length === 0}
+              placeholder="Topic"
+              triggerClassName="h-10 bg-white"
+              minMenuWidth={240}
+            />
           </div>
         )}
 
@@ -238,7 +236,7 @@ export function MobileLeaderboardView() {
               onClick={() => setPeriod(p.id)}
               className={`h-9 rounded-xl border text-xs font-medium transition-colors ${
                 period === p.id
-                  ? "border-orange-500 bg-orange-50 font-semibold text-orange-500"
+                  ? "border-slate-700 bg-slate-100 font-semibold text-slate-700"
                   : "border-slate-900/10 bg-white text-slate-600"
               }`}
             >
@@ -295,7 +293,7 @@ export function MobileLeaderboardView() {
                     <span
                       className={`flex h-11 w-11 items-center justify-center rounded-xl border text-xs font-semibold ${
                         isMe
-                          ? "border-orange-500 bg-orange-500 text-white"
+                          ? "border-slate-700 bg-slate-700 text-white"
                           : "border-slate-900/10 bg-white text-slate-800"
                       }`}
                     >
@@ -304,7 +302,7 @@ export function MobileLeaderboardView() {
                     <p className="mt-1.5 w-full truncate text-xs font-semibold text-slate-900">
                       {r.name}
                     </p>
-                    <p className="text-[11px] font-semibold tabular-nums text-orange-500">
+                    <p className="text-[11px] font-semibold tabular-nums text-slate-700">
                       {r.value}
                     </p>
                     <div
@@ -334,28 +332,28 @@ export function MobileLeaderboardView() {
                       key={`${r.id}-${r.rank}`}
                       className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 ${
                         isMe
-                          ? "border-orange-300 bg-orange-50/70"
+                          ? "border-slate-300 bg-slate-100/80"
                           : "border-slate-900/[0.06] bg-[#f7f8fa]"
                       }`}
                     >
                       <span className="w-5 text-center text-xs font-semibold tabular-nums text-slate-500">
                         {r.rank}
                       </span>
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-[11px] font-semibold text-orange-500">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-[11px] font-semibold text-slate-700">
                         {initials(r.name)}
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-semibold text-slate-900">
                           {r.name}
                           {isMe && (
-                            <span className="ml-1.5 rounded-lg bg-orange-500 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                            <span className="ml-1.5 rounded-lg bg-slate-700 px-1.5 py-0.5 text-[10px] font-medium text-white">
                               You
                             </span>
                           )}
                         </p>
                         <p className="truncate text-[11px] text-slate-500">{r.meta}</p>
                       </div>
-                      <span className="text-xs font-semibold tabular-nums text-orange-500">
+                      <span className="text-xs font-semibold tabular-nums text-slate-700">
                         {r.value}
                       </span>
                     </li>
@@ -365,17 +363,17 @@ export function MobileLeaderboardView() {
 
               {board.me && !meInRows && (
                 <div className="border-t border-slate-100 pt-2">
-                  <div className="flex items-center gap-3 rounded-xl border border-orange-300 bg-orange-50 px-3 py-2.5">
-                    <span className="w-5 text-center text-xs font-semibold tabular-nums text-orange-500">
+                  <div className="flex items-center gap-3 rounded-xl border border-slate-300 bg-slate-100 px-3 py-2.5">
+                    <span className="w-5 text-center text-xs font-semibold tabular-nums text-slate-700">
                       {board.me.rank}
                     </span>
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-orange-500 text-[11px] font-semibold text-white">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-700 text-[11px] font-semibold text-white">
                       {initials(board.me.name)}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-semibold text-slate-900">
                         {board.me.name}{" "}
-                        <span className="ml-1 rounded-lg bg-orange-500 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                        <span className="ml-1 rounded-lg bg-slate-700 px-1.5 py-0.5 text-[10px] font-medium text-white">
                           You
                         </span>
                       </p>
@@ -383,7 +381,7 @@ export function MobileLeaderboardView() {
                         {board.me.meta}
                       </p>
                     </div>
-                    <span className="text-xs font-semibold tabular-nums text-orange-500">
+                    <span className="text-xs font-semibold tabular-nums text-slate-700">
                       {board.me.value}
                     </span>
                   </div>

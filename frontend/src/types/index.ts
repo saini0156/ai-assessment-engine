@@ -130,7 +130,7 @@ export interface TutorTranslateResponse {
 
 // 5. Authentication
 
-export type UserRole = "admin" | "student";
+export type UserRole = "admin" | "student" | "user_manager";
 
 export interface AuthUser {
   id: string;

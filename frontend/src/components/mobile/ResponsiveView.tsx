@@ -25,7 +25,7 @@ export function useIsMobile(): boolean | null {
 
 export function MobileFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-[100dvh] w-full bg-[#f7f8fa] text-slate-900 antialiased selection:bg-orange-500/15">
+    <div className="min-h-[100dvh] w-full bg-[#f7f8fa] text-slate-900 antialiased selection:bg-slate-700/15">
       <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-md flex-col overflow-x-clip bg-[#f7f8fa]">
         <div className="relative flex flex-1 flex-col">{children}</div>
       </div>

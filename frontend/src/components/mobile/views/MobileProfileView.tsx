@@ -35,6 +35,7 @@ import {
   MobileBottomNav,
 } from "@/components/mobile/MobileShell";
 import { MobileTutorSheet } from "@/components/mobile/MobileTutorSheet";
+import { MobileDropdown } from "@/components/mobile/MobileDropdown";
 import type {
   AdminUserHistoryItem,
   AuthUser,
@@ -283,7 +284,7 @@ export function MobileProfileView() {
           <div className="rounded-2xl border border-white/80 bg-white/80 p-4 shadow-[0_8px_28px_rgba(15,23,42,0.06)] backdrop-blur-xl">
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-orange-500 text-base font-semibold text-white">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-slate-700 text-base font-semibold text-white">
                   {user.name.charAt(0).toUpperCase()}
                 </span>
                 <div className="min-w-0">
@@ -306,7 +307,7 @@ export function MobileProfileView() {
           </div>
         ) : (
           <div className="rounded-2xl border border-white/80 bg-white/85 p-6 text-center shadow-[0_8px_28px_rgba(15,23,42,0.06)] backdrop-blur-xl">
-            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-50 text-orange-500">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
               <User className="h-6 w-6" strokeWidth={1.6} />
             </span>
             <h2 className="mt-3 text-base font-semibold text-slate-900">Not signed in</h2>
@@ -315,7 +316,7 @@ export function MobileProfileView() {
             </p>
             <Link
               href="/login"
-              className="mt-4 inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-orange-500 px-6 text-xs font-semibold text-white"
+              className="mt-4 inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-slate-700 px-6 text-xs font-semibold text-white"
             >
               <LogIn className="h-3.5 w-3.5" strokeWidth={1.6} />
               Log in
@@ -326,13 +327,13 @@ export function MobileProfileView() {
         {user?.role === "admin" && (
           <Link
             href="/admin/upload-pdf"
-            className="flex items-center justify-between rounded-2xl border border-orange-200 bg-orange-50/70 px-4 py-3.5"
+            className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3.5"
           >
-            <span className="flex items-center gap-2.5 text-sm font-semibold text-orange-800">
-              <ShieldCheck className="h-4 w-4 text-orange-500" strokeWidth={1.6} />
+            <span className="flex items-center gap-2.5 text-sm font-semibold text-slate-800">
+              <ShieldCheck className="h-4 w-4 text-slate-700" strokeWidth={1.6} />
               Teacher syllabus upload
             </span>
-            <ChevronRight className="h-4 w-4 text-orange-500" strokeWidth={1.75} />
+            <ChevronRight className="h-4 w-4 text-slate-700" strokeWidth={1.75} />
           </Link>
         )}
 
@@ -353,9 +354,9 @@ export function MobileProfileView() {
               <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-3.5">
                 <div className="flex items-center justify-between text-slate-500">
                   <span className="text-[11px] font-medium">Average score</span>
-                  <BarChart3 className="h-4 w-4 text-orange-500" strokeWidth={1.6} />
+                  <BarChart3 className="h-4 w-4 text-slate-700" strokeWidth={1.6} />
                 </div>
-                <p className="mt-1 text-xl font-semibold tabular-nums text-orange-500">
+                <p className="mt-1 text-xl font-semibold tabular-nums text-slate-700">
                   {stats.avg}%
                 </p>
               </div>
@@ -437,7 +438,7 @@ export function MobileProfileView() {
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                         <div
                           style={{ width: `${Math.max(4, row.avg)}%` }}
-                          className="h-full rounded-full bg-orange-500"
+                          className="h-full rounded-full bg-slate-700"
                         />
                       </div>
                     </div>
@@ -458,22 +459,18 @@ export function MobileProfileView() {
               </div>
 
               {history.length > 0 && (
-                <div className="relative">
-                  <select
-                    aria-label="Sort attempts"
-                    value={sort}
-                    onChange={(e) => setSort(e.target.value as SortKey)}
-                    className="appearance-none rounded-xl border border-slate-900/10 bg-white py-1.5 pl-3 pr-7 text-xs font-medium text-slate-700"
-                  >
-                    <option value="newest">Newest first</option>
-                    <option value="highest">Highest score</option>
-                    <option value="lowest">Lowest score</option>
-                  </select>
-                  <ChevronDown
-                    className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-                    strokeWidth={1.6}
-                  />
-                </div>
+                <MobileDropdown
+                  ariaLabel="Sort attempts"
+                  value={sort}
+                  options={[
+                    { value: "newest", label: "Newest first" },
+                    { value: "highest", label: "Highest score" },
+                    { value: "lowest", label: "Lowest score" },
+                  ]}
+                  onChange={(v) => setSort(v as SortKey)}
+                  triggerClassName="h-8 bg-white px-3 text-xs text-slate-700"
+                  minMenuWidth={150}
+                />
               )}
             </div>
 
@@ -492,7 +489,7 @@ export function MobileProfileView() {
                       onClick={() => setSubjectFilter(sub)}
                       className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
                         active
-                          ? "border-orange-500 bg-orange-500 text-white"
+                          ? "border-slate-700 bg-slate-700 text-white"
                           : "border-slate-900/10 bg-white text-slate-600"
                       }`}
                     >
@@ -525,12 +522,12 @@ export function MobileProfileView() {
               </div>
             ) : loading ? (
               <div className="flex items-center gap-2 rounded-2xl border border-slate-900/[0.08] bg-white p-4 text-xs text-slate-500">
-                <Loader2 className="h-4 w-4 animate-spin text-orange-500" />
+                <Loader2 className="h-4 w-4 animate-spin text-slate-700" />
                 Loading quiz history...
               </div>
             ) : history.length === 0 ? (
               <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-6 text-center">
-                <BookOpen className="mx-auto h-7 w-7 text-orange-500" strokeWidth={1.6} />
+                <BookOpen className="mx-auto h-7 w-7 text-slate-700" strokeWidth={1.6} />
                 <p className="mt-2 text-sm font-semibold text-slate-900">
                   No quizzes submitted yet
                 </p>
@@ -539,7 +536,7 @@ export function MobileProfileView() {
                 </p>
                 <Link
                   href="/quiz/new"
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-orange-500 px-5 py-2 text-xs font-semibold text-white"
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-700 px-5 py-2 text-xs font-semibold text-white"
                 >
                   Take a quiz
                   <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -553,7 +550,7 @@ export function MobileProfileView() {
                 <button
                   type="button"
                   onClick={() => setSubjectFilter("All")}
-                  className="mt-2 text-xs font-semibold text-orange-500 underline"
+                  className="mt-2 text-xs font-semibold text-slate-700 underline"
                 >
                   Show all subjects
                 </button>
@@ -596,7 +593,7 @@ export function MobileProfileView() {
                         </div>
                         <ChevronDown
                           className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
-                            isOpen ? "rotate-180 text-orange-500" : ""
+                            isOpen ? "rotate-180 text-slate-700" : ""
                           }`}
                           strokeWidth={1.6}
                         />
@@ -606,7 +603,7 @@ export function MobileProfileView() {
                         <div className="space-y-3 border-t border-slate-900/[0.06] bg-[#f7f8fa] p-3.5">
                           {(!detail || detail.status === "loading") && (
                             <div className="flex items-center gap-2 py-4 text-xs text-slate-500">
-                              <Loader2 className="h-4 w-4 animate-spin text-orange-500" />
+                              <Loader2 className="h-4 w-4 animate-spin text-slate-700" />
                               Loading question breakdown...
                             </div>
                           )}
@@ -650,7 +647,7 @@ export function MobileProfileView() {
                               <>
                                 {detail.data.ai_feedback && (
                                   <div className="rounded-xl border border-slate-900/[0.08] bg-white p-3 text-xs leading-relaxed text-slate-700">
-                                    <p className="mb-1 flex items-center gap-1 font-semibold text-orange-500">
+                                    <p className="mb-1 flex items-center gap-1 font-semibold text-slate-700">
                                       <Sparkles className="h-3.5 w-3.5" strokeWidth={1.6} />
                                       Evaluation summary
                                     </p>
@@ -669,7 +666,7 @@ export function MobileProfileView() {
                                         }
                                         className={`rounded-lg px-2.5 py-1 tabular-nums transition-colors ${
                                           activeFilter === f
-                                            ? "bg-orange-500 font-semibold text-white"
+                                            ? "bg-slate-700 font-semibold text-white"
                                             : "text-slate-600"
                                         }`}
                                       >
@@ -684,7 +681,7 @@ export function MobileProfileView() {
 
                                   <Link
                                     href={`/quiz/${id}/results`}
-                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-500"
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700"
                                   >
                                     Full view
                                     <ExternalLink className="h-3 w-3" strokeWidth={1.6} />
@@ -746,7 +743,7 @@ export function MobileProfileView() {
                                         <button
                                           type="button"
                                           onClick={() => setTutorTarget(rev)}
-                                          className="mt-1 inline-flex items-center gap-1 rounded-xl bg-orange-50 px-3 py-1.5 text-[11px] font-semibold text-orange-500"
+                                          className="mt-1 inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-700"
                                         >
                                           <Sparkles className="h-3 w-3" strokeWidth={1.6} />
                                           Explain my mistake

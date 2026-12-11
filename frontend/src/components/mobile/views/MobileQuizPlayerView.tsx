@@ -230,7 +230,7 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
         <p className="mt-1.5 text-xs text-slate-600">{error}</p>
         <button
           onClick={() => router.push("/quiz/new")}
-          className="mt-5 rounded-xl bg-orange-500 px-6 py-2.5 text-sm font-semibold text-white"
+          className="mt-5 rounded-xl bg-slate-700 px-6 py-2.5 text-sm font-semibold text-white"
         >
           Back to quiz builder
         </button>
@@ -241,7 +241,7 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
   if (!quizData) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 text-slate-500">
-        <Loader2 className="h-6 w-6 animate-spin text-orange-500" />
+        <Loader2 className="h-6 w-6 animate-spin text-slate-700" />
         <p className="text-xs">Preparing quiz...</p>
       </div>
     );
@@ -268,7 +268,7 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
             onClick={() => setShowPalette(true)}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-900/10 bg-[#f7f8fa] px-3 py-1.5 text-xs font-semibold tabular-nums text-slate-800"
           >
-            <LayoutGrid className="h-3.5 w-3.5 text-orange-500" strokeWidth={1.6} />
+            <LayoutGrid className="h-3.5 w-3.5 text-slate-700" strokeWidth={1.6} />
             Question {currentIndex + 1} of {total}
           </button>
 
@@ -288,7 +288,7 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
 
         <div className="h-1 w-full bg-slate-100">
           <div
-            className="h-full bg-orange-500 transition-[width] duration-300"
+            className="h-full bg-slate-700 transition-[width] duration-300"
             style={{ width: `${((currentIndex + 1) / total) * 100}%` }}
           />
         </div>
@@ -316,14 +316,14 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
                   aria-pressed={selected}
                   className={`flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors active:scale-[0.99] ${
                     selected
-                      ? "border-orange-500 bg-orange-50/70"
+                      ? "border-slate-700 bg-slate-100/70"
                       : "border-slate-900/[0.08] bg-white hover:border-slate-900/15"
                   }`}
                 >
                   <span
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-semibold ${
                       selected
-                        ? "bg-orange-500 text-white"
+                        ? "bg-slate-700 text-white"
                         : "bg-slate-100 text-slate-700"
                     }`}
                   >
@@ -333,7 +333,7 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
                     <MathText text={label} />
                   </span>
                   {selected && (
-                    <Check className="h-4 w-4 shrink-0 text-orange-500" strokeWidth={2} />
+                    <Check className="h-4 w-4 shrink-0 text-slate-700" strokeWidth={2} />
                   )}
                 </button>
               );
@@ -388,7 +388,7 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
                 rows={2}
                 maxLength={1000}
                 placeholder="Report an issue with this question"
-                className="w-full rounded-xl border border-slate-900/10 bg-[#f7f8fa] p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-orange-500 focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-slate-900/10 bg-[#f7f8fa] p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:bg-white focus:outline-none"
               />
               <div className="mt-2 flex items-center justify-between">
                 <span className="text-[11px] tabular-nums text-slate-500">
@@ -405,7 +405,7 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
                     !!feedbackSending[currentQ.id]
                   }
                   onClick={() => handleSubmitFeedback(currentQ.id)}
-                  className="rounded-xl bg-orange-500 px-3.5 py-1.5 text-xs font-medium text-white disabled:opacity-40"
+                  className="rounded-xl bg-slate-700 px-3.5 py-1.5 text-xs font-medium text-white disabled:opacity-40"
                 >
                   {feedbackSending[currentQ.id] ? "Sending..." : "Send"}
                 </button>
@@ -432,7 +432,7 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
                 if (currentIndex < total - 1) setCurrentIndex((i) => i + 1);
                 else setShowConfirmModal(true);
               }}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-xl bg-orange-500 text-sm font-semibold text-white transition-colors hover:bg-orange-600"
+              className="flex h-11 items-center justify-center gap-1.5 rounded-xl bg-slate-700 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
             >
               {currentIndex < total - 1 ? (
                 <>
@@ -452,7 +452,7 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
             type="button"
             onClick={() => setShowConfirmModal(true)}
             disabled={submitting}
-            className="flex h-11 w-full items-center justify-center rounded-xl border border-orange-200 bg-orange-50 text-sm font-semibold tabular-nums text-orange-500 transition-colors active:scale-[0.99]"
+            className="flex h-11 w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold tabular-nums text-slate-700 transition-colors active:scale-[0.99]"
           >
             Submit quiz ({answeredCount}/{total})
           </button>
@@ -496,7 +496,7 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
                   }}
                   className={`flex aspect-square items-center justify-center rounded-xl border text-sm font-semibold tabular-nums ${
                     idx === currentIndex
-                      ? "border-orange-500 bg-orange-500 text-white"
+                      ? "border-slate-700 bg-slate-700 text-white"
                       : flagged[q.id]
                         ? "border-amber-300 bg-amber-50 text-amber-800"
                         : answers[q.id]
@@ -574,7 +574,7 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
                 type="button"
                 onClick={handleSubmitQuiz}
                 disabled={submitting}
-                className="flex h-11 items-center justify-center gap-2 rounded-xl bg-orange-500 text-sm font-semibold text-white"
+                className="flex h-11 items-center justify-center gap-2 rounded-xl bg-slate-700 text-sm font-semibold text-white"
               >
                 {submitting ? (
                   <>
@@ -592,7 +592,7 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
 
       {submitting && !showConfirmModal && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white/85 backdrop-blur-[2px]">
-          <Loader2 className="h-7 w-7 animate-spin text-orange-500" />
+          <Loader2 className="h-7 w-7 animate-spin text-slate-700" />
           <p className="mt-3 text-sm font-medium text-slate-700">
             Submitting and grading...
           </p>

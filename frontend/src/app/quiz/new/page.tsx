@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef, Suspense } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, Suspense } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -114,6 +115,14 @@ type DropdownProps = {
   disabled?: boolean;
 };
 
+type MenuCoords = {
+  left: number;
+  width: number;
+  top?: number;
+  bottom?: number;
+  maxHeight: number;
+};
+
 function Dropdown({
   id,
   icon,
@@ -125,23 +134,72 @@ function Dropdown({
 }: DropdownProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const [coords, setCoords] = useState<MenuCoords | null>(null);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+
+  const updatePosition = useCallback(() => {
+    const el = rootRef.current;
+    if (!el) return;
+
+    const rect = el.getBoundingClientRect();
+    const pad = 12;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    const width = Math.min(rect.width, vw - pad * 2);
+    const left = Math.min(Math.max(pad, rect.left), vw - pad - width);
+
+    const spaceBelow = vh - rect.bottom - pad;
+    const spaceAbove = rect.top - pad;
+    const openDown = spaceBelow >= 180 || spaceBelow >= spaceAbove;
+    const avail = openDown ? spaceBelow : spaceAbove;
+    const maxHeight = Math.max(96, Math.min(240, avail - 8));
+
+    setCoords(
+      openDown
+        ? { left, width, top: Math.max(pad, rect.bottom + 8), maxHeight }
+        : {
+            left,
+            width,
+            bottom: Math.max(pad, vh - rect.top + 8),
+            maxHeight,
+          }
+    );
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePosition();
+  }, [open, updatePosition, options.length]);
 
   useEffect(() => {
     if (!open) return;
 
     const onDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) {
-        setOpen(false);
+      const target = e.target as Node;
+      if (
+        rootRef.current?.contains(target) ||
+        listRef.current?.contains(target)
+      ) {
+        return;
       }
+      setOpen(false);
     };
 
-    document.addEventListener("pointerdown", onDown);
+    const onViewportChange = () => updatePosition();
 
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [open]);
+    document.addEventListener("pointerdown", onDown);
+    window.addEventListener("resize", onViewportChange);
+    window.addEventListener("scroll", onViewportChange, true);
+
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("resize", onViewportChange);
+      window.removeEventListener("scroll", onViewportChange, true);
+    };
+  }, [open, updatePosition]);
 
   useEffect(() => {
     if (open) {
@@ -149,7 +207,7 @@ function Dropdown({
         block: "nearest",
       });
     }
-  }, [open, active]);
+  }, [open, active, coords]);
 
   const toggle = () => {
     if (disabled) return;
@@ -213,31 +271,44 @@ function Dropdown({
           }`}
       />
 
-      {open && (
-        <ul
-          ref={listRef}
-          role="listbox"
-          aria-labelledby={id}
-          className="absolute z-20 bottom-full left-0 right-0 mb-2 max-h-60 w-full overflow-auto rounded-md border border-stone-300 bg-white py-1 shadow-lg"
-        >
-          {options.map((opt, i) => (
-            <li
-              key={opt}
-              role="option"
-              aria-selected={opt === value}
-              onMouseEnter={() => setActive(i)}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => select(opt)}
-              className={`flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-sm text-stone-800 sm:py-2.5 ${i === active ? "bg-stone-100" : ""
-                } ${opt === value ? "font-semibold" : ""}`}
-            >
-              <span className="truncate">{opt}</span>
+      {open &&
+        coords &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <ul
+            ref={listRef}
+            role="listbox"
+            aria-labelledby={id}
+            style={{
+              position: "fixed",
+              left: coords.left,
+              width: coords.width,
+              top: coords.top,
+              bottom: coords.bottom,
+              maxHeight: coords.maxHeight,
+              zIndex: 150,
+            }}
+            className="overflow-auto overscroll-contain rounded-md border border-stone-300 bg-white py-1 shadow-lg"
+          >
+            {options.map((opt, i) => (
+              <li
+                key={opt}
+                role="option"
+                aria-selected={opt === value}
+                onMouseEnter={() => setActive(i)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => select(opt)}
+                className={`flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-sm text-stone-800 sm:py-2.5 ${i === active ? "bg-stone-100" : ""
+                  } ${opt === value ? "font-semibold" : ""}`}
+              >
+                <span className="truncate">{opt}</span>
 
-              {opt === value && <Check className="h-4 w-4 shrink-0" />}
-            </li>
-          ))}
-        </ul>
-      )}
+                {opt === value && <Check className="h-4 w-4 shrink-0" />}
+              </li>
+            ))}
+          </ul>,
+          document.body
+        )}
     </div>
   );
 }

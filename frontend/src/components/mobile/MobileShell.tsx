@@ -31,8 +31,8 @@ export function MindMarkLogo({
       <span
         className={`flex shrink-0 items-center justify-center rounded-lg ${iconBox} ${
           isLight
-            ? "bg-orange-500 text-white shadow-sm"
-            : "bg-orange-500 text-white"
+            ? "bg-slate-700 text-white shadow-sm"
+            : "bg-slate-700 text-white"
         }`}
       >
         <svg
@@ -243,7 +243,7 @@ export function MobileBottomNav() {
                   <span
                     className={`flex h-7 w-11 items-center justify-center rounded-xl transition-colors ${
                       active
-                        ? "bg-orange-500 text-white shadow-sm"
+                        ? "bg-slate-700 text-white shadow-sm"
                         : "text-slate-500"
                     }`}
                   >
@@ -254,7 +254,7 @@ export function MobileBottomNav() {
                   </span>
                   <span
                     className={`text-[10px] font-medium ${
-                      active ? "font-semibold text-orange-500" : "text-slate-500"
+                      active ? "font-semibold text-slate-700" : "text-slate-500"
                     }`}
                   >
                     {tab.label}

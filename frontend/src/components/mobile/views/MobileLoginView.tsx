@@ -94,7 +94,7 @@ export function MobileLoginView() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Email address"
                 autoComplete="email"
-                className="h-12 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                className="h-12 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-700"
               />
             </div>
 
@@ -110,7 +110,7 @@ export function MobileLoginView() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password"
                 autoComplete="current-password"
-                className="h-12 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                className="h-12 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-700"
               />
               <button
                 type="button"
@@ -126,6 +126,15 @@ export function MobileLoginView() {
               </button>
             </div>
 
+            <div className="flex justify-end">
+              <Link
+                href="/forgot-password"
+                className="text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
+
             {error && (
               <div
                 role="alert"
@@ -138,7 +147,7 @@ export function MobileLoginView() {
             <button
               type="submit"
               disabled={loading}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-orange-500 text-sm font-semibold text-white transition-colors hover:bg-orange-600 active:scale-[0.99] disabled:opacity-60"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-700 text-sm font-semibold text-white transition-colors hover:bg-slate-800 active:scale-[0.99] disabled:opacity-60"
             >
               {loading ? (
                 <>
@@ -171,7 +180,7 @@ export function MobileLoginView() {
         <div className="mt-5 space-y-2.5 text-center text-xs">
           <p className="text-slate-600">
             New to MindMark?{" "}
-            <Link href={signupHref} className="font-semibold text-orange-500 hover:underline">
+            <Link href={signupHref} className="font-semibold text-slate-700 hover:underline">
               Create account
             </Link>
           </p>

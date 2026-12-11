@@ -113,7 +113,7 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
   if (loading) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 text-slate-500">
-        <Loader2 className="h-6 w-6 animate-spin text-orange-500" />
+        <Loader2 className="h-6 w-6 animate-spin text-slate-700" />
         <p className="text-xs">Loading results...</p>
       </div>
     );
@@ -130,7 +130,7 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
           </p>
           <Link
             href="/quiz/new"
-            className="mt-5 rounded-xl bg-orange-500 px-6 py-2.5 text-sm font-semibold text-white"
+            className="mt-5 rounded-xl bg-slate-700 px-6 py-2.5 text-sm font-semibold text-white"
           >
             Take a quiz
           </Link>
@@ -184,7 +184,7 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
               <span className="text-xl font-semibold tabular-nums text-slate-900">
                 {results.correct_count}/{results.total_questions}
               </span>
-              <span className="text-xs font-semibold tabular-nums text-orange-500">
+              <span className="text-xs font-semibold tabular-nums text-slate-700">
                 {pct}%
               </span>
             </div>
@@ -254,9 +254,9 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
         <div className="relative overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-white p-4 pl-5 text-xs leading-relaxed text-slate-700">
           <span
             aria-hidden="true"
-            className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-orange-500"
+            className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-slate-700"
           />
-          <p className="mb-1 flex items-center gap-1.5 font-semibold text-orange-500">
+          <p className="mb-1 flex items-center gap-1.5 font-semibold text-slate-700">
             <Sparkles className="h-3.5 w-3.5" strokeWidth={1.6} />
             Evaluation summary
           </p>
@@ -267,7 +267,7 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
           <button
             type="button"
             onClick={() => setShowReviews((s) => !s)}
-            className="flex h-11 w-full items-center justify-center rounded-xl bg-orange-500 text-sm font-semibold text-white transition-colors hover:bg-orange-600"
+            className="flex h-11 w-full items-center justify-center rounded-xl bg-slate-700 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
           >
             {showReviews ? "Hide answer review" : "Review answers"}
           </button>
@@ -292,7 +292,7 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
                   onClick={() => setFilter(f)}
                   className={`rounded-lg px-4 py-1.5 tabular-nums transition-colors ${
                     filter === f
-                      ? "bg-orange-500 font-semibold text-white"
+                      ? "bg-slate-700 font-semibold text-white"
                       : "text-slate-600"
                   }`}
                 >
@@ -354,7 +354,7 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
                   <button
                     type="button"
                     onClick={() => setTutorTarget(rev)}
-                    className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-orange-500 text-xs font-semibold text-white"
+                    className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-slate-700 text-xs font-semibold text-white"
                   >
                     <Sparkles className="h-3.5 w-3.5" strokeWidth={1.6} />
                     Explain my mistake

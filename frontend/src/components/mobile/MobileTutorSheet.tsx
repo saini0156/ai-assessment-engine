@@ -2,18 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  BookOpen,
-  CheckCircle2,
   Globe2,
   Languages,
   Lightbulb,
-  Loader2,
   RotateCcw,
+  Sparkles,
   X,
-  XCircle,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import { MathText } from "@/components/ui/MathText";
+import { MobileDropdown } from "@/components/mobile/MobileDropdown";
 import type { TutorExplainResponse, TutorLanguage } from "@/types";
 
 interface MobileTutorSheetProps {
@@ -44,6 +42,54 @@ type TutorView = {
   real_world_example: string;
 };
 
+function RobotFace({ thinking }: { thinking: boolean }) {
+  return (
+    <svg viewBox="0 0 48 48" className="h-10 w-10" aria-hidden="true">
+      <line x1="24" y1="4" x2="24" y2="10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="24" cy="4" r="2.5" className={`fill-emerald-400 ${thinking ? "tm-pulse" : ""}`} />
+      <rect x="6" y="10" width="36" height="30" rx="10" className="fill-slate-800" />
+      <rect x="2" y="21" width="4" height="9" rx="2" className="fill-slate-400" />
+      <rect x="42" y="21" width="4" height="9" rx="2" className="fill-slate-400" />
+      <g className="tm-blink" style={{ transformOrigin: "24px 25px" }}>
+        <ellipse cx="17" cy="25" rx="3.2" ry="4" className="fill-white" />
+        <ellipse cx="31" cy="25" rx="3.2" ry="4" className="fill-white" />
+      </g>
+      <path d="M17 34 Q24 38 31 34" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function Bubble({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="tm-pop flex items-start gap-2">
+      <div className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-700 text-white">
+        <Sparkles className="h-3 w-3" />
+      </div>
+      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-slate-900/[0.06] bg-[#f7f8fa] px-3.5 py-2.5 text-xs leading-relaxed text-slate-800">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function TypingDots() {
+  return (
+    <div className="tm-pop flex items-start gap-2">
+      <div className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-700 text-white">
+        <Sparkles className="h-3 w-3" />
+      </div>
+      <div
+        className="flex items-center gap-1.5 rounded-2xl rounded-tl-sm border border-slate-900/[0.06] bg-[#f7f8fa] px-3.5 py-3"
+        aria-label="QuizBot is thinking"
+      >
+        <span className="tm-dot h-1.5 w-1.5 rounded-full bg-slate-400" />
+        <span className="tm-dot h-1.5 w-1.5 rounded-full bg-slate-400" style={{ animationDelay: "150ms" }} />
+        <span className="tm-dot h-1.5 w-1.5 rounded-full bg-slate-400" style={{ animationDelay: "300ms" }} />
+      </div>
+    </div>
+  );
+}
+
 export function MobileTutorSheet({
   isOpen,
   onClose,
@@ -58,6 +104,7 @@ export function MobileTutorSheet({
   const [data, setData] = useState<TutorExplainResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [shown, setShown] = useState(0);
   const [attempt, setAttempt] = useState(0);
 
   const [languages, setLanguages] = useState<TutorLanguage[]>(FALLBACK_LANGUAGES);
@@ -71,6 +118,7 @@ export function MobileTutorSheet({
 
   const sessionRef = useRef(0);
   const languagesLoaded = useRef(false);
+  const chatRef = useRef<HTMLDivElement>(null);
 
   const fetchReply = useCallback(
     async (isCancelled: () => boolean) => {
@@ -79,6 +127,7 @@ export function MobileTutorSheet({
       setLoading(true);
       setError(null);
       setData(null);
+      setShown(0);
       setLanguage(startLanguage);
       setShowCustom(false);
       setCustomDraft("");
@@ -127,6 +176,47 @@ export function MobileTutorSheet({
       });
   }, [isOpen]);
 
+  // Progressive one-by-one bubble reveal matching desktop TutorModal
+  useEffect(() => {
+    if (!data) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setShown(3);
+      return;
+    }
+    const timers = [
+      setTimeout(() => setShown(1), 300),
+      setTimeout(() => setShown(2), 1500),
+      setTimeout(() => setShown(3), 2700),
+    ];
+    return () => timers.forEach(clearTimeout);
+  }, [data]);
+
+  const translating = language !== "Auto" && translatingLang === language;
+
+  // Smoothly keep the latest revealed message in view
+  useEffect(() => {
+    if (!isOpen || !chatRef.current) return;
+    chatRef.current.scrollTo({
+      top: chatRef.current.scrollHeight,
+      behavior: "smooth",
+    });
+  }, [isOpen, shown, loading, translating, error, translateError]);
+
+  // Esc to close + lock body scroll while open
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [isOpen, onClose]);
+
   const selectLanguage = useCallback(
     async (lang: string) => {
       setLanguage(lang);
@@ -168,7 +258,8 @@ export function MobileTutorSheet({
 
   if (!isOpen) return null;
 
-  const translating = language !== "Auto" && translatingLang === language;
+  const thinking = loading || (!!data && shown < 3) || translating;
+
   const view: TutorView | null = data
     ? language !== "Auto" && translations[language]
       ? translations[language]
@@ -190,25 +281,51 @@ export function MobileTutorSheet({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Answer feedback and AI tutor"
+      aria-labelledby="mobile-tutor-title"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3.5 backdrop-blur-sm"
     >
+      <style>{`
+        @keyframes tm-pop { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+        @keyframes tm-dot { 0%,80%,100% { transform: translateY(0); opacity: .4; } 40% { transform: translateY(-4px); opacity: 1; } }
+        @keyframes tm-blink { 0%,92%,100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+        @keyframes tm-pulse { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
+        .tm-pop { opacity: 0; animation: tm-pop .38s cubic-bezier(.2,.8,.2,1) forwards; }
+        .tm-modal { animation: tm-pop .32s cubic-bezier(.2,.8,.2,1) forwards; }
+        .tm-dot { animation: tm-dot 1s ease-in-out infinite; }
+        .tm-blink { animation: tm-blink 4s infinite; }
+        .tm-pulse { animation: tm-pulse .8s ease-in-out infinite; }
+        @media (prefers-reduced-motion: reduce) {
+          .tm-pop, .tm-modal, .tm-dot, .tm-blink, .tm-pulse { animation: none !important; opacity: 1 !important; }
+        }
+      `}</style>
+
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border-t border-slate-900/[0.08] bg-white shadow-xl"
+        className="tm-modal flex max-h-[86dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-2xl"
       >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-900/[0.08] px-4 py-3.5">
+        {/* Header with QuizBot face */}
+        <div className="flex items-center justify-between gap-3 border-b border-slate-900/[0.08] px-4 py-3">
           <div className="flex items-center gap-2.5">
-            <span className="h-4 w-1 rounded-full bg-orange-500" />
-            <h2 className="text-sm font-semibold text-slate-900">Answer feedback</h2>
+            <div className="text-slate-700">
+              <RobotFace thinking={thinking} />
+            </div>
+            <div className="leading-tight">
+              <h2 id="mobile-tutor-title" className="text-sm font-bold text-slate-900">
+                QuizBot <span className="font-medium text-slate-500">· AI Tutor</span>
+              </h2>
+              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                {translating ? "Translating..." : thinking ? "Thinking..." : "Online"}
+              </p>
+            </div>
           </div>
+
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-xl p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            className="rounded-xl p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-800"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -218,30 +335,35 @@ export function MobileTutorSheet({
         <div className="border-b border-slate-900/[0.06] bg-[#f7f8fa] px-4 py-2.5">
           <div className="flex items-center gap-2">
             <Languages className="h-4 w-4 shrink-0 text-slate-500" strokeWidth={1.6} />
-            <select
-              value={showCustom ? CUSTOM : language}
-              disabled={!data}
-              onChange={(e) => {
-                const v = e.target.value;
-                if (v === CUSTOM) setShowCustom(true);
-                else {
-                  setShowCustom(false);
-                  selectLanguage(v);
-                }
-              }}
-              className="min-w-0 flex-1 rounded-xl border border-slate-900/10 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-orange-500 focus:outline-none disabled:opacity-50"
-            >
-              {languages.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.code === "Auto"
-                    ? "Original"
-                    : l.native_name && l.native_name !== l.label
-                      ? `${l.label} · ${l.native_name}`
-                      : l.label}
-                </option>
-              ))}
-              {allowCustom && <option value={CUSTOM}>Other language…</option>}
-            </select>
+            <div className="min-w-0 flex-1">
+              <MobileDropdown
+                ariaLabel="Explanation language"
+                value={showCustom ? CUSTOM : language}
+                disabled={!data}
+                options={[
+                  ...languages.map((l) => ({
+                    value: l.code,
+                    label:
+                      l.code === "Auto"
+                        ? "Original"
+                        : l.native_name && l.native_name !== l.label
+                          ? `${l.label} · ${l.native_name}`
+                          : l.label,
+                  })),
+                  ...(allowCustom
+                    ? [{ value: CUSTOM, label: "Other language…" }]
+                    : []),
+                ]}
+                onChange={(v) => {
+                  if (v === CUSTOM) setShowCustom(true);
+                  else {
+                    setShowCustom(false);
+                    selectLanguage(v);
+                  }
+                }}
+                triggerClassName="h-8 bg-white px-2.5 text-slate-800"
+              />
+            </div>
           </div>
 
           {showCustom && (
@@ -257,12 +379,12 @@ export function MobileTutorSheet({
                 onChange={(e) => setCustomDraft(e.target.value)}
                 maxLength={40}
                 placeholder="Dutch, Turkish"
-                className="min-w-0 flex-1 rounded-xl border border-slate-900/10 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-orange-500 focus:outline-none"
+                className="min-w-0 flex-1 rounded-xl border border-slate-900/10 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-700 focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={!customValid || translating}
-                className="rounded-xl bg-orange-500 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
+                className="rounded-xl bg-slate-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
               >
                 Translate
               </button>
@@ -270,111 +392,128 @@ export function MobileTutorSheet({
           )}
         </div>
 
-        {/* Body */}
-        <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
-          <div className="rounded-xl border border-rose-200/80 bg-rose-50/70 p-3.5">
-            <div className="flex items-center justify-between text-xs font-medium text-rose-700">
-              <span>Your answer</span>
-              <XCircle className="h-4 w-4 text-rose-600" strokeWidth={1.6} />
-            </div>
-            <p className="mt-1 text-sm font-semibold text-slate-900">
-              {selectedOption ? `Option ${selectedOption}` : "Skipped"}
-              {selectedOptionText ? (
-                <span className="ml-1.5 font-normal text-slate-700">
-                  · <MathText text={selectedOptionText} />
-                </span>
-              ) : null}
+        {/* Chat Body */}
+        <div
+          ref={chatRef}
+          className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3.5"
+        >
+          <Bubble>
+            <p className="font-semibold text-slate-900">
+              Hi! Let&apos;s look at the one you missed.
             </p>
-          </div>
-
-          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-3.5">
-            <div className="flex items-center justify-between text-xs font-medium text-emerald-700">
-              <span>Correct answer</span>
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" strokeWidth={1.6} />
+            <div className="mt-2 rounded-xl border border-slate-900/[0.06] bg-white px-3 py-2 text-slate-700">
+              <MathText text={view?.question ?? question} />
             </div>
-            <p className="mt-1 text-sm font-semibold text-slate-900">
-              Option {correctOption}
-              {correctOptionText ? (
-                <span className="ml-1.5 font-normal text-slate-700">
-                  · <MathText text={correctOptionText} />
-                </span>
-              ) : null}
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
+              You chose{" "}
+              <span className="font-semibold text-rose-600">
+                {selectedOption ? `Option ${selectedOption}` : "no option"}
+                {selectedOptionText ? (
+                  <>
+                    {" "}
+                    (<MathText text={selectedOptionText} />)
+                  </>
+                ) : null}
+              </span>
+              . Correct:{" "}
+              <span className="font-semibold text-emerald-700">
+                Option {correctOption}
+                {correctOptionText ? (
+                  <>
+                    {" "}
+                    (<MathText text={correctOptionText} />)
+                  </>
+                ) : null}
+              </span>
+              .
             </p>
-          </div>
+          </Bubble>
 
-          <div className="pt-1">
-            <h3 className="text-sm font-semibold text-slate-900">Explain my mistake</h3>
-          </div>
-
-          {loading && (
-            <div className="flex items-center gap-2 rounded-xl border border-slate-900/[0.08] bg-[#f7f8fa] p-4 text-xs text-slate-600">
-              <Loader2 className="h-4 w-4 animate-spin text-orange-500" />
-              Preparing explanation...
-            </div>
-          )}
+          {loading && <TypingDots />}
 
           {error && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700">
-              <p>{error}</p>
+            <Bubble>
+              <p className="font-semibold text-rose-700">
+                Oops, something went wrong.
+              </p>
+              <p className="mt-1 text-slate-600">{error}</p>
               <button
                 type="button"
                 onClick={() => setAttempt((a) => a + 1)}
-                className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 py-1.5 font-medium text-rose-700"
+                className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-slate-700 px-3 py-1.5 text-xs font-semibold text-white"
               >
                 <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.6} />
                 Try again
               </button>
+            </Bubble>
+          )}
+
+          {data && view && (
+            <div className={`space-y-3 transition-opacity ${translating ? "opacity-50" : ""}`}>
+              {shown >= 1 && (
+                <Bubble>
+                  <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    Simplified explanation
+                  </p>
+                  <MathText text={view.simplified_explanation} />
+                </Bubble>
+              )}
+
+              {shown === 1 && <TypingDots />}
+
+              {shown >= 2 && (
+                <Bubble>
+                  <p className="mb-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                    <Lightbulb className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    Memory tip &amp; catchphrase
+                  </p>
+                  <span className="font-medium text-slate-900">
+                    <MathText text={view.memory_tip} />
+                  </span>
+                </Bubble>
+              )}
+
+              {shown === 2 && <TypingDots />}
+
+              {shown >= 3 && (
+                <Bubble>
+                  <p className="mb-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-700">
+                    <Globe2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    Real-world analogy
+                  </p>
+                  <MathText text={view.real_world_example} />
+                </Bubble>
+              )}
             </div>
           )}
+
+          {translating && <TypingDots />}
 
           {translateError && (
-            <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-              {translateError}
-            </p>
-          )}
-
-          {view && (
-            <div className={`space-y-2.5 transition-opacity ${translating ? "opacity-50" : ""}`}>
-              <div className="rounded-xl border border-slate-900/[0.08] bg-[#f7f8fa] p-3.5">
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-orange-500">
-                  <BookOpen className="h-3.5 w-3.5" strokeWidth={1.6} />
-                  Simple explanation
-                </p>
-                <div className="mt-1.5 text-xs leading-relaxed text-slate-700">
-                  <MathText text={view.simplified_explanation} />
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-slate-900/[0.08] bg-[#f7f8fa] p-3.5">
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-700">
-                  <Lightbulb className="h-3.5 w-3.5" strokeWidth={1.6} />
-                  Memory tip
-                </p>
-                <div className="mt-1.5 text-xs leading-relaxed text-slate-700">
-                  <MathText text={view.memory_tip} />
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-slate-900/[0.08] bg-[#f7f8fa] p-3.5">
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                  <Globe2 className="h-3.5 w-3.5" strokeWidth={1.6} />
-                  Real-world analogy
-                </p>
-                <div className="mt-1.5 text-xs leading-relaxed text-slate-700">
-                  <MathText text={view.real_world_example} />
-                </div>
-              </div>
-            </div>
+            <Bubble>
+              <p className="font-semibold text-rose-700">
+                Couldn&apos;t translate to {language}.
+              </p>
+              <p className="mt-1 text-slate-600">{translateError}</p>
+              <button
+                type="button"
+                onClick={() => selectLanguage(language)}
+                className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-slate-700 px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.6} />
+                Try again
+              </button>
+            </Bubble>
           )}
         </div>
 
-        <div className="border-t border-slate-900/[0.08] bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="border-t border-slate-900/[0.08] bg-white p-3">
           <button
             type="button"
             onClick={onClose}
-            className="h-11 w-full rounded-xl bg-orange-500 text-sm font-semibold text-white transition-colors hover:bg-orange-600"
+            className="h-11 w-full rounded-xl bg-slate-700 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
           >
-            Done
+            Got it, thanks
           </button>
         </div>
       </div>
