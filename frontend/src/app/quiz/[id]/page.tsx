@@ -28,6 +28,12 @@ const SECONDS_PER_QUESTION = 30;
 const getTotalTime = (totalQuestions: number) =>
   totalQuestions * SECONDS_PER_QUESTION;
 
+// Timer precision helper - prevents drift by using Date.now()
+const getTimeLeft = (expiresAt: number): number => {
+  const remaining = Math.ceil((expiresAt - Date.now()) / 1000);
+  return Math.max(0, remaining);
+};
+
 // TODO: change to your real history route
 const HISTORY_ROUTE = "/history";
 
@@ -283,16 +289,19 @@ function DesktopQuizPlayerPage({ quizId }: { quizId: string }) {
   useEffect(() => {
     if (!quizData || submitting) return;
 
+    // Initial sync
+    setTimeLeft(getTimeLeft(expiresAtRef.current));
+
     const id = setInterval(() => {
-      setTimeLeft(secondsLeftUntil(expiresAtRef.current));
-    }, 1000);
+      setTimeLeft(getTimeLeft(expiresAtRef.current));
+    }, 500); // More frequent updates for better accuracy
 
     return () => clearInterval(id);
   }, [quizData, submitting]);
 
-  // Auto-submit when time runs out
+  // Auto-submit when time runs out - with guard to prevent double submission
   useEffect(() => {
-    if (quizData && timeLeft === 0 && !submitting) {
+    if (quizData && timeLeft <= 0 && !submitting && !submittingRef.current) {
       handleSubmitQuiz();
     }
   }, [quizData, timeLeft, submitting, handleSubmitQuiz]);

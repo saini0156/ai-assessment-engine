@@ -1,21 +1,26 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   BookOpen,
+  Check,
+  ChevronDown,
   Clock,
   Languages,
   Layers,
   Loader2,
   LockKeyhole,
+  Sparkles,
+  X,
 } from "lucide-react";
 import { apiClient, ApiError } from "@/lib/api";
 import { getSession, saveSession } from "@/lib/session";
 import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
-import type { TutorLanguage } from "@/types";
+import type { TutorLanguage, QuizConfigResponse } from "@/types";
 import {
   EmbeddedTopBanner,
   MobileBottomNav,
@@ -23,7 +28,6 @@ import {
 } from "@/components/mobile/MobileShell";
 import { MobileDropdown } from "@/components/mobile/MobileDropdown";
 
-const COUNTS = [10, 15, 20];
 const LEVELS = ["Easy", "Medium", "Hard"];
 const MODES: { id: "notes" | "hybrid" | "ai"; label: string; hint: string }[] = [
   { id: "notes", label: "Notes", hint: "Questions drawn from uploaded syllabus notes." },
@@ -39,6 +43,7 @@ const FALLBACK_LANGUAGES: TutorLanguage[] = [
 ];
 
 const CUSTOM_LANGUAGE = "__custom__";
+const FULL_SYLLABUS_TOPIC = "Full Syllabus (All Topics)";
 
 function MobileQuizBuilderInner() {
   const router = useRouter();
@@ -48,18 +53,22 @@ function MobileQuizBuilderInner() {
   const [subject, setSubject] = useState("");
   const [topic, setTopic] = useState("");
   const [loadingSubjects, setLoadingSubjects] = useState(true);
-  const [count, setCount] = useState(15);
-  const [difficulty, setDifficulty] = useState("Medium");
-  const [mode, setMode] = useState<"notes" | "hybrid" | "ai">("hybrid");
+  const [count, setCount] = useState(30);
+  const [difficulty, setDifficulty] = useState("Easy");
+  const [mode, setMode] = useState<"notes" | "hybrid" | "ai">("notes");
   const [forceFresh, setForceFresh] = useState(false);
-
   const [languages, setLanguages] = useState<TutorLanguage[]>(FALLBACK_LANGUAGES);
   const [allowCustomLanguage, setAllowCustomLanguage] = useState(true);
   const [language, setLanguage] = useState("Auto");
   const [useCustomLanguage, setUseCustomLanguage] = useState(false);
   const [customLanguage, setCustomLanguage] = useState("");
   const [langInitialized, setLangInitialized] = useState(false);
-
+  const [quizConfig, setQuizConfig] = useState<QuizConfigResponse | null>(null);
+  const [isFullSyllabus, setIsFullSyllabus] = useState(false);
+  const [aiQuestionCount, setAiQuestionCount] = useState(0);
+  const [showLanguagePicker, setShowLanguagePicker] = useState(false);
+  const [menuPos, setMenuPos] = useState({ top: 0, right: 0 });
+  const [showAiOptionsModal, setShowAiOptionsModal] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
@@ -77,14 +86,23 @@ function MobileQuizBuilderInner() {
     topicRef.current = topic;
   }, [subject, topic]);
 
+  // The menu is positioned from the button, so close it if the page moves.
+  useEffect(() => {
+    if (!showLanguagePicker) return;
+    const close = () => setShowLanguagePicker(false);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close);
+    return () => {
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close);
+    };
+  }, [showLanguagePicker]);
+
   const selectedEntry = useMemo(
     () => entries.find((e) => e.name === subject),
     [entries, subject]
   );
-  const topicDetails = useMemo(
-    () => selectedEntry?.details ?? [],
-    [selectedEntry]
-  );
+  const topicDetails = useMemo(() => selectedEntry?.details ?? [], [selectedEntry]);
 
   useEffect(() => {
     let cancelled = false;
@@ -96,9 +114,7 @@ function MobileQuizBuilderInner() {
         setLanguage("Auto");
         return;
       }
-      const listed = list.find(
-        (l) => l.code.toLowerCase() === clean.toLowerCase()
-      );
+      const listed = list.find((l) => l.code.toLowerCase() === clean.toLowerCase());
       if (listed) {
         setUseCustomLanguage(false);
         setLanguage(listed.code);
@@ -137,9 +153,7 @@ function MobileQuizBuilderInner() {
         }
       }
 
-      if (!cancelled && !userChangedLang.current) {
-        applyPreferred(pref, langList);
-      }
+      if (!cancelled && !userChangedLang.current) applyPreferred(pref, langList);
       if (!cancelled) setLangInitialized(true);
     })();
 
@@ -148,9 +162,7 @@ function MobileQuizBuilderInner() {
     };
   }, []);
 
-  const activeLanguage = useCustomLanguage
-    ? customLanguage.trim() || "Auto"
-    : language;
+  const activeLanguage = useCustomLanguage ? customLanguage.trim() || "Auto" : language;
 
   useEffect(() => {
     if (!langInitialized) return;
@@ -171,9 +183,7 @@ function MobileQuizBuilderInner() {
           if (match) {
             setSubject(match.name);
             setTopic(
-              curTopic && match.topics.includes(curTopic)
-                ? curTopic
-                : (match.topics[0] ?? "")
+              curTopic && match.topics.includes(curTopic) ? curTopic : (match.topics[0] ?? "")
             );
           }
         })
@@ -191,9 +201,26 @@ function MobileQuizBuilderInner() {
     };
   }, [langInitialized, activeLanguage, useCustomLanguage]);
 
+  // Load quiz config (presets, max questions)
+  useEffect(() => {
+    let cancelled = false;
+    apiClient
+      .getQuizConfig()
+      .then((res) => {
+        if (!cancelled) setQuizConfig(res);
+      })
+      .catch(() => {
+        // Fall back to defaults
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const handleSubjectChange = (name: string) => {
     setSubject(name);
     setTopic(entries.find((e) => e.name === name)?.topics[0] ?? "");
+    setIsFullSyllabus(false);
   };
 
   const handleStartQuiz = async (e: React.FormEvent) => {
@@ -208,28 +235,25 @@ function MobileQuizBuilderInner() {
     setError(null);
 
     try {
-      const selectedLanguage = useCustomLanguage
-        ? customLanguage.trim()
-        : language;
+      const selectedLanguage = useCustomLanguage ? customLanguage.trim() : language;
+      const topicToSend = isFullSyllabus ? "Full Syllabus" : topic;
 
       const data = await apiClient.generateQuiz({
         subject,
-        topic,
+        topic: topicToSend,
         count: Number(count),
         difficulty,
         mode,
         language: selectedLanguage || "Auto",
         ...(mode === "ai" && forceFresh ? { fresh: true } : {}),
+        ...(isFullSyllabus ? { is_full_syllabus: true } : {}),
+        ...(mode === "hybrid" && aiQuestionCount > 0
+          ? { ai_question_count: aiQuestionCount }
+          : {}),
       });
 
-      sessionStorage.setItem(
-        `quiz_${data.quiz_session_id}`,
-        JSON.stringify(data)
-      );
-      sessionStorage.setItem(
-        `quiz_started_${data.quiz_session_id}`,
-        String(Date.now())
-      );
+      sessionStorage.setItem(`quiz_${data.quiz_session_id}`, JSON.stringify(data));
+      sessionStorage.setItem(`quiz_started_${data.quiz_session_id}`, String(Date.now()));
 
       router.push(`/quiz/${data.quiz_session_id}`);
     } catch (err: any) {
@@ -251,9 +275,7 @@ function MobileQuizBuilderInner() {
             <Loader2 className="h-7 w-7 animate-spin text-slate-700" strokeWidth={1.75} />
           </div>
 
-          <h2 className="mt-5 text-lg font-semibold text-slate-900">
-            Building your quiz
-          </h2>
+          <h2 className="mt-5 text-lg font-semibold text-slate-900">Building your quiz</h2>
           <p className="mt-1 max-w-xs text-xs tabular-nums text-slate-600">
             {selectedEntry?.displayName || subject} ·{" "}
             {topicDetails.find((d) => d.name === topic)?.displayName || topic} ·{" "}
@@ -274,6 +296,83 @@ function MobileQuizBuilderInner() {
 
   const stepDone = [!!subject, !!topic, !!count, !!difficulty, !!mode];
   const estMinutes = Math.round(((count * 30) / 60) * 10) / 10;
+  const maxAi = Math.min(count, quizConfig?.max_questions ?? 60);
+  const sourceNote = { notes: "From syllabus PDF", hybrid: "Notes + AI", ai: "AI generated" }[mode];
+  const choiceClass = (on: boolean) =>
+    `h-11 rounded-xl border text-xs font-semibold tabular-nums transition-colors ${
+      on ? "border-slate-700 bg-slate-700 text-white" : "border-slate-900/10 bg-[#f7f8fa] text-slate-700"
+    }`;
+
+  const languageOptions = [
+    ...languages.map((l) => ({
+      value: l.code,
+      label:
+        l.code === "Auto"
+          ? "Original"
+          : l.native_name && l.native_name !== l.label
+          ? `${l.label} · ${l.native_name}`
+          : l.label,
+    })),
+    ...(allowCustomLanguage ? [{ value: CUSTOM_LANGUAGE, label: "Other language…" }] : []),
+  ];
+  const selectedLang = useCustomLanguage ? CUSTOM_LANGUAGE : language;
+
+  const languageButton = (
+    <>
+      <button
+        type="button"
+        onClick={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          setMenuPos({ top: rect.bottom + 6, right: window.innerWidth - rect.right });
+          setShowLanguagePicker((open) => !open);
+        }}
+        aria-expanded={showLanguagePicker}
+        aria-haspopup="listbox"
+        aria-label="Select quiz language"
+        className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/35 bg-white/20 text-white backdrop-blur-md active:scale-95"
+      >
+        <Languages className="h-4 w-4" strokeWidth={1.6} />
+      </button>
+
+      {showLanguagePicker &&
+        createPortal(
+          <>
+            <div className="fixed inset-0 z-[60]" onClick={() => setShowLanguagePicker(false)} aria-hidden="true" />
+            <ul
+              role="listbox"
+              aria-label="Select language"
+              style={menuPos}
+              className="fixed z-[70] max-h-64 w-56 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white py-1 shadow-xl"
+            >
+              {languageOptions.map((o) => (
+                <li
+                  key={o.value}
+                  role="option"
+                  aria-selected={selectedLang === o.value}
+                  onClick={() => {
+                    userChangedLang.current = true;
+                    if (o.value === CUSTOM_LANGUAGE) {
+                      setUseCustomLanguage(true);
+                    } else {
+                      setUseCustomLanguage(false);
+                      setLanguage(o.value);
+                    }
+                    setShowLanguagePicker(false);
+                  }}
+                  className={`flex cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-xs font-medium ${
+                    selectedLang === o.value ? "bg-slate-100 font-semibold text-slate-900" : "text-slate-700"
+                  }`}
+                >
+                  <span className="truncate">{o.label}</span>
+                  {selectedLang === o.value && <Check className="h-4 w-4 shrink-0" />}
+                </li>
+              ))}
+            </ul>
+          </>,
+          document.body
+        )}
+    </>
+  );
 
   return (
     <div className="flex flex-1 flex-col">
@@ -284,18 +383,16 @@ function MobileQuizBuilderInner() {
         title="Create your quiz"
         subtitle="Set topic, level & language"
         heightClass="h-36"
+        rightSlot={languageButton}
       />
 
       <div className="relative z-10 -mt-5 flex flex-1 flex-col gap-3 px-4 pb-3">
-        {/* Compact Frosted Glass 5-step indicator */}
         <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/80 bg-white/85 px-4 py-2.5 shadow-[0_6px_20px_rgba(15,23,42,0.05)] backdrop-blur-xl">
           {[1, 2, 3, 4, 5].map((num, idx) => (
             <div key={num} className="flex flex-1 items-center gap-2">
               <span
-                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold tabular-nums ${
-                  stepDone[idx]
-                    ? "bg-slate-700 text-white"
-                    : "border border-slate-900/10 bg-white text-slate-400"
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold ${
+                  stepDone[idx] ? "bg-slate-700 text-white" : "border border-slate-900/10 bg-white text-slate-400"
                 }`}
               >
                 {num}
@@ -307,22 +404,35 @@ function MobileQuizBuilderInner() {
 
         <form
           onSubmit={handleStartQuiz}
-          className="flex flex-1 flex-col justify-between rounded-2xl border border-slate-900/[0.08] bg-white p-4 shadow-sm"
+          className="flex flex-1 flex-col rounded-2xl border border-slate-900/[0.08] bg-white p-4 shadow-sm"
         >
-          <div className="space-y-3.5">
+          <div className="flex flex-col gap-5">
+            {useCustomLanguage && (
+              <div>
+                <label htmlFor="m-language" className="block text-xs font-semibold text-slate-700">Language</label>
+                <input
+                  id="m-language"
+                  type="text"
+                  value={customLanguage}
+                  onChange={(e) => {
+                    userChangedLang.current = true;
+                    setCustomLanguage(e.target.value);
+                  }}
+                  maxLength={40}
+                  placeholder="e.g. Dutch, Turkish"
+                  className="mt-2 h-12 w-full rounded-xl border border-slate-900/10 bg-[#f7f8fa] px-3 text-xs text-slate-900 focus:border-slate-700 focus:outline-none"
+                />
+              </div>
+            )}
+
             <div>
-              <label htmlFor="m-subject" className="block text-xs font-semibold text-slate-700">
-                Subject
-              </label>
-              <div className="mt-1.5">
+              <label htmlFor="m-subject" className="block text-xs font-semibold text-slate-700">Subject</label>
+              <div className="mt-2">
                 <MobileDropdown
                   id="m-subject"
                   icon={<BookOpen className="h-4 w-4" strokeWidth={1.6} />}
                   value={subject}
-                  options={entries.map((e) => ({
-                    value: e.name,
-                    label: e.displayName,
-                  }))}
+                  options={entries.map((e) => ({ value: e.name, label: e.displayName }))}
                   onChange={handleSubjectChange}
                   disabled={loadingSubjects || entries.length === 0}
                   placeholder={
@@ -332,54 +442,55 @@ function MobileQuizBuilderInner() {
                         ? "No subjects available"
                         : "Select subject"
                   }
-                  triggerClassName="h-11"
+                  triggerClassName="h-12"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="m-topic" className="block text-xs font-semibold text-slate-700">
-                Topic
-              </label>
-              <div className="mt-1.5">
+              <label htmlFor="m-topic" className="block text-xs font-semibold text-slate-700">Topic</label>
+              <div className="mt-2">
                 <MobileDropdown
                   id="m-topic"
                   icon={<Layers className="h-4 w-4" strokeWidth={1.6} />}
-                  value={topic}
-                  options={topicDetails.map((d) => ({
-                    value: d.name,
-                    label: d.displayName,
-                  }))}
-                  onChange={setTopic}
+                  value={isFullSyllabus ? FULL_SYLLABUS_TOPIC : topic}
+                  options={[
+                    ...topicDetails.map((d) => ({ value: d.name, label: d.displayName })),
+                    ...(topicDetails.length > 0
+                      ? [{ value: FULL_SYLLABUS_TOPIC, label: "Full Syllabus (All Topics)" }]
+                      : []),
+                  ]}
+                  onChange={(val) => {
+                    const full = val === FULL_SYLLABUS_TOPIC;
+                    setIsFullSyllabus(full);
+                    setTopic(full ? "Full Syllabus" : val);
+                  }}
                   disabled={loadingSubjects || topicDetails.length === 0}
                   placeholder="No topics available"
-                  triggerClassName="h-11"
+                  triggerClassName="h-12"
                 />
               </div>
             </div>
 
             <div>
               <div className="flex items-center justify-between">
-                <span className="block text-xs font-semibold text-slate-700">
-                  Questions
-                </span>
+                <span className="text-xs font-semibold text-slate-700">Questions</span>
                 <span className="inline-flex items-center gap-1 text-[11px] tabular-nums text-slate-500">
                   <Clock className="h-3 w-3" strokeWidth={1.6} />
                   {estMinutes} min limit (30s each)
                 </span>
               </div>
-              <div className="mt-1.5 grid grid-cols-3 gap-2.5">
-                {COUNTS.map((num) => (
+              <div className="mt-2 grid grid-cols-3 gap-2.5">
+                {(quizConfig?.presets ?? [30, 45, 60]).map((num) => (
                   <button
                     key={num}
                     type="button"
-                    onClick={() => setCount(num)}
+                    onClick={() => {
+                      setCount(num);
+                      if (aiQuestionCount > num) setAiQuestionCount(num);
+                    }}
                     aria-pressed={count === num}
-                    className={`h-10 rounded-xl border text-xs font-semibold tabular-nums transition-colors ${
-                      count === num
-                        ? "border-slate-700 bg-slate-700 text-white"
-                        : "border-slate-900/10 bg-[#f7f8fa] text-slate-700"
-                    }`}
+                    className={choiceClass(count === num)}
                   >
                     {num}
                   </button>
@@ -388,21 +499,15 @@ function MobileQuizBuilderInner() {
             </div>
 
             <div>
-              <span className="block text-xs font-semibold text-slate-700">
-                Difficulty
-              </span>
-              <div className="mt-1.5 grid grid-cols-3 gap-2.5">
+              <span className="block text-xs font-semibold text-slate-700">Difficulty</span>
+              <div className="mt-2 grid grid-cols-3 gap-2.5">
                 {LEVELS.map((lvl) => (
                   <button
                     key={lvl}
                     type="button"
                     onClick={() => setDifficulty(lvl)}
                     aria-pressed={difficulty === lvl}
-                    className={`h-10 rounded-xl border text-xs font-medium transition-colors ${
-                      difficulty === lvl
-                        ? "border-slate-700 bg-slate-700 font-semibold text-white"
-                        : "border-slate-900/10 bg-[#f7f8fa] text-slate-700"
-                    }`}
+                    className={choiceClass(difficulty === lvl)}
                   >
                     {lvl}
                   </button>
@@ -412,32 +517,21 @@ function MobileQuizBuilderInner() {
 
             <div>
               <div className="flex items-center justify-between">
-                <span className="block text-xs font-semibold text-slate-700">
-                  Question source
-                </span>
-                <span className="text-[11px] text-slate-400">
-                  {MODES.find((m) => m.id === mode)?.label === "Notes"
-                    ? "From syllabus PDF"
-                    : MODES.find((m) => m.id === mode)?.label === "Hybrid"
-                      ? "Notes + AI"
-                      : "AI generated"}
-                </span>
+                <span className="text-xs font-semibold text-slate-700">Question source</span>
+                <span className="text-[11px] text-slate-400">{sourceNote}</span>
               </div>
-              <div className="mt-1.5 grid grid-cols-3 gap-2.5">
+              <div className="mt-2 grid grid-cols-3 gap-2.5">
                 {MODES.map((m) => (
                   <button
                     key={m.id}
                     type="button"
                     onClick={() => {
                       setMode(m.id);
-                      if (m.id !== "ai") setForceFresh(false);
+                      if (m.id === "notes") setForceFresh(false);
+                      else setShowAiOptionsModal(true);
                     }}
                     aria-pressed={mode === m.id}
-                    className={`h-10 rounded-xl border text-xs font-medium transition-colors ${
-                      mode === m.id
-                        ? "border-slate-700 bg-slate-700 font-semibold text-white"
-                        : "border-slate-900/10 bg-[#f7f8fa] text-slate-700"
-                    }`}
+                    className={choiceClass(mode === m.id)}
                   >
                     {m.label}
                   </button>
@@ -445,94 +539,29 @@ function MobileQuizBuilderInner() {
               </div>
             </div>
 
-            <div>
-              <label htmlFor="m-lang" className="block text-xs font-semibold text-slate-700">
-                Language
-              </label>
-              <div className="mt-1.5">
-                <MobileDropdown
-                  id="m-lang"
-                  icon={<Languages className="h-4 w-4" strokeWidth={1.6} />}
-                  value={useCustomLanguage ? CUSTOM_LANGUAGE : language}
-                  options={[
-                    ...languages.map((l) => ({
-                      value: l.code,
-                      label:
-                        l.code === "Auto"
-                          ? "Original"
-                          : l.native_name && l.native_name !== l.label
-                            ? `${l.label} · ${l.native_name}`
-                            : l.label,
-                    })),
-                    ...(allowCustomLanguage
-                      ? [{ value: CUSTOM_LANGUAGE, label: "Other language…" }]
-                      : []),
-                  ]}
-                  onChange={(val) => {
-                    userChangedLang.current = true;
-                    if (val === CUSTOM_LANGUAGE) {
-                      setUseCustomLanguage(true);
-                    } else {
-                      setUseCustomLanguage(false);
-                      setLanguage(val);
-                    }
-                  }}
-                  triggerClassName="h-11"
-                />
-              </div>
-
-              {useCustomLanguage && (
-                <input
-                  type="text"
-                  value={customLanguage}
-                  onChange={(e) => {
-                    userChangedLang.current = true;
-                    setCustomLanguage(e.target.value);
-                  }}
-                  maxLength={40}
-                  placeholder="Dutch, Turkish"
-                  className="mt-2 h-11 w-full rounded-xl border border-slate-900/10 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none"
-                />
-              )}
-            </div>
-
-            {mode === "ai" && (
-              <label
-                htmlFor="m-fresh"
-                className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-900/[0.08] bg-[#f7f8fa] px-3.5 py-2.5"
+            {mode !== "notes" && (
+              <button
+                type="button"
+                onClick={() => setShowAiOptionsModal(true)}
+                className="flex w-full items-center gap-2 rounded-xl border border-slate-900/[0.08] bg-[#f7f8fa] px-3.5 py-2.5"
               >
-                <input
-                  id="m-fresh"
-                  type="checkbox"
-                  checked={forceFresh}
-                  onChange={(e) => setForceFresh(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-slate-700"
-                />
-                <span className="text-xs font-medium text-slate-800">
-                  Force fresh AI questions
-                </span>
-              </label>
+                <Sparkles className="h-4 w-4 text-amber-600" strokeWidth={1.6} />
+                <span className="text-xs font-medium text-slate-800">Configure AI options</span>
+                <ChevronDown className="ml-auto h-3.5 w-3.5 text-slate-400" />
+              </button>
             )}
           </div>
 
-          <div className="space-y-2.5 pt-4">
+          <div className="mt-auto space-y-2.5 pt-5">
             {error && (
-              <div
-                role="alert"
-                className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs font-medium text-rose-700"
-              >
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs font-medium text-rose-700">
                 {error}
               </div>
             )}
-
             <button
               type="submit"
-              disabled={
-                !subject ||
-                !topic ||
-                (useCustomLanguage && !customLanguage.trim())
-              }
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-700 text-sm font-semibold text-white transition-colors hover:bg-slate-800 active:scale-[0.99] disabled:opacity-50"
+              disabled={!subject || !topic || (useCustomLanguage && !customLanguage.trim())}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-700 text-sm font-semibold text-white active:scale-[0.99] disabled:opacity-50"
             >
               Generate &amp; start quiz
               <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
@@ -553,9 +582,7 @@ function MobileQuizBuilderInner() {
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
               <LockKeyhole className="h-5 w-5" strokeWidth={1.6} />
             </div>
-            <h3 className="mt-3 text-base font-semibold text-slate-900">
-              Sign in to start your quiz
-            </h3>
+            <h3 className="mt-3 text-base font-semibold text-slate-900">Sign in to start your quiz</h3>
             <p className="mt-1 text-xs text-slate-600">
               Your score and AI tutor feedback will be saved to your history.
             </p>
@@ -565,13 +592,100 @@ function MobileQuizBuilderInner() {
             >
               Log in to continue
             </Link>
-            <button
-              type="button"
-              onClick={() => setShowLoginPrompt(false)}
-              className="mt-2 py-2 text-xs font-medium text-slate-500"
-            >
+            <button type="button" onClick={() => setShowLoginPrompt(false)} className="mt-2 py-2 text-xs font-medium text-slate-500">
               Cancel
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* HYBRID / AI OPTIONS POPUP */}
+      {showAiOptionsModal && mode !== "notes" && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 px-6 backdrop-blur-sm"
+          onClick={() => setShowAiOptionsModal(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl"
+          >
+            <button
+              type="button"
+              onClick={() => setShowAiOptionsModal(false)}
+              aria-label="Close"
+              className="absolute right-3 top-3 rounded-full p-2 text-stone-400 hover:bg-stone-100"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-amber-50">
+              <Sparkles className="h-6 w-6 text-amber-600" />
+            </div>
+            <h3 className="text-xl font-extrabold text-stone-900">
+              {mode === "hybrid" ? "Hybrid Options" : "AI Options"}
+            </h3>
+
+            {mode === "hybrid" ? (
+              <>
+                <label htmlFor="m-ai-count" className="mt-3 block text-sm font-bold text-stone-900">
+                  How many questions from AI?
+                </label>
+                <div className="mt-2 flex items-center justify-center gap-3">
+                  <input
+                    id="m-ai-count"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={maxAi}
+                    value={aiQuestionCount || ""}
+                    placeholder="0"
+                    onChange={(e) =>
+                      setAiQuestionCount(Math.max(0, Math.min(Number(e.target.value) || 0, maxAi)))
+                    }
+                    className="w-24 rounded-xl border border-stone-300 py-3 text-center text-base text-stone-900 focus:border-black focus:outline-none"
+                  />
+                  <span className="text-sm text-stone-500">of {count} total</span>
+                </div>
+                <p className="mt-2 text-xs text-stone-500">
+                  Remaining {Math.max(0, count - aiQuestionCount)} questions will be filled from your unseen Question Bank.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowAiOptionsModal(false)}
+                  className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-black py-3.5 text-sm font-bold text-white"
+                >
+                  <Check className="h-4 w-4" />
+                  Done
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="mt-3 text-sm font-bold text-stone-900">Prioritise fresh questions over speed?</p>
+                <p className="mt-1 text-xs text-stone-500">Takes longer but delivers entirely new questions.</p>
+                <div className="mt-6 grid grid-cols-2 gap-3">
+                  {[true, false].map((choice) => (
+                    <button
+                      key={String(choice)}
+                      type="button"
+                      onClick={() => {
+                        setForceFresh(choice);
+                        setShowAiOptionsModal(false);
+                      }}
+                      aria-pressed={forceFresh === choice}
+                      className={`rounded-xl border py-3.5 text-sm font-bold ${
+                        forceFresh === choice
+                          ? "border-black bg-black text-white"
+                          : "border-stone-300 text-stone-700"
+                      }`}
+                    >
+                      {choice ? "Yes" : "No"}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -593,4 +707,4 @@ export function MobileQuizBuilderView() {
       <MobileQuizBuilderInner />
     </Suspense>
   );
-}
+} 

@@ -28,6 +28,8 @@ export interface PublicQuestion {
     D: string;
     [key: string]: string;
   };
+  /** Optional: topic name this question belongs to (for Full Syllabus exams) */
+  topic?: string;
 }
 
 export interface QuizGenerateRequest {
@@ -40,6 +42,15 @@ export interface QuizGenerateRequest {
   fresh?: boolean;
   /** Optional. Backend defaults to "Auto". */
   language?: string;
+  /** Optional. When true, distributes questions across all topics in the subject. */
+  is_full_syllabus?: boolean;
+  /** Optional (AI mode only). Number of questions to generate fresh from AI (0 to count, max 60). Remaining filled from Question Bank. */
+  ai_question_count?: number;
+}
+
+export interface QuizConfigResponse {
+  max_questions: number;
+  presets: number[];
 }
 
 export interface QuizGenerateResponse {
@@ -57,6 +68,13 @@ export interface QuizSubmitRequest {
   answers: Record<string, string>; // e.g., { "q_1": "B", "q_2": "A" }
 }
 
+export interface TopicBreakdownItem {
+  topic: string;
+  correct_count: number;
+  total_questions: number;
+  score_percentage: number;
+}
+
 export interface QuestionReview {
   question_id: string;
   question: string;
@@ -67,6 +85,8 @@ export interface QuestionReview {
   correct_option_text?: string | null; // Text of the correct option
   is_correct: boolean;
   explanation: string;
+  /** Optional: topic this question belongs to (for Full Syllabus exams) */
+  topic?: string;
 }
 
 export interface QuizSubmitResponse {
@@ -76,6 +96,8 @@ export interface QuizSubmitResponse {
   total_questions: number;
   reviews: QuestionReview[];
   ai_feedback: string;
+  /** Optional: per-topic score breakdown (present for Full Syllabus exams) */
+  topic_breakdown?: TopicBreakdownItem[];
 }
 
 // 4. AI Tutor: Explain My Mistake, Languages, Translate

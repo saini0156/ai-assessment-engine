@@ -2,10 +2,10 @@
 
 import { useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
-import { QuizSubmitResponse, QuestionReview } from "@/types";
+import { QuizSubmitResponse, QuestionReview, TopicBreakdownItem } from "@/types";
 import { TutorModal } from "@/components/tutor/TutorModal";
 import { MathText } from "@/components/ui/MathText";
-import { CheckCircle2, XCircle, Sparkles, RotateCcw, Home } from "lucide-react";
+import { CheckCircle2, XCircle, Sparkles, RotateCcw, Home, BookOpen } from "lucide-react";
 import Link from "next/link";
 import { ResponsiveView } from "@/components/mobile/ResponsiveView";
 import { MobileQuizResultsView } from "@/components/mobile/views/MobileQuizResultsView";
@@ -160,6 +160,53 @@ function DesktopQuizResultsPage({ quizId }: { quizId: string }) {
             </div>
           </div>
 
+          {/* Per-Topic Score Breakdown (Full Syllabus exams) */}
+          {results.topic_breakdown && results.topic_breakdown.length > 0 && (
+            <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+              <p className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-stone-500">
+                <BookOpen className="h-3.5 w-3.5" />
+                Topic Breakdown
+              </p>
+              <div className="space-y-2">
+                {results.topic_breakdown.map((item: TopicBreakdownItem, idx: number) => {
+                  const itemScore = item.score_percentage;
+                  const itemTone =
+                    itemScore >= 70
+                      ? { bg: "bg-emerald-50", text: "text-emerald-700", border: "border-emerald-200" }
+                      : itemScore >= 40
+                      ? { bg: "bg-amber-50", text: "text-amber-700", border: "border-amber-200" }
+                      : { bg: "bg-red-50", text: "text-red-700", border: "border-red-200" };
+                  return (
+                    <div
+                      key={`${item.topic}-${idx}`}
+                      className={`rounded-xl border p-3 ${itemTone.bg} ${itemTone.border}`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-semibold text-stone-900 truncate pr-2">
+                          {item.topic}
+                        </span>
+                        <span className={`text-sm font-bold ${itemTone.text}`}>
+                          {itemScore}%
+                        </span>
+                      </div>
+                      <div className="mt-1 flex items-center gap-2 text-xs text-stone-500">
+                        <span>
+                          {item.correct_count}/{item.total_questions} correct
+                        </span>
+                        <div className="flex-1 h-1.5 bg-stone-200 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${itemTone.text.replace("text-", "bg-")}`}
+                            style={{ width: `${itemScore}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* AI feedback */}
           <div className="min-w-0 rounded-2xl border border-stone-200 bg-stone-100/70 p-5 text-sm leading-relaxed text-stone-700">
             <p className="mb-1 flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-stone-500">
@@ -246,6 +293,11 @@ function DesktopQuizResultsPage({ quizId }: { quizId: string }) {
                     >
                       {rev.is_correct ? "Correct" : "Missed"}
                     </span>
+                    {rev.topic && (
+                      <span className="rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-stone-100 text-stone-700 border border-stone-200">
+                        {rev.topic}
+                      </span>
+                    )}
                   </div>
                   <h3 className="quiz-question-text mt-1.5 text-base font-bold text-stone-900 sm:text-lg">
                     <MathText text={rev.question} />
