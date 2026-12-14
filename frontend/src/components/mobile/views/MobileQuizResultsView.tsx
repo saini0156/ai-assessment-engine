@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  BookOpen,
   CheckCircle2,
   Clock,
   Loader2,
@@ -19,7 +20,7 @@ import {
   MobileTopBar,
 } from "@/components/mobile/MobileShell";
 import { MobileTutorSheet } from "@/components/mobile/MobileTutorSheet";
-import type { QuestionReview, QuizSubmitResponse } from "@/types";
+import type { QuestionReview, QuizSubmitResponse, TopicBreakdownItem } from "@/types";
 
 const RING_RADIUS = 50;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
@@ -251,6 +252,53 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
           </div>
         </div>
 
+      {/* Per-Topic Score Breakdown (Full Syllabus exams) */}
+      {results.topic_breakdown && results.topic_breakdown.length > 0 && (
+        <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-4">
+          <p className="mb-2 flex items-center gap-1.5 font-semibold text-slate-700">
+            <BookOpen className="h-3.5 w-3.5" strokeWidth={1.6} />
+            Topic Breakdown
+          </p>
+          <div className="space-y-2">
+            {results.topic_breakdown.map((item: TopicBreakdownItem, idx: number) => {
+              const itemScore = item.score_percentage;
+              const itemTone =
+                itemScore >= 70
+                  ? { bg: "bg-emerald-50", text: "text-emerald-700", border: "border-emerald-200", bar: "bg-emerald-500" }
+                  : itemScore >= 40
+                  ? { bg: "bg-amber-50", text: "text-amber-700", border: "border-amber-200", bar: "bg-amber-500" }
+                  : { bg: "bg-rose-50", text: "text-rose-700", border: "border-rose-200", bar: "bg-rose-500" };
+              return (
+                <div
+                  key={`${item.topic}-${idx}`}
+                  className={`rounded-xl border p-3 ${itemTone.bg} ${itemTone.border}`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold text-slate-900 truncate pr-2">
+                      {item.topic}
+                    </span>
+                    <span className={`text-sm font-bold ${itemTone.text}`}>
+                      {itemScore}%
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
+                    <span>
+                      {item.correct_count}/{item.total_questions} correct
+                    </span>
+                    <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${itemTone.bar}`}
+                        style={{ width: `${itemScore}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
         <div className="relative overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-white p-4 pl-5 text-xs leading-relaxed text-slate-700">
           <span
             aria-hidden="true"
@@ -313,15 +361,22 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
                   <span className="text-[11px] font-medium tabular-nums text-slate-500">
                     Question {idx + 1}
                   </span>
-                  {rev.is_correct ? (
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                      <CheckCircle2 className="h-3 w-3" strokeWidth={1.6} /> Correct
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">
-                      <XCircle className="h-3 w-3" strokeWidth={1.6} /> Missed
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    {rev.is_correct ? (
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                        <CheckCircle2 className="h-3 w-3" strokeWidth={1.6} /> Correct
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">
+                        <XCircle className="h-3 w-3" strokeWidth={1.6} /> Missed
+                      </span>
+                    )}
+                    {rev.topic && (
+                      <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 border border-slate-200">
+                        {rev.topic}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <h3 className="text-sm font-semibold text-slate-900">

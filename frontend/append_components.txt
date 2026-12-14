@@ -1,0 +1,795 @@
+function QuizConfigForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const [entries, setEntries] = useState<SubjectEntry[]>([]);
+  const [subject, setSubject] = useState("");
+  const [topic, setTopic] = useState("");
+  const [loadingSubjects, setLoadingSubjects] = useState(true);
+  const [count, setCount] = useState(30);
+  const [difficulty, setDifficulty] = useState("Easy");
+  const [mode, setMode] = useState<QuizMode>("notes");
+  const [forceFresh, setForceFresh] = useState(false);
+  const [languages, setLanguages] = useState<TutorLanguage[]>(FALLBACK_LANGUAGES);
+  const [allowCustomLanguage, setAllowCustomLanguage] = useState(true);
+  const [language, setLanguage] = useState("Auto");
+  const [useCustomLanguage, setUseCustomLanguage] = useState(false);
+  const [customLanguage, setCustomLanguage] = useState("");
+  const [langInitialized, setLangInitialized] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Quiz config (presets, max questions)
+  const [quizConfig, setQuizConfig] = useState<QuizConfigResponse | null>(null);
+  const [isFullSyllabus, setIsFullSyllabus] = useState(false);
+  const [aiQuestionCount, setAiQuestionCount] = useState(0);
+
+  // Language toggle (compact) - true = custom, false = dropdown selection
+  const [showLanguagePicker, setShowLanguagePicker] = useState(false);
+
+  // AI Mode Options Modal
+  const [showAiOptionsModal, setShowAiOptionsModal] = useState(false);
+
+  // Login popup state
+  const [showLoginModal, setShowLoginModal] = useState(false);
+
+  const initialParams = useRef({
+    subject: searchParams.get("subject"),
+    topic: searchParams.get("topic"),
+  });
+  const subjectRef = useRef("");
+  const topicRef = useRef("");
+  const userChangedLang = useRef(false);
+
+  // Language dropdown button ref
+  const languageButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    subjectRef.current = subject;
+    topicRef.current = topic;
+  }, [subject, topic]);
+
+  const topicDetails = useMemo(
+    () => entries.find((e) => e.name === subject)?.details ?? [],
+    [entries, subject]
+  );
+
+  // Load supported quiz languages & initialize default from user.preferred_language
+  useEffect(() => {
+    let cancelled = false;
+
+    const applyPreferred = (pref: string, list: TutorLanguage[]) => {
+      const clean = pref.trim();
+      if (!clean || clean === "Auto") {
+        setUseCustomLanguage(false);
+        setLanguage("Auto");
+        return;
+      }
+      const listed = list.find(
+        (l) => l.code.toLowerCase() === clean.toLowerCase()
+      );
+      if (listed) {
+        setUseCustomLanguage(false);
+        setLanguage(listed.code);
+      } else {
+        setUseCustomLanguage(true);
+        setCustomLanguage(clean);
+      }
+    };
+
+    (async () => {
+      let langList = FALLBACK_LANGUAGES;
+      try {
+        const res = await apiClient.getQuizLanguages();
+        if (cancelled) return;
+        if (res.languages?.length) {
+          langList = res.languages;
+          setLanguages(res.languages);
+        }
+        setAllowCustomLanguage(!!res.supports_custom_language);
+      } catch {
+        /* keep fallback */
+      }
+
+      const session = getSession();
+      let pref = session?.user?.preferred_language?.trim() || "Auto";
+
+      if (session?.access_token) {
+        try {
+          const me = await apiClient.getMe();
+          if (cancelled) return;
+          const latest = getSession();
+          if (latest) saveSession({ ...latest, user: me });
+          pref = me.preferred_language?.trim() || "Auto";
+        } catch {
+          /* keep cached session pref */
+        }
+      }
+
+      if (!cancelled && !userChangedLang.current) {
+        applyPreferred(pref, langList);
+      }
+      if (!cancelled) setLangInitialized(true);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const activeLanguage = useCustomLanguage
+    ? customLanguage.trim() || "Auto"
+    : language;
+
+  useEffect(() => {
+    if (!langInitialized) return;
+    let cancelled = false;
+
+    const timer = setTimeout(() => {
+      setLoadingSubjects(true);
+      apiClient
+        .getSubjects(activeLanguage)
+        .then((raw) => {
+          if (cancelled) return;
+          const list = normalizeSubjects(raw);
+          setEntries(list);
+
+          const curSubject = subjectRef.current || initialParams.current.subject;
+          const curTopic = topicRef.current || initialParams.current.topic;
+          const match = list.find((e) => e.name === curSubject) ?? list[0];
+
+          if (match) {
+            setSubject(match.name);
+            setTopic(
+              curTopic && match.topics.includes(curTopic)
+                ? curTopic
+                : (match.topics[0] ?? "")
+            );
+          }
+        })
+        .catch((err: any) => {
+          if (!cancelled) {
+            setError(err.message || "Failed to load subjects");
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setLoadingSubjects(false);
+          }
+        });
+    }, useCustomLanguage ? 350 : 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [langInitialized, activeLanguage, useCustomLanguage]);
+
+  // Load quiz config (presets, max questions)
+  useEffect(() => {
+    let cancelled = false;
+    apiClient
+      .getQuizConfig()
+      .then((res) => {
+        if (!cancelled) setQuizConfig(res);
+      })
+      .catch(() => {
+        // Silently fall back to defaults
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleSubjectChange = (name: string) => {
+    setSubject(name);
+    setTopic(entries.find((e) => e.name === name)?.topics[0] ?? "");
+    setIsFullSyllabus(false);
+  };
+
+  // Generate quiz only after checking login
+  const handleStartQuiz = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const session = getSession();
+
+    if (!session?.access_token) {
+      setShowLoginModal(true);
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const selectedLanguage = useCustomLanguage
+        ? customLanguage.trim()
+        : language;
+
+      // Determine topic to send
+      const topicToSend = isFullSyllabus ? "Full Syllabus" : topic;
+
+      const data = await apiClient.generateQuiz({
+        subject,
+        topic: topicToSend,
+        count: Number(count),
+        difficulty,
+        mode,
+        language: selectedLanguage || "Auto",
+        // Only send `fresh` when the user opts in; otherwise the backend
+        // default (unseen question bank first) applies.
+        ...(mode === "ai" && forceFresh ? { fresh: true } : {}),
+        // Full syllabus flag
+        ...(isFullSyllabus ? { is_full_syllabus: true } : {}),
+        // AI question count (AI mode only)
+        ...(mode === "ai" && aiQuestionCount > 0 ? { ai_question_count: aiQuestionCount } : {}),
+      });
+
+      sessionStorage.setItem(
+        `quiz_${data.quiz_session_id}`,
+        JSON.stringify(data),
+      );
+
+      router.push(`/quiz/${data.quiz_session_id}`);
+    } catch (err: any) {
+      // Display detail errors for 422 (validation), 429 (rate limit), 502 (bad gateway)
+      if (err instanceof ApiError && [422, 429, 502].includes(err.status)) {
+        setError(err.message);
+      } else {
+        setError(err.message || "Failed to generate quiz");
+      }
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[60] flex flex-col overflow-y-auto overscroll-contain bg-white lg:flex-row lg:overflow-hidden">
+      {/* LEFT / TOP: Image + Content */}
+      <div className="relative min-h-[200px] shrink-0 bg-stone-300 sm:min-h-[260px] lg:h-full lg:w-[60%]">
+        <Image
+          src="/images/quiz-bg1.webp"
+          alt=""
+          fill
+          priority
+          sizes="(min-width: 1024px) 60vw, 100vw"
+          className="object-cover"
+        />
+
+        <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/50 to-black/70 lg:bg-gradient-to-r lg:from-black/65 lg:via-black/25 lg:to-black/10" />
+
+        <div className="relative z-10 flex h-full flex-col justify-between gap-6 px-5 pb-10 pt-5 sm:p-10 lg:p-14">
+          <Link
+            href="/"
+            aria-label="MindMark home"
+            className="inline-flex items-center self-start"
+          >
+            <Image
+              src="/images/logowhite.png"
+              alt="MindMark"
+              width={410}
+              height={200}
+              className="h-8 w-auto sm:h-24"
+              priority
+            />
+          </Link>
+
+          <div className="max-w-2xl space-y-3 lg:space-y-4 lg:py-0">
+            <h1 className="text-3xl font-extrabold leading-[1.1] tracking-tight text-white drop-shadow-md sm:text-5xl xl:text-6xl">
+              Turn your syllabus into practice quizzes.
+            </h1>
+
+            <p className="hidden max-w-xl text-base leading-relaxed text-white/90 drop-shadow sm:block sm:text-lg">
+              Pick a subject and topic, choose how many questions you want, and
+              get a timed quiz in seconds. Every wrong answer comes with a
+              simple explanation from the AI tutor.
+            </p>
+          </div>
+
+          <p className="hidden text-sm text-white/80 lg:block">
+            &copy; {new Date().getFullYear()} MindMark
+          </p>
+        </div>
+      </div>
+
+      {/* RIGHT / BOTTOM: Compact Form */}
+      <div className="relative z-10 -mt-6 flex flex-1 items-start justify-center rounded-t-3xl bg-white px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:px-12 sm:py-8 lg:mt-0 lg:h-full lg:w-[40%] lg:flex-none lg:items-center lg:overflow-y-auto lg:rounded-none lg:px-6 lg:py-3">
+
+        <form
+          onSubmit={handleStartQuiz}
+          className="w-full max-w-sm space-y-3 lg:space-y-2.5"
+        >
+          {/* Heading */}
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-3xl font-extrabold tracking-tight text-black sm:text-4xl lg:text-3xl">
+                Set up your quiz
+              </h2>
+
+              <p className="mt-1 text-stone-600 sm:mt-2">
+                Choose your options to get started.
+              </p>
+            </div>
+
+            {/* Language - Compact Dropdown */}
+            <div className="relative flex-shrink-0">
+              <CompactLanguageDropdown
+                value={useCustomLanguage ? CUSTOM_LANGUAGE : language}
+                options={[
+                  ...languages.map((l) => ({
+                    value: l.code,
+                    label:
+                      l.code === "Auto"
+                        ? "Original"
+                        : l.native_name && l.native_name !== l.label
+                        ? `${l.label} · ${l.native_name}`
+                        : l.label,
+                  })),
+                  ...(allowCustomLanguage
+                    ? [{ value: CUSTOM_LANGUAGE, label: "Other language…" }]
+                    : []),
+                ]}
+                onChange={(val) => {
+                  userChangedLang.current = true;
+                  if (val === CUSTOM_LANGUAGE) {
+                    setUseCustomLanguage(true);
+                  } else {
+                    setUseCustomLanguage(false);
+                    setLanguage(val);
+                  }
+                }}
+                disabled={loading}
+                buttonRef={languageButtonRef}
+              />
+
+              {useCustomLanguage && (
+                <input
+                  type="text"
+                  value={customLanguage}
+                  onChange={(e) => {
+                    userChangedLang.current = true;
+                    setCustomLanguage(e.target.value);
+                  }}
+                  maxLength={40}
+                  disabled={loading}
+                  placeholder="e.g. Dutch, Turkish"
+                  aria-label="Custom quiz language"
+                  className="mt-2 w-full max-w-[calc(100vw-1rem)] rounded-md border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 transition focus:border-black focus:outline-none focus:ring-1 focus:ring-black disabled:opacity-60"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* Subject */}
+          <div>
+            <label
+              htmlFor="subject"
+              className="block text-sm font-bold text-black"
+            >
+              Subject
+            </label>
+
+            <Dropdown
+              id="subject"
+              icon={<BookOpen className="h-5 w-5" />}
+              value={subject}
+              options={entries.map((e) => ({
+                value: e.name,
+                label: e.displayName,
+              }))}
+              onChange={handleSubjectChange}
+              disabled={loadingSubjects || entries.length === 0}
+              placeholder={
+                loadingSubjects
+                  ? "Loading subjects..."
+                  : entries.length === 0
+                  ? "No subjects found. Upload a syllabus PDF first"
+                  : "Select a subject"
+              }
+            />
+          </div>
+
+          {/* Topic */}
+          <div>
+            <label
+              htmlFor="topic"
+              className="block text-sm font-bold text-black"
+            >
+              Topic
+            </label>
+
+            <Dropdown
+              id="topic"
+              icon={<Layers className="h-5 w-5" />}
+              value={isFullSyllabus ? FULL_SYLLABUS_TOPIC : topic}
+              options={[
+                ...topicDetails.map((d) => ({
+                  value: d.name,
+                  label: d.displayName,
+                })),
+                ...(topicDetails.length > 0
+                  ? [{ value: FULL_SYLLABUS_TOPIC, label: "Full Syllabus (All Topics)" }]
+                  : []),
+              ]}
+              onChange={(val) => {
+                if (val === FULL_SYLLABUS_TOPIC) {
+                  setIsFullSyllabus(true);
+                  setTopic("Full Syllabus");
+                } else {
+                  setIsFullSyllabus(false);
+                  setTopic(val);
+                }
+              }}
+              disabled={loadingSubjects || topicDetails.length === 0}
+              placeholder={
+                topicDetails.length === 0 ? "No topics available" : "Select a topic"
+              }
+            />
+          </div>
+
+          {/* Number of Questions */}
+          <div>
+            <span className="block text-sm font-bold text-black">
+              Number of Questions
+            </span>
+
+            <div className="mt-1.5 grid grid-cols-3 gap-2.5 sm:gap-3">
+              {(quizConfig?.presets ?? [30, 45, 60]).map((num) => (
+                <button
+                  key={num}
+                  type="button"
+                  onClick={() => {
+                    setCount(num);
+                    // Reset ai_question_count when count changes (AI mode only)
+                    if (mode === "ai" && aiQuestionCount > num) {
+                      setAiQuestionCount(num);
+                    }
+                  }}
+                  aria-pressed={count === num}
+                  aria-label={`${num} questions`}
+                  className={optionClass(count === num)}
+                >
+                  {num}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Difficulty */}
+          <div>
+            <span className="block text-sm font-bold text-black">
+              Difficulty Level
+            </span>
+
+            <div className="mt-1.5 grid grid-cols-3 gap-2.5 sm:gap-3">
+              {LEVELS.map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => setDifficulty(lvl)}
+                  aria-pressed={difficulty === lvl}
+                  className={optionClass(difficulty === lvl)}
+                >
+                  {lvl}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Question Source */}
+          <div>
+            <span className="block text-sm font-bold text-black">
+              Question Source
+            </span>
+
+            <div className="mt-1.5 grid grid-cols-3 gap-2.5 sm:gap-3">
+              {MODES.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    const newMode = m.id;
+                    const wasAi = mode === "ai";
+                    const wasHybrid = mode === "hybrid";
+                    
+                    setMode(newMode);
+                    
+                    if (newMode === "hybrid") {
+                      // Always open Hybrid popup when clicking Hybrid, regardless of previous mode
+                      setShowAiOptionsModal(true);
+                    } else if (newMode === "ai") {
+                      // Always open AI popup when clicking AI, regardless of previous mode
+                      setShowAiOptionsModal(true);
+                    } else if (newMode === "notes") {
+                      // Reset forceFresh when switching to Notes
+                      setForceFresh(false);
+                    }
+                    
+                    // If switching from AI to Hybrid, keep forceFresh if it was set
+                    if (wasAi && newMode === "hybrid") {
+                      // forceFresh stays as is
+                    } else if (!wasAi && !wasHybrid && newMode === "ai") {
+                      // Default forceFresh to false when entering AI from Notes
+                      setForceFresh(false);
+                    }
+                  }}
+                  aria-pressed={mode === m.id}
+                  className={optionClass(mode === m.id)}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            <p className="mt-1.5 text-xs text-stone-500">
+              {MODES.find((m) => m.id === mode)?.hint}
+            </p>
+          </div>
+
+          {/* Error */}
+          {error && (
+            <div
+              role="alert"
+              className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+            >
+              {error}
+            </div>
+          )}
+
+          {/* Generate Quiz */}
+          <button
+            type="submit"
+            disabled={
+              loading ||
+              !subject ||
+              !topic ||
+              (useCustomLanguage && !customLanguage.trim())
+            }
+            className="inline-flex w-full items-center justify-center gap-2.5 rounded-md bg-black py-3 lg:py-2.5 text-base font-semibold text-white transition hover:bg-stone-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="h-5 w-5 animate-spin" />
+                <span>Generating your quiz...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-5 w-5" />
+                <span>Generate &amp; Start Quiz</span>
+              </>
+            )}
+          </button>
+
+          {/* Back to Home */}
+          <div className="text-center">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 py-1 text-sm text-stone-500 transition-colors hover:text-black"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to home
+            </Link>
+          </div>
+        </form>
+      </div>
+
+      {/* AI MODE OPTIONS MODAL */}
+      {showAiOptionsModal && (
+        <div
+          className="fixed inset-0 z-[150] flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowAiOptionsModal(false);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ai-options-title"
+            className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl sm:p-8"
+          >
+            <button
+              type="button"
+              onClick={() => setShowAiOptionsModal(false)}
+              aria-label="Close"
+              className="absolute right-4 top-4 rounded-full p-2 text-stone-400 transition hover:bg-stone-100 hover:text-stone-900"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <h3 id="ai-options-title" className="text-xl font-extrabold text-stone-900 text-center">
+              {mode === "hybrid" ? "Hybrid Options" : "AI Options"}
+            </h3>
+            <p className="mt-1 text-sm text-stone-500 text-center">
+              {mode === "hybrid"
+                ? "Configure how many questions come from AI vs your Question Bank"
+                : "Configure how AI generates your questions"}
+            </p>
+
+            {/* AI Question Count - Only for Hybrid mode */}
+            {mode === "hybrid" && (
+              <div className="mt-6 space-y-2">
+                <label
+                  htmlFor="ai-question-count-modal"
+                  className="block text-sm font-bold text-stone-900"
+                >
+                  How many questions from AI?
+                </label>
+                <div className="flex items-center gap-3">
+                  <input
+                    id="ai-question-count-modal"
+                    type="number"
+                    min={0}
+                    max={Math.min(count, quizConfig?.max_questions ?? 60)}
+                    value={aiQuestionCount}
+                    onChange={(e) => {
+                      const val = Math.max(0, Math.min(Number(e.target.value) || 0, Math.min(count, quizConfig?.max_questions ?? 60)));
+                      setAiQuestionCount(val);
+                    }}
+                    disabled={loading}
+                    className="w-24 rounded-md border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 transition focus:border-black focus:outline-none focus:ring-1 focus:ring-black disabled:opacity-60"
+                  />
+                  <span className="text-sm text-stone-500 flex-1 text-center">
+                    of {count} total
+                  </span>
+                </div>
+                <p className="text-xs text-stone-500 text-center">
+                  Remaining <span className="font-medium">{count - aiQuestionCount}</span> questions will be filled from your unseen Question Bank.
+                </p>
+              </div>
+            )}
+
+            {/* Prioritise Fresh Questions - Yes/No Buttons */}
+            <div className="mt-6">
+              <p className="text-sm font-bold text-stone-900 text-center mb-4">
+                Prioritise fresh questions over speed
+              </p>
+              <p className="text-xs text-stone-500 text-center mb-4">
+                Takes longer but delivers entirely new questions.
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForceFresh(true);
+                    setShowAiOptionsModal(false);
+                  }}
+                  disabled={loading}
+                  className={`rounded-md px-4 py-2.5 text-sm font-semibold transition ${forceFresh ? "bg-black text-white hover:bg-stone-900" : "border border-stone-300 text-stone-700 hover:bg-stone-50"}`}
+                >
+                  Yes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForceFresh(false);
+                    setShowAiOptionsModal(false);
+                  }}
+                  disabled={loading}
+                  className={`rounded-md px-4 py-2.5 text-sm font-semibold transition ${!forceFresh ? "bg-black text-white hover:bg-stone-900" : "border border-stone-300 text-stone-700 hover:bg-stone-50"}`}
+                >
+                  No
+                </button>
+              </div>
+            </div>
+
+            {/* Close button at bottom */}
+            <div className="mt-6">
+              <button
+                type="button"
+                onClick={() => setShowAiOptionsModal(false)}
+                className="w-full rounded-md border border-stone-300 px-4 py-2.5 text-sm font-semibold text-stone-700 transition hover:bg-stone-50"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* LOGIN REQUIRED MODAL */}
+      {showLoginModal && (
+        <div
+          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowLoginModal(false);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="login-modal-title"
+            className="relative w-full max-w-md rounded-2xl bg-white p-7 text-center shadow-2xl sm:p-9"
+          >
+            {/* Close button */}
+            <button
+              type="button"
+              onClick={() => setShowLoginModal(false)}
+              aria-label="Close popup"
+              className="absolute right-4 top-4 rounded-full p-2 text-stone-400 transition hover:bg-stone-100 hover:text-stone-900"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            {/* Icon */}
+            <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-amber-50">
+              <LockKeyhole className="h-7 w-7 text-amber-600" />
+            </div>
+
+            {/* Heading */}
+            <h2
+              id="login-modal-title"
+              className="text-2xl font-extrabold tracking-tight text-stone-900"
+            >
+              Your quiz is ready to build
+            </h2>
+
+            {/* Persuasive line */}
+            <p className="mt-3 text-sm leading-relaxed text-stone-600">
+              Log in to start. It takes less than a minute, and every quiz you
+              take counts toward your progress.
+            </p>
+
+            {/* Benefits */}
+            <ul className="mx-auto mt-5 max-w-xs space-y-2.5 text-left text-sm text-stone-700">
+              {["Every score saved to your quiz history", "AI tutor explains each mistake", "See your progress improve over time"].map((b) => (
+                <li key={b} className="flex items-start gap-2.5">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-black text-white">
+                    <Check className="h-3 w-3" strokeWidth={3} />
+                  </span>
+                  {b}
+                </li>
+              ))}
+            </ul>
+
+            {/* Login button */}
+            <button
+              type="button"
+              onClick={() => router.push("/login?redirect=/quiz/new")}
+              className="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-black px-5 py-3.5 text-sm font-bold text-white transition hover:bg-stone-800"
+            >
+              <LockKeyhole className="h-4 w-4" />
+              Log in to continue
+            </button>
+
+            {/* Sign up link */}
+            <p className="mt-4 text-sm text-stone-600">
+              New to MindMark?{" "}
+              <Link
+                href="/signup?redirect=/quiz/new"
+                className="font-bold text-black hover:underline"
+              >
+                Create a free account
+              </Link>
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DesktopQuizNewPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="py-12 text-center text-stone-500">
+          Loading quiz builder...
+        </div>
+      }
+    >
+      <QuizConfigForm />
+    </Suspense>
+  );
+}
+
+export default function QuizNewPage() {
+  return (
+    <ResponsiveView
+      desktop={<DesktopQuizNewPage />}
+      mobile={<MobileQuizBuilderView />}
+    />
+  );
+}

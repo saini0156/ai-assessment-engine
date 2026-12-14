@@ -22,6 +22,7 @@ import {
   LeaderboardPeriod,
   LeaderboardResponse,
   TopicLeaderboardResponse,
+  QuizConfigResponse,
 } from "../types";
 
 import { getSession } from "./session";
@@ -437,6 +438,14 @@ export const apiClient = {
       "/quiz/languages",
       { auth: false },
       "Failed to load quiz languages"
+    ),
+
+  /** Screen 3: Get quiz configuration (presets, max questions) */
+  getQuizConfig: (): Promise<QuizConfigResponse> =>
+    request<QuizConfigResponse>(
+      "/quiz/config",
+      { auth: false },
+      "Failed to load quiz configuration"
     ),
 
   /** Screen 3: Generate Quiz */
