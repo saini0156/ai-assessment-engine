@@ -207,67 +207,126 @@ class DatabaseService:
         self,
         subject_name: str,
         file_name: str,
-        file_bytes: bytes,
+        file_bytes: Optional[bytes],
         text_content: str,
         topics: List[Any],
         storage_path: Optional[str] = None,
         pages_dict: Optional[Dict[int, str]] = None,
+        file_size_bytes: Optional[int] = None,
+        file_hash: Optional[str] = None,
+        uploaded_by_user_id: Optional[str] = None,
+        content_type: str = "application/pdf",
     ) -> Optional[str]:
         """
-        Permanently persists uploaded syllabus PDF metadata, text chunks, and extracted topics to PostgreSQL.
-        Stores page-by-page chunks when pages_dict is provided for 100+ page indexing.
+        Permanently persists uploaded syllabus metadata, deduplicated text chunks, and extracted topics.
+        Reuses existing active chunks when an identical file_hash is uploaded for the same subject.
         """
         db = SessionLocal()
         try:
-            user = self.get_or_create_demo_user(db)
+            user = (
+                db.query(User).filter_by(id=uploaded_by_user_id).first()
+                if uploaded_by_user_id
+                else None
+            )
+            if not user:
+                user = self.get_or_create_demo_user(db)
             subject = self.get_or_create_subject(db, subject_name, user.id)
 
-            # 1. Insert Document record
-            doc = Document(
-                id=str(uuid.uuid4()),
-                subject_id=subject.id,
-                uploaded_by=user.id,
-                document_type="syllabus",
-                original_filename=file_name or "uploaded_syllabus.pdf",
-                storage_path=storage_path or f"uploads/{file_name or 'uploaded_syllabus.pdf'}",
-                content_type="application/pdf",
-                file_size_bytes=len(file_bytes) if file_bytes else 1024,
-                processing_status="processed",
-                is_active=True
+            computed_size = file_size_bytes or (len(file_bytes) if file_bytes else 1024)
+            computed_hash = file_hash or (
+                hashlib.sha256(file_bytes).hexdigest() if file_bytes else None
             )
-            db.add(doc)
-            db.flush()
 
-            # 2. Insert DocumentChunks (bulk insert for page-by-page 100+ page indexing)
-            chunk_rows = []
-            if pages_dict and isinstance(pages_dict, dict):
-                chunk_idx = 0
-                for p_num, p_text in sorted(pages_dict.items(), key=lambda x: int(x[0])):
-                    p_clean = (p_text or "").strip()
-                    if p_clean:
+            existing_doc = None
+            if computed_hash:
+                existing_doc = (
+                    db.query(Document)
+                    .filter(
+                        Document.subject_id == subject.id,
+                        Document.file_hash == computed_hash,
+                        Document.is_active == True,
+                    )
+                    .first()
+                )
+
+            if existing_doc:
+                existing_chunk_count = (
+                    db.query(DocumentChunk.id)
+                    .filter(DocumentChunk.document_id == existing_doc.id)
+                    .count()
+                )
+            else:
+                existing_chunk_count = 0
+
+            if existing_doc and existing_chunk_count > 0:
+                doc = existing_doc
+                if (
+                    storage_path
+                    and storage_path.startswith("syllabi/")
+                    and not (doc.storage_path or "").startswith("syllabi/")
+                ):
+                    doc.storage_path = storage_path
+                logger.info(
+                    "Deduplicated PDF upload for '%s' (hash=%s...): reusing %d existing chunks.",
+                    subject_name,
+                    computed_hash[:12] if computed_hash else "",
+                    existing_chunk_count,
+                )
+            else:
+                # 1. Insert Document record
+                doc = Document(
+                    id=str(uuid.uuid4()),
+                    subject_id=subject.id,
+                    uploaded_by=user.id,
+                    document_type="syllabus",
+                    original_filename=file_name or "uploaded_syllabus.pdf",
+                    storage_path=storage_path or f"uploads/{file_name or 'uploaded_syllabus.pdf'}",
+                    content_type=content_type or "application/pdf",
+                    file_size_bytes=computed_size,
+                    file_hash=computed_hash,
+                    processing_status="processed",
+                    is_active=True,
+                )
+                db.add(doc)
+                db.flush()
+
+                # 2. Insert bounded DocumentChunks (max 150,000 chars per document)
+                max_stored_chars = 150_000
+                stored_chars = 0
+                chunk_rows = []
+                if pages_dict and isinstance(pages_dict, dict):
+                    chunk_idx = 0
+                    for p_num, p_text in sorted(pages_dict.items(), key=lambda x: int(x[0])):
+                        if stored_chars >= max_stored_chars:
+                            break
+                        p_clean = (p_text or "").strip()
+                        if p_clean:
+                            bounded = p_clean[: max_stored_chars - stored_chars]
+                            chunk_rows.append(DocumentChunk(
+                                id=str(uuid.uuid4()),
+                                document_id=doc.id,
+                                chunk_index=chunk_idx,
+                                page_number=int(p_num),
+                                character_count=len(bounded),
+                                content=bounded,
+                            ))
+                            stored_chars += len(bounded)
+                            chunk_idx += 1
+                else:
+                    clean_text = (text_content or "").strip()
+                    if clean_text:
+                        bounded = clean_text[:max_stored_chars]
                         chunk_rows.append(DocumentChunk(
                             id=str(uuid.uuid4()),
                             document_id=doc.id,
-                            chunk_index=chunk_idx,
-                            page_number=int(p_num),
-                            character_count=len(p_clean),
-                            content=p_clean
+                            chunk_index=0,
+                            page_number=1,
+                            character_count=len(bounded),
+                            content=bounded,
                         ))
-                        chunk_idx += 1
-            else:
-                clean_text = (text_content or "").strip()
-                if clean_text:
-                    chunk_rows.append(DocumentChunk(
-                        id=str(uuid.uuid4()),
-                        document_id=doc.id,
-                        chunk_index=0,
-                        page_number=1,
-                        character_count=len(clean_text),
-                        content=clean_text[:10000]
-                    ))
-            if chunk_rows:
-                db.add_all(chunk_rows)
-                db.flush()
+                if chunk_rows:
+                    db.add_all(chunk_rows)
+                    db.flush()
 
             # 3. Insert each extracted topic with page range metadata
             existing_topic_names = {
@@ -1623,6 +1682,157 @@ class DatabaseService:
         except Exception as e:
             logger.error(f"Failed to fetch all feedback: {e}", exc_info=True)
             return []
+        finally:
+            db.close()
+
+    def get_storage_stats(self) -> Dict[str, Any]:
+        """Return persisted document & chunk character counts for storage monitoring."""
+        db = SessionLocal()
+        try:
+            total_docs = db.query(Document.id).count()
+            total_chunks = db.query(DocumentChunk.id).count()
+            total_chars = int(db.query(func.coalesce(func.sum(DocumentChunk.character_count), 0)).scalar() or 0)
+            unique_hashes = (
+                db.query(func.count(func.distinct(Document.file_hash)))
+                .filter(Document.file_hash.isnot(None))
+                .scalar()
+                or 0
+            )
+            return {
+                "total_documents": int(total_docs),
+                "total_chunks": int(total_chunks),
+                "total_characters": total_chars,
+                "approx_text_kb": round(total_chars / 1024.0, 2),
+                "unique_file_hashes": int(unique_hashes),
+            }
+        except Exception as e:
+            logger.error("Failed to compute syllabus storage stats: %s", e, exc_info=True)
+            return {
+                "total_documents": 0,
+                "total_chunks": 0,
+                "total_characters": 0,
+                "approx_text_kb": 0.0,
+                "unique_file_hashes": 0,
+            }
+        finally:
+            db.close()
+
+    def get_existing_document_storage_path(self, subject_name: str, file_hash: str) -> Optional[str]:
+        """Return storage_path if an active document with matching subject + file_hash already exists."""
+        if not subject_name or not file_hash:
+            return None
+        db = SessionLocal()
+        try:
+            row = (
+                db.query(Document.storage_path)
+                .join(Subject, Document.subject_id == Subject.id)
+                .filter(
+                    Subject.name == subject_name,
+                    Document.file_hash == file_hash,
+                    Document.is_active == True,
+                )
+                .first()
+            )
+            return row[0] if row else None
+        except Exception as e:
+            logger.warning("Failed to check existing document storage path: %s", e)
+            return None
+        finally:
+            db.close()
+
+    def list_documents(self, subject_name: Optional[str] = None) -> List[Dict[str, Any]]:
+        """List stored syllabus documents with subject names and storage locations."""
+        db = SessionLocal()
+        try:
+            query = (
+                db.query(Document, Subject.name)
+                .join(Subject, Document.subject_id == Subject.id)
+                .filter(Document.is_active == True)
+            )
+            if subject_name and subject_name.strip():
+                query = query.filter(Subject.name == subject_name.strip())
+            rows = query.order_by(Document.created_at.desc()).all()
+            return [
+                {
+                    "id": str(doc.id),
+                    "subject_id": str(doc.subject_id),
+                    "subject_name": subj_name,
+                    "original_filename": doc.original_filename,
+                    "content_type": doc.content_type,
+                    "file_size_bytes": int(doc.file_size_bytes or 0),
+                    "file_hash": doc.file_hash,
+                    "storage_path": doc.storage_path,
+                    "storage_provider": (
+                        "supabase"
+                        if (doc.storage_path or "").startswith("syllabi/")
+                        else "local_metadata_only"
+                    ),
+                    "created_at": doc.created_at.isoformat() if doc.created_at else None,
+                }
+                for doc, subj_name in rows
+            ]
+        except Exception as e:
+            logger.error("Failed to list syllabus documents: %s", e, exc_info=True)
+            return []
+        finally:
+            db.close()
+
+    def get_document_by_id(self, document_id: str) -> Optional[Dict[str, Any]]:
+        """Return document metadata by ID or None if not found."""
+        db = SessionLocal()
+        try:
+            doc = db.query(Document).filter(Document.id == document_id).first()
+            if not doc:
+                return None
+            return {
+                "id": str(doc.id),
+                "subject_id": str(doc.subject_id),
+                "original_filename": doc.original_filename,
+                "content_type": doc.content_type,
+                "file_size_bytes": int(doc.file_size_bytes or 0),
+                "file_hash": doc.file_hash,
+                "storage_path": doc.storage_path,
+                "is_active": bool(doc.is_active),
+            }
+        except Exception as e:
+            logger.error("Failed to fetch document '%s': %s", document_id, e, exc_info=True)
+            return None
+        finally:
+            db.close()
+
+    def delete_document(self, document_id: str) -> Optional[Dict[str, Any]]:
+        """Delete a Document and explicitly purge its DocumentChunks & session document links."""
+        from app.models.quiz_session_document import QuizSessionDocument
+
+        db = SessionLocal()
+        try:
+            doc = db.query(Document).filter(Document.id == document_id).first()
+            if not doc:
+                return None
+
+            meta = {
+                "document_id": str(doc.id),
+                "subject_id": str(doc.subject_id),
+                "original_filename": doc.original_filename,
+                "storage_path": doc.storage_path,
+            }
+            chunks_deleted = (
+                db.query(DocumentChunk)
+                .filter(DocumentChunk.document_id == doc.id)
+                .delete(synchronize_session=False)
+            )
+            db.query(QuizSessionDocument).filter(QuizSessionDocument.document_id == doc.id).delete(
+                synchronize_session=False
+            )
+            db.delete(doc)
+            db.commit()
+            invalidate_curriculum_cache()
+            meta["chunks_deleted"] = int(chunks_deleted)
+            return meta
+        except Exception as e:
+            db.rollback()
+            logger.error("Failed to delete document '%s': %s", document_id, e, exc_info=True)
+            return None
         finally:
             db.close()
 

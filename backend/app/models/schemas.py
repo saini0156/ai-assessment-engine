@@ -34,6 +34,8 @@ class SyllabusUploadResponse(BaseModel):
     subject: str
     total_pages_or_chunks: int = Field(1, ge=1)
     extracted_topics: List[TopicItem]
+    document_id: Optional[str] = None
+    storage_path: Optional[str] = None
 
 
 # =========================================================================
