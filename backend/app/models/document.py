@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
+from typing import Optional
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -83,6 +84,13 @@ class Document(Base):
     file_size_bytes: Mapped[int] = mapped_column(
         BigInteger,
         nullable=False,
+    )
+
+    # SHA-256 hex digest of original upload bytes for deduplicating identical PDFs
+    file_hash: Mapped[Optional[str]] = mapped_column(
+        String(64),
+        nullable=True,
+        index=True,
     )
 
     # uploaded, processing, processed, failed

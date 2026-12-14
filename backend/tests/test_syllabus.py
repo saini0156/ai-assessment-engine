@@ -270,3 +270,201 @@ def test_quiz_generate_defaults_to_user_preferred_language(client, db, monkeypat
     assert res.status_code == 200
     assert seen_languages == ["Marathi"]
     assert res.json()["language"] == "Marathi"
+
+
+def test_pdf_max_pages_guard_rejects_oversized_pdf(monkeypatch):
+    """PDFService rejects PDFs exceeding max_pages before extracting every page into RAM."""
+    from app.services.pdf_service import PDFService
+
+    class FakeReader:
+        def __init__(self, stream):
+            self.pages = [object() for _ in range(160)]
+
+    monkeypatch.setattr("app.services.pdf_service.PdfReader", FakeReader)
+
+    with pytest.raises(ValueError, match="exceeding the maximum supported limit"):
+        PDFService.extract_text_and_pages(b"%PDF-1.4 fake", max_pages=150)
+
+
+def test_duplicate_pdf_deduplicates_chunks_and_admin_delete_frees_storage(client, db):
+    """Uploading the same syllabus twice reuses chunks via file_hash; deleting purges chunks cleanly."""
+    from app.models.document import Document
+    from app.models.document_chunk import DocumentChunk
+    from app.models.subject import Subject
+
+    admin_headers = _make_auth_header(db, "admin")
+    student_headers = _make_auth_header(db, "student")
+    subj_name = f"DedupSubj_{uuid.uuid4().hex[:6]}"
+    payload_bytes = b"Unit 1: Memory Management\nVirtual memory paging and segmentation\n" * 4
+
+    res1 = client.post(
+        "/api/v1/syllabus/upload-pdf",
+        headers=admin_headers,
+        data={"subject": subj_name},
+        files={"file": ("notes.txt", io.BytesIO(payload_bytes), "text/plain")},
+    )
+    assert res1.status_code == 200
+
+    subj = db.query(Subject).filter(Subject.name == subj_name).first()
+    assert subj is not None
+    docs_after_first = db.query(Document).filter(Document.subject_id == subj.id).all()
+    assert len(docs_after_first) == 1
+    doc_id = docs_after_first[0].id
+    assert docs_after_first[0].file_hash is not None
+    chunks_after_first = db.query(DocumentChunk).filter(DocumentChunk.document_id == doc_id).count()
+    assert chunks_after_first == 1
+
+    # Uploading the exact same file again for the same subject must NOT duplicate Document or DocumentChunk rows
+    res2 = client.post(
+        "/api/v1/syllabus/upload-pdf",
+        headers=admin_headers,
+        data={"subject": subj_name},
+        files={"file": ("notes_copy.txt", io.BytesIO(payload_bytes), "text/plain")},
+    )
+    assert res2.status_code == 200
+    assert db.query(Document).filter(Document.subject_id == subj.id).count() == 1
+    assert db.query(DocumentChunk).filter(DocumentChunk.document_id == doc_id).count() == 1
+
+    # Storage stats endpoint guarded to admin only
+    assert client.get("/api/v1/syllabus/storage-stats", headers=student_headers).status_code == 403
+    stats_res = client.get("/api/v1/syllabus/storage-stats", headers=admin_headers)
+    assert stats_res.status_code == 200
+    assert stats_res.json()["total_documents"] >= 1
+    assert stats_res.json()["total_chunks"] >= 1
+
+    # Admin delete purges Document + DocumentChunks cleanly
+    assert client.delete(f"/api/v1/syllabus/documents/{doc_id}", headers=student_headers).status_code == 403
+    del_res = client.delete(f"/api/v1/syllabus/documents/{doc_id}", headers=admin_headers)
+    assert del_res.status_code == 200
+    assert del_res.json()["chunks_deleted"] == 1
+    assert db.query(Document).filter(Document.id == doc_id).first() is None
+    assert db.query(DocumentChunk).filter(DocumentChunk.document_id == doc_id).count() == 0
+
+
+def test_supabase_storage_service_rest_calls_and_key_sanitization(monkeypatch):
+    """SupabaseStorageService sanitizes object keys and calls Storage REST endpoints properly."""
+    from app.config import settings
+    from app.services.storage_service import SupabaseStorageService
+
+    monkeypatch.setattr(settings, "SUPABASE_URL", "https://demo-proj.supabase.co/")
+    monkeypatch.setattr(settings, "SUPABASE_SERVICE_ROLE_KEY", "sb_secret_test_key")
+    monkeypatch.setattr(settings, "SUPABASE_STORAGE_BUCKET", "markmind-pdfs")
+
+    svc = SupabaseStorageService(allow_in_tests=True)
+    assert svc.is_configured() is True
+
+    key = svc.build_object_key("Operating Systems!!", "abcdef1234567890abcd", "../../etc/OS Unit 1.pdf")
+    assert key == "syllabi/operating-systems/abcdef1234567890_OS_Unit_1.pdf"
+
+    calls = []
+
+    class FakeResp:
+        def __init__(self, status_code=200, payload=None):
+            self.status_code = status_code
+            self._payload = payload or {}
+            self.text = "ok"
+
+        def json(self):
+            return self._payload
+
+    def fake_post(url, headers=None, content=None, json=None, timeout=None):
+        calls.append(("POST", url, headers, content, json))
+        if "/object/sign/" in url:
+            return FakeResp(200, {"signedURL": f"/object/sign/markmind-pdfs/{key}?token=tok123"})
+        return FakeResp(200, {"Key": f"markmind-pdfs/{key}"})
+
+    def fake_request(method, url, headers=None, json=None, timeout=None):
+        calls.append((method, url, headers, None, json))
+        return FakeResp(200, [])
+
+    monkeypatch.setattr("app.services.storage_service.httpx.post", fake_post)
+    monkeypatch.setattr("app.services.storage_service.httpx.request", fake_request)
+
+    uploaded = svc.upload_bytes(key, b"%PDF-1.4 sample", "application/pdf")
+    assert uploaded == key
+    signed = svc.create_signed_url(key, expires_in=180)
+    assert signed == f"https://demo-proj.supabase.co/storage/v1/object/sign/markmind-pdfs/{key}?token=tok123"
+    assert svc.delete_object(key) is True
+
+    assert calls[0][0] == "POST"
+    assert calls[0][2]["apikey"] == "sb_secret_test_key"
+    assert calls[0][2]["Authorization"] == "Bearer sb_secret_test_key"
+    assert calls[0][2]["x-upsert"] == "true"
+    assert calls[1][4] == {"expiresIn": 180}
+    assert calls[2][0] == "DELETE"
+    assert calls[2][4] == {"prefixes": [key]}
+
+
+def test_syllabus_cloud_upload_list_signed_download_and_delete(client, db, monkeypatch):
+    """Upload saves cloud storage_path, deduplicates cloud uploads, generates signed download URL, and deletes blob."""
+    from app.services.storage_service import storage_service
+
+    admin_headers = _make_auth_header(db, "admin")
+    student_headers = _make_auth_header(db, "student")
+    subj_name = f"CloudSubj_{uuid.uuid4().hex[:6]}"
+    payload_bytes = b"Unit 1: Cloud Storage\nSigned URLs and object lifecycle\n"
+
+    uploaded_keys = []
+    deleted_keys = []
+
+    monkeypatch.setattr(storage_service, "is_configured", lambda: True)
+    monkeypatch.setattr(
+        storage_service,
+        "upload_bytes",
+        lambda key, content, content_type="application/pdf": (uploaded_keys.append(key), key)[1],
+    )
+    monkeypatch.setattr(
+        storage_service,
+        "create_signed_url",
+        lambda key, expires_in=300: f"https://demo.supabase.co/storage/v1/object/sign/markmind-pdfs/{key}?exp={expires_in}",
+    )
+    monkeypatch.setattr(
+        storage_service,
+        "delete_object",
+        lambda key: (deleted_keys.append(key), True)[1],
+    )
+
+    res1 = client.post(
+        "/api/v1/syllabus/upload-pdf",
+        headers=admin_headers,
+        data={"subject": subj_name},
+        files={"file": ("cloud_unit1.txt", io.BytesIO(payload_bytes), "text/plain")},
+    )
+    assert res1.status_code == 200
+    body1 = res1.json()
+    doc_id = body1["document_id"]
+    storage_path = body1["storage_path"]
+    assert doc_id is not None
+    assert storage_path.startswith("syllabi/")
+    assert len(uploaded_keys) == 1
+
+    # Uploading the exact same file again skips re-uploading raw bytes to Supabase Storage
+    res2 = client.post(
+        "/api/v1/syllabus/upload-pdf",
+        headers=admin_headers,
+        data={"subject": subj_name},
+        files={"file": ("cloud_unit1_dup.txt", io.BytesIO(payload_bytes), "text/plain")},
+    )
+    assert res2.status_code == 200
+    assert res2.json()["document_id"] == doc_id
+    assert len(uploaded_keys) == 1
+
+    # Admin-only document list & signed download URL
+    assert client.get("/api/v1/syllabus/documents", headers=student_headers).status_code == 403
+    list_res = client.get(f"/api/v1/syllabus/documents?subject={subj_name}", headers=admin_headers)
+    assert list_res.status_code == 200
+    docs = list_res.json()
+    assert len(docs) == 1
+    assert docs[0]["id"] == doc_id
+    assert docs[0]["storage_provider"] == "supabase"
+
+    assert client.get(f"/api/v1/syllabus/documents/{doc_id}/download-url", headers=student_headers).status_code == 403
+    dl_res = client.get(f"/api/v1/syllabus/documents/{doc_id}/download-url?expires_in=120", headers=admin_headers)
+    assert dl_res.status_code == 200
+    assert dl_res.json()["download_url"].endswith("?exp=120")
+
+    # Deleting removes both DB record and Supabase cloud object
+    del_res = client.delete(f"/api/v1/syllabus/documents/{doc_id}", headers=admin_headers)
+    assert del_res.status_code == 200
+    assert del_res.json()["cloud_object_deleted"] is True
+    assert deleted_keys == [storage_path]

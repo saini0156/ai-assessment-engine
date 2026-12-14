@@ -4,46 +4,67 @@ from typing import Tuple, Dict
 from pypdf import PdfReader
 
 
+MAX_PDF_PAGES = 150
+MAX_EXTRACTED_CHARS = 150_000
+
+
 class PDFService:
     """
     Extracts and sanitizes text from uploaded syllabus PDF files using pypdf.
-    Includes empty/scanned PDF detection and page-by-page indexing for 100+ page documents.
+    Includes empty/scanned PDF detection, page limits, and memory-bounded extraction.
     """
 
     @staticmethod
-    def extract_text_and_pages(file_bytes: bytes) -> Tuple[str, int, Dict[int, str]]:
+    def extract_text_and_pages(
+        file_bytes: bytes,
+        max_pages: int = MAX_PDF_PAGES,
+        max_chars: int = MAX_EXTRACTED_CHARS,
+    ) -> Tuple[str, int, Dict[int, str]]:
         """
         Reads a PDF from memory bytes and returns:
           (cleaned_full_text, total_pages, pages_dict)
         where pages_dict maps page_number (1-indexed) -> cleaned_page_text.
 
-        Raises ValueError if the PDF is empty or contains no selectable digital text (scanned).
+        Raises ValueError if the PDF exceeds page bounds or contains no selectable text.
         """
         pdf_stream = io.BytesIO(file_bytes)
-        reader = PdfReader(pdf_stream)
-        total_pages = len(reader.pages)
+        try:
+            reader = PdfReader(pdf_stream)
+            total_pages = len(reader.pages)
+            if total_pages > max_pages:
+                raise ValueError(
+                    f"PDF has {total_pages} pages, exceeding the maximum supported limit of {max_pages} pages."
+                )
 
-        extracted_pages = []
-        pages_dict: Dict[int, str] = {}
+            extracted_pages = []
+            pages_dict: Dict[int, str] = {}
+            total_chars = 0
 
-        for index, page in enumerate(reader.pages):
-            page_num = index + 1
-            raw_text = page.extract_text() or ""
-            cleaned = PDFService.sanitize_text(raw_text)
-            if cleaned:
-                pages_dict[page_num] = cleaned
-                extracted_pages.append(f"--- Page {page_num} ---\n{cleaned}")
+            for index, page in enumerate(reader.pages):
+                if total_chars >= max_chars:
+                    break
+                page_num = index + 1
+                raw_text = page.extract_text() or ""
+                cleaned = PDFService.sanitize_text(raw_text)
+                if cleaned:
+                    remaining = max_chars - total_chars
+                    bounded = cleaned[:remaining]
+                    pages_dict[page_num] = bounded
+                    extracted_pages.append(f"--- Page {page_num} ---\n{bounded}")
+                    total_chars += len(bounded)
 
-        full_text = "\n\n".join(extracted_pages).strip()
+            full_text = "\n\n".join(extracted_pages).strip()
 
-        # Worst-Case 1 Guardrail: Scanned / Image-only PDF detection
-        if len(full_text) < 50:
-            raise ValueError(
-                "This PDF appears to be a scanned image or contains no selectable text. "
-                "Please upload a document with digital text."
-            )
+            # Worst-Case 1 Guardrail: Scanned / Image-only PDF detection
+            if len(full_text) < 50:
+                raise ValueError(
+                    "This PDF appears to be a scanned image or contains no selectable text. "
+                    "Please upload a document with digital text."
+                )
 
-        return full_text, total_pages, pages_dict
+            return full_text, total_pages, pages_dict
+        finally:
+            pdf_stream.close()
 
     @staticmethod
     def extract_text(file_bytes: bytes) -> Tuple[str, int]:

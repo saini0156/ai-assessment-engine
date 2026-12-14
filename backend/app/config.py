@@ -137,4 +137,9 @@ class Settings:
     SMTP_EMAIL: str = os.getenv("SMTP_EMAIL", "").strip()
     SMTP_APP_PASSWORD: str = os.getenv("SMTP_APP_PASSWORD", "").strip()
 
+    # Supabase Storage Configuration (Optional cloud PDF storage)
+    SUPABASE_URL: str = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    SUPABASE_SERVICE_ROLE_KEY: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    SUPABASE_STORAGE_BUCKET: str = os.getenv("SUPABASE_STORAGE_BUCKET", "markmind-pdfs").strip() or "markmind-pdfs"
+
 settings = Settings()

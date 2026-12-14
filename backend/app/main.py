@@ -117,6 +117,20 @@ def _ensure_user_columns(engine) -> None:
 _ensure_password_reset_columns = _ensure_user_columns
 
 
+def _ensure_document_columns(engine) -> None:
+    """Idempotently add file_hash deduplication column on documents when DB predates migration 005."""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    if "documents" not in inspector.get_table_names():
+        return
+    existing = {col["name"] for col in inspector.get_columns("documents")}
+    with engine.begin() as conn:
+        if "file_hash" not in existing:
+            conn.execute(text("ALTER TABLE documents ADD COLUMN file_hash VARCHAR(64)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_documents_file_hash ON documents (file_hash)"))
+
+
 def _bootstrap_db_background() -> None:
     """Initialize schema and seed defaults without blocking server port binding on cold starts."""
     from app.database import Base, engine, SessionLocal
@@ -125,6 +139,7 @@ def _bootstrap_db_background() -> None:
     try:
         Base.metadata.create_all(bind=engine)
         _ensure_user_columns(engine)
+        _ensure_document_columns(engine)
         db = SessionLocal()
         seed_default_users(db)
     except Exception as e:
