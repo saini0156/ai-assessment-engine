@@ -43,14 +43,26 @@ class SyllabusUploadResponse(BaseModel):
 class QuizGenerateRequest(BaseModel):
     subject: str = Field(..., min_length=1, max_length=100, example="Computer Science")
     topic: str = Field(..., min_length=1, max_length=150, example="Object-Oriented Programming")
-    # Supports up to 100 questions via hybrid question-bank + parallel batching
-    count: int = Field(5, ge=1, le=100, example=5)
+    # Supports up to 60 questions via hybrid question-bank + parallel batching (presets: 30, 45, 60)
+    count: int = Field(15, ge=1, le=60, example=30)
+    ai_question_count: Optional[int] = Field(
+        None,
+        ge=0,
+        le=60,
+        description="Optional number of questions to generate fresh via AI (remaining filled from Question Bank).",
+    )
     difficulty: str = Field("Medium", example="Medium")
     language: Optional[str] = Field("Auto", example="Auto")
     fresh: Optional[bool] = Field(False, description="Set True to force fresh AI generation instead of using question bank")
     context: Optional[str] = Field(None, description="Optional raw notes text to ground questions directly in document material")
     is_full_syllabus: Optional[bool] = Field(False, description="Set True to distribute questions evenly across all syllabus topics")
     mode: Optional[str] = Field("hybrid", description="Quiz mode: 'notes' (100% textbook notes), 'hybrid' (notes theory + AI real-world application), or 'ai' (broad AI curriculum knowledge)")
+
+    @model_validator(mode="after")
+    def validate_ai_question_count(self) -> "QuizGenerateRequest":
+        if self.ai_question_count is not None and self.ai_question_count > self.count:
+            raise ValueError("ai_question_count cannot exceed count.")
+        return self
 
     @field_validator("language", mode="before")
     @classmethod
@@ -110,8 +122,18 @@ class QuizGenerateResponse(BaseModel):
     subject: str
     topic: str
     language: str = "Auto"
+    is_full_syllabus: bool = False
+    ai_question_count: int = 0
     total_questions: int
     questions: List[PublicQuestion]
+
+
+class QuizConfigResponse(BaseModel):
+    topic_counts: List[int] = [10, 15, 20]
+    full_syllabus_counts: List[int] = [30, 45, 60]
+    default_counts: List[int] = [30, 45, 60]
+    max_questions: int = 60
+    max_ai_questions: int = 60
 
 
 # Server-side Internal Model (Hidden from student for Zero-Leak security)
@@ -123,6 +145,7 @@ class InternalQuestion(BaseModel):
     explanation: str
     is_mock: bool = False
     source_question_id: Optional[str] = None
+    source_topic_name: Optional[str] = None
 
     @field_validator("correct_option")
     @classmethod
@@ -140,6 +163,7 @@ class InternalQuizSession(BaseModel):
     topic: str
     difficulty: str
     language: str = "Auto"
+    is_full_syllabus: bool = False
     questions: Dict[str, InternalQuestion]
 
 
@@ -168,6 +192,7 @@ class QuizSubmitRequest(BaseModel):
 class QuestionReview(BaseModel):
     question_id: str
     question: str
+    topic: Optional[str] = None
     options: Dict[str, str] = Field(default_factory=dict)
     selected_option: Optional[str]
     selected_option_text: Optional[str] = None
@@ -177,6 +202,13 @@ class QuestionReview(BaseModel):
     explanation: str
 
 
+class TopicScoreItem(BaseModel):
+    topic: str
+    correct_count: int = Field(0, ge=0)
+    total_questions: int = Field(0, ge=0)
+    score_percentage: float = Field(0.0, ge=0.0, le=100.0)
+
+
 class QuizSubmitResponse(BaseModel):
     quiz_session_id: str
     score_percentage: float = Field(0.0, ge=0.0, le=100.0)
@@ -184,6 +216,7 @@ class QuizSubmitResponse(BaseModel):
     total_questions: int = Field(0, ge=0)
     reviews: List[QuestionReview]
     ai_feedback: str
+    topic_breakdown: Optional[List[TopicScoreItem]] = None
 
 
 # =========================================================================

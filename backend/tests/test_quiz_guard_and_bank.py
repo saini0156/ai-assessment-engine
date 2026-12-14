@@ -356,3 +356,136 @@ def test_get_quiz_results_history_and_guards(client, db):
     assert res_body["reviews"][3]["selected_option"] is None
 
 
+def test_quiz_config_and_count_limits(client, db):
+    """GET /quiz/config returns 30/45/60 presets; >60 or ai_question_count > count fails 422."""
+    cfg_res = client.get("/api/v1/quiz/config")
+    assert cfg_res.status_code == 200
+    cfg = cfg_res.json()
+    assert cfg["full_syllabus_counts"] == [30, 45, 60]
+    assert cfg["max_questions"] == 60
+    assert cfg["max_ai_questions"] == 60
+
+    student = _make_user(db, "Limit Student")
+    too_many = client.post(
+        "/api/v1/quiz/generate",
+        headers=_auth_header(student),
+        json={"subject": "Math", "topic": "Algebra", "count": 61, "difficulty": "Medium"},
+    )
+    assert too_many.status_code == 422
+
+    bad_ai_split = client.post(
+        "/api/v1/quiz/generate",
+        headers=_auth_header(student),
+        json={
+            "subject": "Math",
+            "topic": "Algebra",
+            "count": 30,
+            "ai_question_count": 35,
+            "difficulty": "Medium",
+            "mode": "ai",
+        },
+    )
+    assert bad_ai_split.status_code == 422
+
+
+def test_full_syllabus_sharding_no_fake_topic_and_topic_breakdown(client, db):
+    """Full Syllabus pulls across topics, never inserts fake 'Full Syllabus' topic, and returns topic_breakdown."""
+    from app.models.quiz_session_topic import QuizSessionTopic
+    from app.services.session_store import session_store
+
+    student = _make_user(db, "Full Syllabus Student")
+    subj_name = f"FullSubj_{uuid.uuid4().hex[:6]}"
+    subj, _ = _seed_bank_questions(db, student.id, subj_name, "Algebra", count=5)
+    _seed_bank_questions(db, student.id, subj_name, "Geometry", count=5)
+    _seed_bank_questions(db, student.id, subj_name, "Calculus", count=5)
+
+    gen_resp = client.post(
+        "/api/v1/quiz/generate",
+        headers=_auth_header(student),
+        json={
+            "subject": subj_name,
+            "topic": "Full Syllabus",
+            "is_full_syllabus": True,
+            "count": 6,
+            "difficulty": "Medium",
+        },
+    )
+    assert gen_resp.status_code == 200
+    gen_body = gen_resp.json()
+    assert gen_body["is_full_syllabus"] is True
+    assert gen_body["topic"] == "Full Syllabus"
+    assert gen_body["total_questions"] == 6
+
+    # Ensure NO synthetic 'Full Syllabus' row polluted topics table
+    fake_topic = db.query(Topic).filter(Topic.subject_id == subj.id, Topic.name == "Full Syllabus").first()
+    assert fake_topic is None
+
+    qs_row = db.query(QuizSession).filter_by(id=gen_body["quiz_session_id"]).first()
+    assert qs_row is not None
+    assert qs_row.topic_id is None
+    assert qs_row.preparation_mode == "full_syllabus"
+    linked_topics = db.query(QuizSessionTopic).filter_by(session_id=gen_body["quiz_session_id"]).count()
+    assert linked_topics == 3
+
+    # Submit and verify topic_breakdown
+    answers = {q["id"]: "A" for q in gen_body["questions"]}
+    sub_resp = client.post(
+        "/api/v1/quiz/submit",
+        headers=_auth_header(student),
+        json={"quiz_session_id": gen_body["quiz_session_id"], "answers": answers},
+    )
+    assert sub_resp.status_code == 200
+    sub_body = sub_resp.json()
+    assert sub_body["topic_breakdown"] is not None
+    returned_topics = {row["topic"] for row in sub_body["topic_breakdown"]}
+    assert returned_topics == {"Algebra", "Geometry", "Calculus"}
+
+    # Verify DB-backed /results preserves topic_breakdown even after memory cache clear
+    session_store._sessions.clear()
+    res_resp = client.get(f"/api/v1/quiz/{gen_body['quiz_session_id']}/results", headers=_auth_header(student))
+    assert res_resp.status_code == 200
+    assert {row["topic"] for row in res_resp.json()["topic_breakdown"]} == {"Algebra", "Geometry", "Calculus"}
+
+
+def test_ai_question_count_splits_bank_and_fresh_ai(client, db, monkeypatch):
+    """Specifying ai_question_count in AI mode reserves exact fresh AI generation + fills rest from bank."""
+    student = _make_user(db, "Split AI Student")
+    subj_name = f"SplitSubj_{uuid.uuid4().hex[:6]}"
+    _seed_bank_questions(db, student.id, subj_name, "Optics", count=8)
+
+    ai_calls = []
+
+    def fake_generate_chunk(subject, topic, count, difficulty, chunk_index, total_chunks, **kw):
+        ai_calls.append(count)
+        return [
+            InternalQuestion(
+                id=f"ai_{i}",
+                question=f"Fresh AI Optics Q{i} ({uuid.uuid4().hex[:4]})?",
+                options={"A": "L1", "B": "L2", "C": "L3", "D": "L4"},
+                correct_option="B",
+                explanation="AI generated explanation",
+            )
+            for i in range(1, count + 1)
+        ]
+
+    monkeypatch.setattr(llm_service, "_generate_chunk", fake_generate_chunk)
+
+    resp = client.post(
+        "/api/v1/quiz/generate",
+        headers=_auth_header(student),
+        json={
+            "subject": subj_name,
+            "topic": "Optics",
+            "count": 6,
+            "ai_question_count": 2,
+            "mode": "ai",
+            "difficulty": "Medium",
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total_questions"] == 6
+    assert body["ai_question_count"] == 2
+    assert ai_calls == [2]
+
+
