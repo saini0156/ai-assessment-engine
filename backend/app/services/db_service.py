@@ -92,6 +92,39 @@ _TRANSLATED_SUBJECTS_CACHE = _TTLCache(ttl_seconds=120.0)
 _NOTES_CACHE = _TTLCache(ttl_seconds=60.0)
 _TRANSLATION_LOCKS_GUARD = threading.Lock()
 _TRANSLATION_LOCKS: Dict[str, threading.Lock] = {}
+_SYNTHETIC_FULL_SYLLABUS_TOPICS = {"full syllabus", "all topics", "all", "entire syllabus"}
+
+
+def _is_synthetic_topic_name(name: Optional[str]) -> bool:
+    """Return True if topic name is a virtual Full Syllabus selector rather than a real syllabus unit."""
+    return (name or "").strip().lower() in _SYNTHETIC_FULL_SYLLABUS_TOPICS
+
+
+def compute_topic_breakdown(reviews: List[Any]) -> Optional[List[Dict[str, Any]]]:
+    """Aggregate per-topic scores when review items carry topic attribution."""
+    buckets: Dict[str, Dict[str, int]] = {}
+    for rev in reviews:
+        t_name = rev.get("topic") if isinstance(rev, dict) else getattr(rev, "topic", None)
+        if not t_name:
+            continue
+        is_corr = bool(rev.get("is_correct") if isinstance(rev, dict) else getattr(rev, "is_correct", False))
+        bucket = buckets.setdefault(t_name, {"correct": 0, "total": 0})
+        bucket["total"] += 1
+        if is_corr:
+            bucket["correct"] += 1
+
+    if not buckets:
+        return None
+
+    return [
+        {
+            "topic": t_name,
+            "correct_count": stats["correct"],
+            "total_questions": stats["total"],
+            "score_percentage": round((stats["correct"] / stats["total"]) * 100, 1) if stats["total"] > 0 else 0.0,
+        }
+        for t_name, stats in buckets.items()
+    ]
 
 
 def _get_translation_lock(lang_key: str) -> threading.Lock:
@@ -365,6 +398,7 @@ class DatabaseService:
                     "subtopics": t.subtopics or [],
                 }
                 for t in topics
+                if not _is_synthetic_topic_name(t.name)
             ]
         except Exception as e:
             logger.warning("Failed to fetch all topics for subject '%s': %s", subject_name, e)
@@ -411,6 +445,8 @@ class DatabaseService:
             topics = db.query(Topic).filter(Topic.is_active == True).all()
             topics_by_subject: Dict[str, List[Topic]] = {}
             for t in topics:
+                if _is_synthetic_topic_name(t.name):
+                    continue
                 topics_by_subject.setdefault(t.subject_id, []).append(t)
 
             output = [
@@ -578,22 +614,36 @@ class DatabaseService:
             if not subject:
                 subject = self.get_or_create_subject(db, internal_session.subject, user.id)
                 created_curriculum = True
-            topic = db.query(Topic).filter_by(subject_id=subject.id, name=internal_session.topic).first()
-            if not topic:
-                topic = self.get_or_create_topic(db, subject.id, internal_session.topic)
-                created_curriculum = True
+
+            is_full = bool(getattr(internal_session, "is_full_syllabus", False)) or _is_synthetic_topic_name(
+                internal_session.topic
+            )
+            subject_topics = [
+                t
+                for t in db.query(Topic).filter_by(subject_id=subject.id, is_active=True).all()
+                if not _is_synthetic_topic_name(t.name)
+            ]
+            topics_by_name = {t.name.strip().lower(): t for t in subject_topics}
+
+            topic = None
+            if not is_full:
+                topic = topics_by_name.get((internal_session.topic or "").strip().lower())
+                if not topic:
+                    topic = self.get_or_create_topic(db, subject.id, internal_session.topic)
+                    topics_by_name[topic.name.strip().lower()] = topic
+                    created_curriculum = True
 
             diff = difficulty.strip().lower()
             if diff not in ["easy", "medium", "hard", "mixed"]:
                 diff = "medium"
 
-            # 2. Insert QuizSession record
+            # 2. Insert QuizSession record (Full Syllabus sets topic_id=None and preparation_mode='full_syllabus')
             quiz_session = QuizSession(
                 id=internal_session.quiz_session_id,
                 user_id=user.id,
                 subject_id=subject.id,
-                topic_id=topic.id,
-                preparation_mode="topic_wise",
+                topic_id=topic.id if topic else None,
+                preparation_mode="full_syllabus" if is_full else "topic_wise",
                 difficulty=diff,
                 total_questions=len(internal_session.questions),
                 timer_minutes=15,
@@ -601,6 +651,7 @@ class DatabaseService:
                 started_at=datetime.now(timezone.utc)
             )
             db.add(quiz_session)
+            db.flush()
 
             # 3. Prepare Question and QuizSessionQuestion snapshots for single bulk flush + commit
             q_diff = diff if diff in ["easy", "medium", "hard"] else "medium"
@@ -615,12 +666,26 @@ class DatabaseService:
                     r[0] for r in db.query(Question.id).filter(Question.id.in_(candidate_source_ids)).all()
                 }
 
+            fallback_topic = topic or (subject_topics[0] if subject_topics else None)
             q_rows: List[Question] = []
             sq_rows: List[QuizSessionQuestion] = []
             used_q_ids = set()
+            included_topic_ids = set()
             raw_lang = (getattr(internal_session, "language", "Auto") or "Auto").strip()
             question_lang = None if raw_lang.lower() == "auto" else raw_lang
             for order, (q_id, internal_q) in enumerate(internal_session.questions.items(), start=1):
+                q_topic_key = (getattr(internal_q, "source_topic_name", None) or "").strip().lower()
+                q_topic_obj = topics_by_name.get(q_topic_key) or fallback_topic
+                if q_topic_obj is None and not is_full:
+                    q_topic_obj = self.get_or_create_topic(db, subject.id, internal_session.topic)
+                    fallback_topic = q_topic_obj
+                if q_topic_obj is None:
+                    q_topic_obj = self.get_or_create_topic(db, subject.id, "General Concepts")
+                    topics_by_name[q_topic_obj.name.strip().lower()] = q_topic_obj
+                    fallback_topic = q_topic_obj
+                    created_curriculum = True
+
+                included_topic_ids.add(q_topic_obj.id)
                 is_mock_q = bool(getattr(internal_q, "is_mock", False))
                 src_qid = getattr(internal_q, "source_question_id", None)
                 if src_qid and src_qid in valid_source_ids and src_qid not in used_q_ids:
@@ -631,7 +696,7 @@ class DatabaseService:
                     q_rows.append(Question(
                         id=q_uuid,
                         subject_id=subject.id,
-                        topic_id=topic.id,
+                        topic_id=q_topic_obj.id,
                         question_text=internal_q.question,
                         options=internal_q.options,
                         correct_option=internal_q.correct_option,
@@ -657,6 +722,18 @@ class DatabaseService:
                     difficulty_snapshot=diff,
                     question_type_snapshot="conceptual",
                 ))
+
+            if is_full and included_topic_ids:
+                from app.models.quiz_session_topic import QuizSessionTopic
+                db.add_all([
+                    QuizSessionTopic(
+                        id=str(uuid.uuid4()),
+                        subject_id=subject.id,
+                        session_id=quiz_session.id,
+                        topic_id=tid,
+                    )
+                    for tid in included_topic_ids
+                ])
 
             if q_rows:
                 db.add_all(q_rows)
@@ -777,10 +854,12 @@ class DatabaseService:
 
             session_record, subject_name, topic_name = qs
 
-            # Fetch question snapshots ordered by question_order
+            # Fetch question snapshots ordered by question_order (preserving per-question topic name)
             session_questions = (
-                db.query(QuizSessionQuestion)
-                .filter_by(session_id=quiz_session_id)
+                db.query(QuizSessionQuestion, Topic.name)
+                .outerjoin(Question, QuizSessionQuestion.question_id == Question.id)
+                .outerjoin(Topic, Question.topic_id == Topic.id)
+                .filter(QuizSessionQuestion.session_id == quiz_session_id)
                 .order_by(QuizSessionQuestion.question_order)
                 .all()
             )
@@ -788,8 +867,9 @@ class DatabaseService:
             if not session_questions:
                 return None
 
+            is_full = session_record.preparation_mode == "full_syllabus"
             questions_dict: Dict[str, InternalQuestion] = {}
-            for idx, sq in enumerate(session_questions, start=1):
+            for idx, (sq, q_topic_name) in enumerate(session_questions, start=1):
                 qid = f"q_{idx}"
                 questions_dict[qid] = InternalQuestion(
                     id=qid,
@@ -797,13 +877,15 @@ class DatabaseService:
                     options=sq.options_snapshot,
                     correct_option=sq.correct_option_snapshot,
                     explanation=sq.explanation_snapshot or f"Option {sq.correct_option_snapshot} is the verified answer.",
+                    source_topic_name=q_topic_name or topic_name,
                 )
 
             return InternalQuizSession(
                 quiz_session_id=session_record.id,
                 subject=subject_name or "General",
-                topic=topic_name or "General Assessment",
+                topic=topic_name or ("Full Syllabus" if is_full else "General Assessment"),
                 difficulty=(session_record.difficulty or "Medium").capitalize(),
+                is_full_syllabus=is_full,
                 questions=questions_dict,
             )
         except Exception as e:
@@ -831,8 +913,10 @@ class DatabaseService:
                 }
 
             rows = (
-                db.query(QuizSessionQuestion, QuizAnswer)
+                db.query(QuizSessionQuestion, QuizAnswer, Topic.name)
                 .outerjoin(QuizAnswer, QuizAnswer.session_question_id == QuizSessionQuestion.id)
+                .outerjoin(Question, QuizSessionQuestion.question_id == Question.id)
+                .outerjoin(Topic, Question.topic_id == Topic.id)
                 .filter(QuizSessionQuestion.session_id == quiz_session_id)
                 .order_by(QuizSessionQuestion.question_order)
                 .all()
@@ -840,7 +924,7 @@ class DatabaseService:
 
             reviews: List[Dict[str, Any]] = []
             correct_count = 0
-            for idx, (sq, ans) in enumerate(rows, start=1):
+            for idx, (sq, ans, q_topic_name) in enumerate(rows, start=1):
                 raw_opts = sq.options_snapshot if isinstance(sq.options_snapshot, dict) else {}
                 opts = {str(k).strip().upper(): str(v) for k, v in raw_opts.items()}
                 sel_key = (
@@ -860,6 +944,7 @@ class DatabaseService:
                 reviews.append({
                     "question_id": f"q_{sq.question_order or idx}",
                     "question": sq.question_text_snapshot,
+                    "topic": q_topic_name,
                     "options": opts,
                     "selected_option": sel_key,
                     "selected_option_text": opts.get(sel_key) if sel_key else None,
@@ -877,6 +962,12 @@ class DatabaseService:
             else:
                 score_percentage = 0.0
 
+            topic_breakdown = (
+                compute_topic_breakdown(reviews)
+                if session_record.preparation_mode == "full_syllabus"
+                else None
+            )
+
             return {
                 "quiz_session_id": session_record.id,
                 "user_id": session_record.user_id,
@@ -885,6 +976,7 @@ class DatabaseService:
                 "correct_count": correct_count,
                 "total_questions": total_questions,
                 "reviews": reviews,
+                "topic_breakdown": topic_breakdown,
             }
         except Exception as e:
             logger.error(f"Failed to fetch quiz results for '{quiz_session_id}': {e}", exc_info=True)
@@ -1011,6 +1103,7 @@ class DatabaseService:
                         correct_option=q.correct_option or "A",
                         explanation=q.explanation or f"Option {q.correct_option} is the verified correct answer.",
                         source_question_id=q.id,
+                        source_topic_name=topic_name,
                     )
                 )
             return result
@@ -1069,7 +1162,7 @@ class DatabaseService:
                 history.append({
                     "quiz_session_id": qs.id,
                     "subject": subj_name or "General",
-                    "topic": topic_name or "General Assessment",
+                    "topic": topic_name or ("Full Syllabus" if qs.preparation_mode == "full_syllabus" else "General Assessment"),
                     "difficulty": (qs.difficulty or "Medium").capitalize(),
                     "total_questions": qs.total_questions,
                     "status": qs.status,
@@ -1175,7 +1268,7 @@ class DatabaseService:
                 history.append({
                     "quiz_session_id": qs.id,
                     "subject": subj_name or "General",
-                    "topic": topic_name or "General Assessment",
+                    "topic": topic_name or ("Full Syllabus" if qs.preparation_mode == "full_syllabus" else "General Assessment"),
                     "difficulty": (qs.difficulty or "Medium").capitalize(),
                     "score_percentage": round(float(qs.score_percentage or 0.0), 1),
                     "correct_count": int(ans_count),

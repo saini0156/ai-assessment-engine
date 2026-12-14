@@ -213,6 +213,7 @@ def _validate_translated_question(
         explanation=expl_text,
         is_mock=src.is_mock,
         source_question_id=None,
+        source_topic_name=src.source_topic_name,
     )
 
 TOPIC_LIST_ADAPTER = TypeAdapter(List[TopicItem])
@@ -406,6 +407,7 @@ def shuffle_question_options(q):
         explanation=remap_option_letters(q.explanation or "", mapping),
         is_mock=getattr(q, "is_mock", False),
         source_question_id=getattr(q, "source_question_id", None),
+        source_topic_name=getattr(q, "source_topic_name", None),
     )
 
 # ======================================================================================
@@ -1290,15 +1292,15 @@ class LLMService:
         is_full_syllabus: bool = False,
         mode: str = "hybrid",
         user_id: Optional[str] = None,
+        ai_question_count: Optional[int] = None,
     ) -> InternalQuizSession:
         """
         High-Performance Hybrid Quiz Generator (Question Bank + Parallel AI Fallback + Notes Grounding).
         1. Supports 3 Generation Modes: 'notes' (strict notes), 'hybrid' (notes + AI), and 'ai' (pure AI).
-        2. Supports Full Syllabus 50-Question Sharding across all course units.
-        3. Supports Notes Grounding: Questions strictly anchored to uploaded notes text.
-        4. Checks PostgreSQL Question Bank first for instant 0-cost retrieval (<50ms).
-        5. If deficit exists, generates remaining questions via parallel micro-chunks.
-        6. For non-English/Hindi languages, translates grounded questions at low temperature with integrity checks.
+        2. Supports Full Syllabus sharding across all active course units (up to 60 questions) with Question Bank reuse.
+        3. Supports ai_question_count to reserve an exact number of fresh AI questions.
+        4. Checks PostgreSQL Question Bank first for instant 0-cost retrieval.
+        5. Translates grounded questions at low temperature with integrity & script checks.
         """
         try:
             from app.services.db_service import db_service
@@ -1310,77 +1312,202 @@ class LLMService:
         needs_translation = target_language.lower() not in ("english", "hindi")
         gen_language = target_language if not needs_translation else "English"
 
+        requested_ai_count = (
+            min(max(int(ai_question_count), 0), count)
+            if ai_question_count is not None
+            else None
+        )
+        bank_budget = count if requested_ai_count is None else max(0, count - requested_ai_count)
+
         # ---------------------------------------------------------
-        # Case A: Full Syllabus Sharded Mode (e.g. 50-Question Exam)
+        # Case A: Full Syllabus Sharded Mode (Balanced Bank + Parallel AI)
         # ---------------------------------------------------------
         is_full = is_full_syllabus or (topic or "").strip().lower() in ["all topics", "full syllabus", "all", "entire syllabus"]
         if is_full and db_service:
             all_topics = db_service.get_all_topics_for_subject(subject)
-            if len(all_topics) >= 2:
-                logger.info("Generating Full Syllabus test across %d topics for '%s' (mode: %s, lang: %s).", len(all_topics), subject, mode_clean, target_language)
-                num_topics = len(all_topics)
-                base_per_topic = count // num_topics
-                extra = count % num_topics
+            if len(all_topics) >= 1:
+                logger.info(
+                    "Generating Full Syllabus test across %d topics for '%s' (count=%d, bank_budget=%d, mode=%s, lang=%s).",
+                    len(all_topics),
+                    subject,
+                    count,
+                    bank_budget,
+                    mode_clean,
+                    target_language,
+                )
+                shuffled_topics = list(all_topics)
+                random.shuffle(shuffled_topics)
+                num_topics = len(shuffled_topics)
 
-                topic_allocations = []
-                for idx, t_info in enumerate(all_topics):
-                    alloc = base_per_topic + (1 if idx < extra else 0)
-                    if alloc > 0:
-                        topic_allocations.append((t_info["name"], alloc))
+                topic_allocations: List[tuple[str, int]] = []
+                if count >= num_topics:
+                    base_per_topic = count // num_topics
+                    extra = count % num_topics
+                    for idx, t_info in enumerate(shuffled_topics):
+                        alloc = base_per_topic + (1 if idx < extra else 0)
+                        if alloc > 0:
+                            topic_allocations.append((t_info["name"], alloc))
+                else:
+                    for t_info in shuffled_topics[:count]:
+                        topic_allocations.append((t_info["name"], 1))
 
-                all_generated_questions: List[InternalQuestion] = []
-                with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(topic_allocations))) as executor:
-                    futures = []
-                    for t_name, t_count in topic_allocations:
-                        t_context = db_service.get_notes_for_topic(subject, t_name) if mode_clean != "ai" else None
-                        f = executor.submit(
-                            self._generate_chunk,
-                            subject=subject,
-                            topic=t_name,
-                            count=t_count,
-                            difficulty=difficulty,
-                            chunk_index=1,
-                            total_chunks=1,
-                            language=gen_language,
-                            context=t_context or (context if mode_clean != "ai" else None),
-                            mode=mode_clean,
-                        )
-                        futures.append(f)
+                full_cached: List[InternalQuestion] = []
+                full_to_translate: List[InternalQuestion] = []
+                seen_in_full: List[InternalQuestion] = []
+                remaining_bank = 0 if (force_fresh or context) else bank_budget
 
-                    for f in futures:
+                # Step A1: Pull unseen Question Bank items proportionally across topics first
+                topic_ai_needs: List[tuple[str, int]] = []
+                for t_name, t_alloc in topic_allocations:
+                    picked_for_topic = 0
+                    if remaining_bank > 0:
+                        topic_bank_cap = min(t_alloc, remaining_bank)
                         try:
-                            res = f.result(timeout=45.0)
-                            all_generated_questions.extend(res)
-                        except Exception as e_sharded:
-                            logger.exception("Full syllabus sharded worker error: %r", e_sharded)
+                            t_bank = db_service.get_bank_questions(
+                                subject_name=subject,
+                                topic_name=t_name,
+                                difficulty=difficulty,
+                                limit=topic_bank_cap * 2,
+                                user_id=user_id,
+                                language=target_language,
+                            )
+                            for bq in t_bank:
+                                if picked_for_topic >= topic_bank_cap:
+                                    break
+                                if not is_duplicate_question(bq, seen_in_full):
+                                    bq.source_topic_name = t_name
+                                    full_cached.append(bq)
+                                    seen_in_full.append(bq)
+                                    picked_for_topic += 1
+                                    remaining_bank -= 1
+                        except Exception as e_fbank:
+                            logger.warning("Full syllabus bank lookup error for '%s': %s", t_name, e_fbank)
 
-                deduped: List[InternalQuestion] = []
-                for q in all_generated_questions:
-                    if not is_duplicate_question(q, deduped):
-                        deduped.append(q)
-                random.shuffle(deduped)
+                        if needs_translation and picked_for_topic < topic_bank_cap and remaining_bank > 0:
+                            need_eng = min(topic_bank_cap - picked_for_topic, remaining_bank)
+                            try:
+                                eng_bank = db_service.get_bank_questions(
+                                    subject_name=subject,
+                                    topic_name=t_name,
+                                    difficulty=difficulty,
+                                    limit=need_eng * 2,
+                                    user_id=user_id,
+                                    language="English",
+                                )
+                                for eq in eng_bank:
+                                    if picked_for_topic >= topic_bank_cap:
+                                        break
+                                    if not is_duplicate_question(eq, seen_in_full):
+                                        eq.source_topic_name = t_name
+                                        full_to_translate.append(eq)
+                                        seen_in_full.append(eq)
+                                        picked_for_topic += 1
+                                        remaining_bank -= 1
+                            except Exception as e_febank:
+                                logger.warning("Full syllabus English bank lookup error for '%s': %s", t_name, e_febank)
+
+                    t_deficit = max(0, t_alloc - picked_for_topic)
+                    if t_deficit > 0:
+                        topic_ai_needs.append((t_name, t_deficit))
+
+                # Step A2: Generate remaining per-topic deficits via bounded parallel chunks
+                if topic_ai_needs:
+                    work_chunks: List[tuple[str, int, int, int]] = []
+                    for t_name, t_def in topic_ai_needs:
+                        rem_def = t_def
+                        chunk_idx = 1
+                        total_t_chunks = max(1, (t_def + 9) // 10)
+                        while rem_def > 0:
+                            c_sz = min(10, rem_def)
+                            work_chunks.append((t_name, c_sz, chunk_idx, total_t_chunks))
+                            rem_def -= c_sz
+                            chunk_idx += 1
+
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(work_chunks))) as executor:
+                        future_meta = {}
+                        for t_name, c_sz, c_idx, c_tot in work_chunks:
+                            t_context = db_service.get_notes_for_topic(subject, t_name) if mode_clean != "ai" else None
+                            fut = executor.submit(
+                                self._generate_chunk,
+                                subject=subject,
+                                topic=t_name,
+                                count=c_sz,
+                                difficulty=difficulty,
+                                chunk_index=c_idx,
+                                total_chunks=c_tot,
+                                language=gen_language,
+                                context=t_context or (context if mode_clean != "ai" else None),
+                                mode=mode_clean,
+                            )
+                            future_meta[fut] = t_name
+
+                        for fut in concurrent.futures.as_completed(future_meta, timeout=50.0):
+                            t_name = future_meta[fut]
+                            try:
+                                res = fut.result()
+                                for q in res or []:
+                                    if not is_duplicate_question(q, seen_in_full):
+                                        q.source_topic_name = t_name
+                                        full_to_translate.append(q)
+                                        seen_in_full.append(q)
+                            except Exception as e_sharded:
+                                logger.exception("Full syllabus sharded worker error for '%s': %r", t_name, e_sharded)
+
+                # Step A3: Top up with Mock pool fallback (tagged with real topics) if AI returned short
+                if (len(full_cached) + len(full_to_translate)) < count:
+                    for t_info in shuffled_topics:
+                        if (len(full_cached) + len(full_to_translate)) >= count:
+                            break
+                        t_name = t_info["name"]
+                        for item in MockAIEngine.get_pool(subject, t_name, difficulty=difficulty):
+                            if (len(full_cached) + len(full_to_translate)) >= count:
+                                break
+                            cand = shuffle_question_options(InternalQuestion(
+                                id=f"tmp_{len(full_to_translate) + 1}",
+                                question=item["question"],
+                                options=item["options"],
+                                correct_option=item["correct_option"],
+                                explanation=item["explanation"],
+                                is_mock=True,
+                                source_topic_name=t_name,
+                            ))
+                            if not is_duplicate_question(cand, seen_in_full):
+                                full_to_translate.append(cand)
+                                seen_in_full.append(cand)
+
+                # Translate any newly generated/English items once into target_language
+                to_translate_map = {
+                    f"q_{idx}": q for idx, q in enumerate(full_to_translate[: max(0, count - len(full_cached))], start=1)
+                }
+                if needs_translation and to_translate_map:
+                    to_translate_map = self._translate_quiz_questions(to_translate_map, target_language)
+
+                combined_full: List[InternalQuestion] = [shuffle_question_options(cq) for cq in full_cached]
+                combined_full.extend(shuffle_question_options(nq) for nq in to_translate_map.values())
+                random.shuffle(combined_full)
 
                 questions_dict: Dict[str, InternalQuestion] = {}
-                for idx, q in enumerate(deduped[:count], start=1):
+                for idx, q in enumerate(combined_full[:count], start=1):
                     qid = f"q_{idx}"
-                    sq = shuffle_question_options(q)
                     questions_dict[qid] = InternalQuestion(
                         id=qid,
-                        question=sq.question.strip(),
-                        options=sq.options,
-                        correct_option=sq.correct_option,
-                        explanation=sq.explanation.strip(),
+                        question=q.question.strip(),
+                        options=q.options,
+                        correct_option=q.correct_option,
+                        explanation=q.explanation.strip(),
+                        is_mock=getattr(q, "is_mock", False),
+                        source_question_id=getattr(q, "source_question_id", None),
+                        source_topic_name=getattr(q, "source_topic_name", None),
                     )
 
-                if len(questions_dict) >= count:
-                    if needs_translation:
-                        questions_dict = self._translate_quiz_questions(questions_dict, target_language)
+                if questions_dict:
                     return InternalQuizSession(
                         quiz_session_id=f"quiz_{uuid.uuid4().hex[:10]}",
                         subject=subject,
                         topic="Full Syllabus",
                         difficulty=difficulty,
                         language=target_language,
+                        is_full_syllabus=True,
                         questions=questions_dict,
                     )
 
@@ -1390,19 +1517,19 @@ class LLMService:
         cached_target_questions: List[InternalQuestion] = []
         all_questions: List[InternalQuestion] = []
 
-        # Tier 0: Check unseen Question Bank in target_language first (instant <50ms, 0 LLM calls)
-        if not force_fresh and not context and db_service:
+        # Tier 0: Check unseen Question Bank in target_language first (capped by bank_budget when ai_question_count set)
+        if not force_fresh and not context and db_service and bank_budget > 0:
             try:
                 bank_qs = db_service.get_bank_questions(
                     subject_name=subject,
                     topic_name=topic,
                     difficulty=difficulty,
-                    limit=count * 2,
+                    limit=bank_budget * 2,
                     user_id=user_id,
                     language=target_language,
                 )
                 if bank_qs:
-                    sample_size = min(count, len(bank_qs))
+                    sample_size = min(bank_budget, len(bank_qs))
                     sampled = random.sample(bank_qs, sample_size)
                     logger.info(
                         "Sampled %d unseen '%s' questions from %d bank candidates.",
@@ -1415,18 +1542,18 @@ class LLMService:
                 logger.warning("Question Bank lookup error: %s", e_bank)
 
         # Tier 0b: For non-English/Hindi deficit, reuse approved English bank questions as translation source
-        if needs_translation and len(cached_target_questions) < count and not force_fresh and not context and db_service:
+        if needs_translation and len(cached_target_questions) < bank_budget and not force_fresh and not context and db_service:
             try:
                 eng_bank_qs = db_service.get_bank_questions(
                     subject_name=subject,
                     topic_name=topic,
                     difficulty=difficulty,
-                    limit=(count - len(cached_target_questions)) * 2,
+                    limit=(bank_budget - len(cached_target_questions)) * 2,
                     user_id=user_id,
                     language="English",
                 )
                 if eng_bank_qs:
-                    need_src = count - len(cached_target_questions)
+                    need_src = bank_budget - len(cached_target_questions)
                     sampled_eng = random.sample(eng_bank_qs, min(need_src, len(eng_bank_qs)))
                     logger.info(
                         "Sampled %d English bank questions to translate into '%s'.",
@@ -1662,6 +1789,7 @@ class LLMService:
                 explanation=q.explanation.strip(),
                 is_mock=getattr(q, "is_mock", False),
                 source_question_id=getattr(q, "source_question_id", None),
+                source_topic_name=getattr(q, "source_topic_name", None) or topic,
             )
 
         logger.info(

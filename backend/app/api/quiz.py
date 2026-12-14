@@ -3,6 +3,7 @@ from typing import List, Optional, Any, Dict
 import uuid
 from datetime import datetime
 from fastapi import APIRouter, HTTPException, Depends, Request
+from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.services.rate_limiter import SlidingWindowRateLimiter
@@ -13,10 +14,12 @@ from app.models.schemas import (
     AdminUserHistoryItem,
     QuizGenerateRequest,
     QuizGenerateResponse,
+    QuizConfigResponse,
     PublicQuestion,
     QuizSubmitRequest,
     QuizSubmitResponse,
     QuestionReview,
+    TopicScoreItem,
     QuizFeedbackCreate,
     TutorLanguagesResponse,
 )
@@ -26,9 +29,10 @@ from app.services.auth_service import get_optional_current_user, get_current_use
 from app.services.llm_service import llm_service, QuizTranslationError
 from app.services.session_store import session_store
 try:
-    from app.services.db_service import db_service
+    from app.services.db_service import db_service, compute_topic_breakdown
 except ImportError:
     db_service = None
+    compute_topic_breakdown = None
 
 router = APIRouter(prefix="/quiz", tags=["Quiz"])
 
@@ -37,6 +41,13 @@ from app.services.feedback_service import FeedbackService
 feedback_service = FeedbackService()
 
 quiz_rate_limiter = SlidingWindowRateLimiter(namespace="quiz", window_seconds=60.0)
+
+
+def _serialize_submit_response(resp: QuizSubmitResponse):
+    """Preserve legacy 6-key JSON shape on single-topic quizzes while emitting topic_breakdown on Full Syllabus."""
+    if resp.topic_breakdown is None:
+        return JSONResponse(content=resp.model_dump(exclude={"topic_breakdown"}))
+    return resp
 
 
 def _build_quiz_feedback(score_percentage: float) -> str:
@@ -58,6 +69,12 @@ def list_quiz_languages():
     )
 
 
+@router.get("/config", response_model=QuizConfigResponse)
+def get_quiz_config():
+    """Return recommended question count presets and server-enforced AI limits."""
+    return QuizConfigResponse()
+
+
 @router.post("/generate", response_model=QuizGenerateResponse)
 def generate_quiz(
     request: QuizGenerateRequest,
@@ -70,10 +87,12 @@ def generate_quiz(
     """
     user_mode = getattr(request, "mode", "hybrid")
 
-    # Use smart per-user unseen Question Bank by default; set fresh=True to bypass bank
+    # Use smart per-user unseen Question Bank by default; apply fresh rate limit if fresh or ai_question_count > 0
     force_fresh = bool(getattr(request, "fresh", False))
-    bucket = "fresh" if force_fresh else "std"
-    limit = settings.QUIZ_FRESH_RATE_LIMIT_PER_MIN if force_fresh else settings.QUIZ_RATE_LIMIT_PER_MIN
+    ai_q_count = getattr(request, "ai_question_count", None)
+    uses_fresh_ai_quota = force_fresh or (ai_q_count is not None and ai_q_count > 0)
+    bucket = "fresh" if uses_fresh_ai_quota else "std"
+    limit = settings.QUIZ_FRESH_RATE_LIMIT_PER_MIN if uses_fresh_ai_quota else settings.QUIZ_RATE_LIMIT_PER_MIN
     
     # Generate rate limit key - per-user for authenticated, IP+UA for anonymous
     rate_limit_key = quiz_rate_limiter.get_client_key(http_request, current_user.id if current_user else None)
@@ -101,6 +120,7 @@ def generate_quiz(
             in ["all topics", "full syllabus", "all", "entire syllabus"],
             mode=user_mode,
             user_id=current_user.id if current_user else None,
+            ai_question_count=ai_q_count,
         )
     except QuizTranslationError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
@@ -127,11 +147,19 @@ def generate_quiz(
         for q in internal_session.questions.values()
     ]
 
+    effective_ai_count = (
+        ai_q_count
+        if ai_q_count is not None
+        else (len(public_questions) if force_fresh else 0)
+    )
+
     return QuizGenerateResponse(
         quiz_session_id=internal_session.quiz_session_id,
         subject=internal_session.subject,
         topic=internal_session.topic,
         language=getattr(internal_session, "language", "Auto"),
+        is_full_syllabus=getattr(internal_session, "is_full_syllabus", False),
+        ai_question_count=effective_ai_count,
         total_questions=len(public_questions),
         questions=public_questions,
     )
@@ -198,6 +226,7 @@ def submit_quiz(
                 QuestionReview(
                     question_id=q_id,
                     question=internal_q.question,
+                    topic=getattr(internal_q, "source_topic_name", None),
                     options=internal_q.options,
                     selected_option=user_answer,
                     selected_option_text=selected_text,
@@ -239,14 +268,22 @@ def submit_quiz(
 
         session_store.mark_submitted(session.quiz_session_id)
 
-        return QuizSubmitResponse(
+        topic_breakdown = None
+        if getattr(session, "is_full_syllabus", False) and compute_topic_breakdown:
+            raw_breakdown = compute_topic_breakdown(reviews)
+            if raw_breakdown:
+                topic_breakdown = [TopicScoreItem(**item) for item in raw_breakdown]
+
+        resp = QuizSubmitResponse(
             quiz_session_id=session.quiz_session_id,
             score_percentage=score_percentage,
             correct_count=correct_count,
             total_questions=total_questions,
             reviews=reviews,
             ai_feedback=feedback,
+            topic_breakdown=topic_breakdown,
         )
+        return _serialize_submit_response(resp)
 
 @router.get("/history", response_model=List[Any])
 def get_quiz_history(
@@ -301,6 +338,7 @@ def get_quiz_by_id(quiz_session_id: str):
         subject=session.subject,
         topic=session.topic,
         language=getattr(session, "language", "Auto"),
+        is_full_syllabus=getattr(session, "is_full_syllabus", False),
         total_questions=len(public_questions),
         questions=public_questions,
     )
@@ -344,15 +382,19 @@ def get_quiz_results(
         )
 
     reviews = [QuestionReview(**item) for item in result_data["reviews"]]
+    raw_breakdown = result_data.get("topic_breakdown")
+    topic_breakdown = [TopicScoreItem(**item) for item in raw_breakdown] if raw_breakdown else None
     score_percentage = result_data["score_percentage"]
-    return QuizSubmitResponse(
+    resp = QuizSubmitResponse(
         quiz_session_id=result_data["quiz_session_id"],
         score_percentage=score_percentage,
         correct_count=result_data["correct_count"],
         total_questions=result_data["total_questions"],
         reviews=reviews,
         ai_feedback=_build_quiz_feedback(score_percentage),
+        topic_breakdown=topic_breakdown,
     )
+    return _serialize_submit_response(resp)
 
 # ---------------------------------------------------------------------
 # Feedback endpoint
