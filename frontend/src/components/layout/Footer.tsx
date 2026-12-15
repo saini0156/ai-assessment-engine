@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, GraduationCap } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 
 const footerLinks = [
   { href: "/", label: "Home" },
@@ -23,11 +24,8 @@ export function Footer() {
         <div className="flex flex-col justify-between gap-10 md:flex-row md:items-start">
           {/* Brand */}
           <div className="max-w-sm">
-            <Link href="/" className="inline-flex items-center gap-2">
-              <GraduationCap className="h-8 w-8 text-stone-900" />
-              <span className="font-serif text-2xl font-bold text-stone-900">
-                Mind<span className="text-stone-500">Mark</span>
-              </span>
+            <Link href="/" aria-label="KP Nexora home" className="inline-flex items-center">
+              <BrandLogo size="md" tone="dark" />
             </Link>
 
             <p className="mt-4 text-sm leading-7 text-stone-500">
@@ -80,7 +78,7 @@ export function Footer() {
         {/* Bottom Bar */}
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-stone-200 pt-6 sm:flex-row">
           <p className="text-xs text-stone-500">
-            © {new Date().getFullYear()} MindMark. All rights reserved.
+            © {new Date().getFullYear()} KP Nexora. All rights reserved.
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-5">

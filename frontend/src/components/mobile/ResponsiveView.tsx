@@ -25,8 +25,8 @@ export function useIsMobile(): boolean | null {
 
 export function MobileFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-[100dvh] w-full bg-[#f7f8fa] text-slate-900 antialiased selection:bg-slate-700/15">
-      <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-md flex-col overflow-x-clip bg-[#f7f8fa]">
+    <div className="min-h-[100dvh] w-full bg-[#f7f8fa] text-slate-900 antialiased selection:bg-slate-700/15 dark:bg-[#0b111e] dark:text-white">
+      <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-md flex-col overflow-x-clip bg-[#f7f8fa] dark:bg-[#0b111e]">
         <div className="relative flex flex-1 flex-col">{children}</div>
       </div>
     </div>
@@ -44,7 +44,7 @@ export function ResponsiveView({
 
   if (isMobile === null) {
     return (
-      <div className="min-h-[100dvh] w-full bg-[#f7f8fa] sm:bg-transparent" />
+      <div className="min-h-[100dvh] w-full bg-[#f7f8fa] dark:bg-[#0b111e] sm:bg-transparent sm:dark:bg-transparent" />
     );
   }
 

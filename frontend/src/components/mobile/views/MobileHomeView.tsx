@@ -2,30 +2,38 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   BookOpen,
+  CheckCircle2,
   ChevronRight,
   Clock,
+  Loader2,
   Play,
   RefreshCw,
   ShieldCheck,
   Sparkles,
   Target,
   User,
+  Wrench,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
+import { startFixMistakesQuiz } from "@/lib/fixMistakes";
+import { fetchInsightsWithFallback } from "@/lib/insightsFallback";
 import { getSession } from "@/lib/session";
 import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
 import type {
   AdminUserHistoryItem,
   AuthUser,
   QuizGenerateResponse,
+  QuizInsightsResponse,
 } from "@/types";
 import {
-  MindMarkLogo,
+  KPNexoraLogo,
   MobileBottomNav,
 } from "@/components/mobile/MobileShell";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { MobileFrame, useIsMobile } from "@/components/mobile/ResponsiveView";
 
 const ONBOARDED_KEY = "mm_mobile_onboarded";
@@ -136,6 +144,7 @@ function ScoreRing({ pct }: { pct: number }) {
 }
 
 export function MobileHomeView() {
+  const router = useRouter();
   const [ready, setReady] = useState(false);
   const [onboarded, setOnboarded] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -144,34 +153,65 @@ export function MobileHomeView() {
   const [subjectsError, setSubjectsError] = useState<string | null>(null);
   const [history, setHistory] = useState<AdminUserHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [insights, setInsights] = useState<QuizInsightsResponse | null>(null);
+  const [startingFix, setStartingFix] = useState(false);
+  const [fixMessage, setFixMessage] = useState<string | null>(null);
   const [draftQuiz, setDraftQuiz] = useState<InProgressDraft | null>(null);
 
   const loadData = useCallback(async (loggedIn: boolean) => {
     setSubjectsLoading(true);
     setSubjectsError(null);
-    try {
-      const raw = await apiClient.getSubjects();
-      setSubjects(normalizeSubjects(raw));
-    } catch (err: any) {
-      setSubjectsError(err?.message || "Could not load subjects");
-    } finally {
-      setSubjectsLoading(false);
+
+    const subjectsTask = apiClient
+      .getSubjects()
+      .then((raw) => {
+        setSubjects(normalizeSubjects(raw));
+      })
+      .catch((err: any) => {
+        setSubjectsError(err?.message || "Could not load subjects");
+      })
+      .finally(() => {
+        setSubjectsLoading(false);
+      });
+
+    if (!loggedIn) {
+      setHistory([]);
+      setInsights(null);
+      setHistoryLoading(false);
+      await subjectsTask;
+      return;
     }
 
-    if (loggedIn) {
-      setHistoryLoading(true);
-      try {
-        const items = await apiClient.getMyQuizHistory();
-        setHistory(Array.isArray(items) ? items : []);
-      } catch {
+    setHistoryLoading(true);
+    const historyTask = apiClient
+      .getMyQuizHistory()
+      .then(async (itemsRaw) => {
+        const list = Array.isArray(itemsRaw) ? itemsRaw : [];
+        setHistory(list);
+        const ins = await fetchInsightsWithFallback(list).catch(() => null);
+        if (ins) setInsights(ins);
+      })
+      .catch(() => {
         setHistory([]);
-      } finally {
+      })
+      .finally(() => {
         setHistoryLoading(false);
-      }
-    } else {
-      setHistory([]);
-    }
+      });
+
+    await Promise.all([subjectsTask, historyTask]);
   }, []);
+
+  const handleFixMistakes = async () => {
+    setStartingFix(true);
+    setFixMessage(null);
+    const res = await startFixMistakesQuiz({ count: 10 });
+    if (res.ok) {
+      router.push(`/quiz/${res.quizSessionId}`);
+      return;
+    }
+    setFixMessage(res.message);
+    setStartingFix(false);
+  };
 
   useEffect(() => {
     const session = getSession();
@@ -256,16 +296,16 @@ export function MobileHomeView() {
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-b from-slate-900/20 via-transparent to-[#f7f8fa]"
+            className="absolute inset-0 bg-gradient-to-b from-slate-900/20 via-transparent to-[#f7f8fa] dark:from-slate-950/50 dark:to-[#0b111e]"
           />
 
           <header className="relative z-10 flex items-center justify-between px-4 pt-3.5">
-            <span className="rounded-xl border border-white/70 bg-white/85 px-2.5 py-1 shadow-sm backdrop-blur-xl">
-              <MindMarkLogo size="sm" tone="dark" />
+            <span className="rounded-xl border border-white/70 bg-white/85 px-2.5 py-1 shadow-sm backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900/90">
+              <KPNexoraLogo size="sm" tone="dark" />
             </span>
             <Link
               href="/login"
-              className="rounded-xl border border-white/70 bg-white/85 px-3.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm backdrop-blur-xl transition-colors hover:bg-white"
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-white/70 bg-white/85 px-4 text-xs font-semibold text-slate-800 shadow-sm backdrop-blur-xl transition-colors hover:bg-white dark:border-slate-700 dark:bg-slate-900/90 dark:text-white dark:hover:bg-slate-800"
             >
               Log in
             </Link>
@@ -293,7 +333,7 @@ export function MobileHomeView() {
             <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-3.5 shadow-sm">
               <div className="mb-2.5 flex items-center justify-between px-0.5">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  How MindMark works
+                  How KP Nexora works
                 </p>
                 <span className="text-[11px] font-medium text-slate-500">
                   30s / question
@@ -350,36 +390,39 @@ export function MobileHomeView() {
   return (
     <>
       <div className="flex-1 pb-4">
-        {/* Full-bleed Embedded Top Hero Background */}
-        <div className="relative h-44 w-full overflow-hidden">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/images/hero-bg.webp"
-            alt="MindMark study workspace"
-            className="absolute inset-0 h-full w-full object-cover object-center"
+        {/* Full-bleed Embedded KP Nexora Theme Hero */}
+        <div className="relative h-44 w-full overflow-hidden bg-gradient-to-br from-[#070d17] via-[#132033] to-[#1e293b]">
+          <div
+            aria-hidden="true"
+            className="absolute -right-12 -top-12 h-48 w-48 rounded-full bg-amber-500/15 blur-2xl"
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-b from-slate-950/65 via-slate-900/45 to-[#f7f8fa]"
+            className="absolute -bottom-8 -left-10 h-40 w-40 rounded-full bg-indigo-500/15 blur-2xl"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-b from-slate-950/35 via-slate-950/25 to-slate-950/75"
           />
 
           {/* Floating Frosted Glass Header Controls */}
-          <header className="relative z-10 flex items-center justify-between gap-3 px-4 pt-3">
-            <MindMarkLogo size="sm" tone="light" />
+          <header className="relative z-10 flex items-center justify-between gap-3 px-4 pt-2.5">
+            <KPNexoraLogo size="sm" tone="light" />
 
             <div className="flex items-center gap-2">
               {user?.role === "admin" && (
                 <Link
-                  href="/admin/upload-pdf"
-                  className="rounded-xl border border-white/35 bg-white/20 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/30"
+                  href="/admin"
+                  className="inline-flex min-h-[44px] items-center rounded-xl border border-white/25 bg-slate-950/35 px-3 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-slate-950/50"
                 >
-                  Teacher
+                  Admin
                 </Link>
               )}
+              <ThemeToggle variant="compact" />
               <Link
                 href={user ? "/history" : "/login"}
                 aria-label={user ? "Profile and history" : "Log in"}
-                className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl border border-white/35 bg-white/20 text-white backdrop-blur-md transition-colors hover:bg-white/30 active:scale-95"
+                className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-white/25 bg-slate-950/35 text-white backdrop-blur-md transition-colors hover:bg-slate-950/50 active:scale-95"
               >
                 {user?.avatar_url ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
@@ -402,7 +445,7 @@ export function MobileHomeView() {
           {/* Embedded Hero Title */}
           <div className="relative z-10 px-4 pt-3.5">
             <span className="inline-block rounded-md border border-white/30 bg-white/20 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-md">
-              {user ? `Welcome, ${firstName}` : "MindMark study"}
+              {user ? `Welcome, ${firstName}` : "KP Nexora study"}
             </span>
             <h1 className="mt-1 text-lg font-semibold leading-tight tracking-tight text-white drop-shadow-sm">
               Ready for today&apos;s practice
@@ -437,6 +480,74 @@ export function MobileHomeView() {
               </span>
             </div>
           </Link>
+
+          {/* Student Streak, XP, Tier & Accuracy Strip (when logged in) */}
+          {user && insights && (
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex items-center gap-2 rounded-2xl border border-amber-200/80 bg-amber-50/90 px-3 py-2.5 text-xs font-semibold text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
+                <span aria-hidden="true">🔥</span>
+                <span className="truncate tabular-nums">{insights.current_streak_days} Day Streak</span>
+              </div>
+              <div className="flex items-center gap-2 rounded-2xl border border-indigo-200/80 bg-indigo-50/90 px-3 py-2.5 text-xs font-semibold text-indigo-900 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">
+                <span aria-hidden="true">⭐</span>
+                <span className="truncate tabular-nums">{insights.total_xp} XP</span>
+              </div>
+              <div className="flex items-center gap-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/90 px-3 py-2.5 text-xs font-semibold text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200">
+                <span aria-hidden="true">🏅</span>
+                <span className="truncate">{insights.tier}</span>
+              </div>
+              <div className="flex items-center gap-2 rounded-2xl border border-slate-900/[0.08] bg-white px-3 py-2.5 text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+                <span className="truncate tabular-nums">
+                  {Math.round(insights.overall_accuracy_pct * 10) / 10}% Accuracy
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* 1-Click Fix My Mistakes Card */}
+          {user && insights && insights.mistake_bank_count > 0 && (
+            <div className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 via-orange-50/60 to-white p-3.5 shadow-sm dark:border-amber-500/30 dark:from-amber-950/60 dark:via-slate-900 dark:to-slate-900">
+              <div className="flex items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-sm">
+                  <Wrench className="h-4 w-4" strokeWidth={1.75} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                    Instant 0-AI revision
+                  </p>
+                  <p className="mt-0.5 text-xs font-semibold leading-snug text-slate-900 dark:text-white">
+                    You have {insights.mistake_bank_count}{" "}
+                    {insights.mistake_bank_count === 1 ? "mistake" : "mistakes"} to fix — Revise now (3 mins)!
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleFixMistakes}
+                disabled={startingFix}
+                className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 text-xs font-semibold text-white transition active:scale-[0.99] dark:bg-amber-500 dark:text-slate-950 disabled:opacity-60"
+              >
+                {startingFix ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Starting revision...
+                  </>
+                ) : (
+                  <>
+                    Fix My Mistakes
+                    <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
+          {fixMessage && (
+            <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <span>{fixMessage}</span>
+            </div>
+          )}
 
           {/* Resume Unfinished Quiz */}
           {draftQuiz && (
@@ -519,7 +630,7 @@ export function MobileHomeView() {
                 <button
                   type="button"
                   onClick={() => loadData(!!user)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-700"
+                  className="inline-flex min-h-[44px] items-center gap-1 px-2 -mr-2 text-xs font-medium text-slate-700"
                 >
                   <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.6} />
                   Retry
@@ -527,7 +638,7 @@ export function MobileHomeView() {
               ) : subjects.length > 0 ? (
                 <Link
                   href="/quiz/new"
-                  className="text-xs font-medium text-slate-700"
+                  className="inline-flex min-h-[44px] items-center px-2 -mr-2 text-xs font-medium text-slate-700"
                 >
                   All topics
                 </Link>
@@ -535,16 +646,16 @@ export function MobileHomeView() {
             </div>
 
             {subjectsLoading ? (
-              <div className="flex gap-2.5 overflow-x-auto pb-1">
+              <div className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {[0, 1, 2].map((i) => (
                   <div
                     key={i}
-                    className="h-20 w-36 shrink-0 animate-pulse rounded-2xl bg-slate-200/70"
+                    className="h-24 w-40 shrink-0 animate-pulse rounded-2xl bg-slate-200/70"
                   />
                 ))}
               </div>
             ) : subjects.length > 0 ? (
-              <div className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1 overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {subjects.map((s) => {
                   const subStat = subjectAvgMap[s.name];
                   const subAvg = subStat
@@ -554,7 +665,7 @@ export function MobileHomeView() {
                     <Link
                       key={s.name}
                       href={`/quiz/new?subject=${encodeURIComponent(s.name)}`}
-                      className="relative flex w-40 shrink-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-white p-3.5 pl-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-slate-700/40 active:scale-[0.99]"
+                      className="relative flex min-h-[96px] w-44 shrink-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-white p-3.5 pl-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-slate-700/40 active:scale-[0.99]"
                     >
                       <span
                         aria-hidden="true"
@@ -571,8 +682,8 @@ export function MobileHomeView() {
                           </span>
                         )}
                       </div>
-                      <div className="mt-2.5">
-                        <p className="truncate text-xs font-semibold text-slate-900">
+                      <div className="mt-2">
+                        <p className="line-clamp-2 text-xs font-semibold leading-snug text-slate-900">
                           {s.displayName}
                         </p>
                         <p className="mt-0.5 text-[11px] tabular-nums text-slate-500">

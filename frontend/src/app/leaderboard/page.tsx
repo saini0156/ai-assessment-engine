@@ -60,23 +60,23 @@ const PODIUM = [
   {
     place: 2,
     height: "h-28 sm:h-36",
-    block: "from-slate-100 to-slate-300 border-slate-300/80",
-    pill: "bg-slate-400",
-    ring: "ring-slate-300",
+    block: "from-slate-100 to-slate-300 border-slate-300/80 dark:from-slate-800 dark:to-slate-900 dark:border-slate-600",
+    pill: "bg-slate-400 dark:bg-slate-600",
+    ring: "ring-slate-300 dark:ring-slate-600",
   },
   {
     place: 1,
     height: "h-36 sm:h-48",
-    block: "from-amber-100 via-amber-200 to-amber-300 border-amber-300",
+    block: "from-amber-100 via-amber-200 to-amber-300 border-amber-300 dark:from-amber-900/75 dark:via-amber-950/85 dark:to-slate-900 dark:border-amber-500/50",
     pill: "bg-amber-500",
-    ring: "ring-amber-300 shadow-[0_0_40px_rgba(251,191,36,0.55)]",
+    ring: "ring-amber-300 shadow-[0_0_40px_rgba(251,191,36,0.55)] dark:ring-amber-400",
   },
   {
     place: 3,
     height: "h-24 sm:h-32",
-    block: "from-orange-100 to-orange-300 border-orange-300/80",
+    block: "from-orange-100 to-orange-300 border-orange-300/80 dark:from-orange-950/75 dark:to-slate-900 dark:border-orange-500/40",
     pill: "bg-orange-500",
-    ring: "ring-orange-300",
+    ring: "ring-orange-300 dark:ring-orange-500/60",
   },
 ];
 
@@ -214,7 +214,9 @@ function RowItem({ r, mine }: { r: Row; mine: boolean }) {
   return (
     <li
       className={`flex items-center gap-3 rounded-2xl border px-3 py-2.5 shadow-sm sm:px-4 ${
-        mine ? "border-orange-300 bg-orange-100/80" : "border-stone-100 bg-white"
+        mine
+          ? "border-orange-300 bg-orange-100/80 dark:border-orange-500/40 dark:bg-orange-500/15"
+          : "border-stone-100 bg-white dark:border-slate-800 dark:bg-slate-900"
       }`}
     >
       <span className="w-6 shrink-0 text-center text-sm font-extrabold text-neutral-900 sm:w-8">
@@ -343,10 +345,10 @@ function Board({ data }: { data: BoardData }) {
                 <div
                   className={`-mt-3 flex w-full flex-col items-center justify-center rounded-t-2xl border bg-gradient-to-b px-2 pt-4 shadow-lg ${p.height} ${p.block}`}
                 >
-                  <p className="w-full truncate text-sm font-bold text-neutral-900 sm:text-base">
+                  <p className="w-full truncate text-sm font-bold text-neutral-900 dark:text-white sm:text-base">
                     {r.name}
                     {isMe && (
-                      <span className="ml-1 text-xs font-bold text-orange-600">(You)</span>
+                      <span className="ml-1 text-xs font-bold text-orange-600 dark:text-amber-300">(You)</span>
                     )}
                   </p>
                   <Value className="mt-1 text-sm sm:text-lg">{r.value}</Value>
@@ -355,7 +357,7 @@ function Board({ data }: { data: BoardData }) {
             );
           })}
         </div>
-        <div className="mx-auto -mt-2 h-6 max-w-5xl rounded-[50%] bg-gradient-to-r from-slate-200 via-white to-slate-200 shadow-[0_12px_30px_rgba(100,116,139,0.25)]" />
+        <div className="mx-auto -mt-2 h-6 max-w-5xl rounded-[50%] bg-gradient-to-r from-slate-200 via-white to-slate-200 shadow-[0_12px_30px_rgba(100,116,139,0.25)] dark:from-slate-800 dark:via-slate-700 dark:to-slate-800 dark:shadow-none" />
       </div>
 
       {/* Ranking list + motivation card */}
@@ -485,10 +487,10 @@ function DesktopLeaderboardPage() {
   };
 
   return (
-    <div className="relative isolate left-1/2 right-1/2 -mx-[50vw] -mt-8 min-h-[calc(100vh-80px)] w-screen overflow-hidden bg-gradient-to-b from-orange-50/70 via-violet-50/40 to-white pb-20">
+    <div className="relative isolate left-1/2 right-1/2 -mx-[50vw] -mt-8 min-h-[calc(100vh-80px)] w-screen overflow-hidden bg-gradient-to-b from-orange-50/70 via-violet-50/40 to-white pb-20 dark:from-[#0b111e] dark:via-[#111827] dark:to-[#0b111e]">
       {/* background blobs */}
-      <div className="pointer-events-none absolute -left-24 -top-24 -z-10 h-80 w-80 rounded-full bg-orange-200/70 blur-3xl" />
-      <div className="pointer-events-none absolute -left-20 top-72 -z-10 h-48 w-96 rounded-full bg-orange-300/40 blur-3xl" />
+      <div className="pointer-events-none absolute -left-24 -top-24 -z-10 h-80 w-80 rounded-full bg-orange-200/70 blur-3xl dark:bg-orange-500/10" />
+      <div className="pointer-events-none absolute -left-20 top-72 -z-10 h-48 w-96 rounded-full bg-orange-300/40 blur-3xl dark:bg-amber-500/10" />
 
       {/* hero artwork, pinned to the right edge of the screen */}
       <div

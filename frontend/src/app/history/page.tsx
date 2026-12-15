@@ -27,14 +27,18 @@ import {
 } from "lucide-react";
 
 import { apiClient, ApiError } from "@/lib/api";
+import { fetchInsightsWithFallback } from "@/lib/insightsFallback";
 import { getSession } from "@/lib/session";
 import { getResultLocally } from "@/lib/resultsCache";
 import { MathText } from "@/components/ui/MathText";
+import { TopicMasterySection } from "@/components/insights/TopicMasterySection";
 import { ResponsiveView } from "@/components/mobile/ResponsiveView";
 import { MobileProfileView } from "@/components/mobile/views/MobileProfileView";
+import { MobileBottomNav } from "@/components/mobile/MobileShell";
 import {
   AdminUserHistoryItem,
   QuestionReview,
+  QuizInsightsResponse,
   QuizSubmitResponse,
 } from "@/types";
 
@@ -939,6 +943,10 @@ function DetailPanel({
           </ul>
         )}
       </div>
+
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 hidden sm:block md:hidden">
+        <MobileBottomNav />
+      </div>
     </div>
   );
 }
@@ -949,6 +957,7 @@ function DesktopHistoryPage() {
   const router = useRouter();
 
   const [items, setItems] = useState<AdminUserHistoryItem[] | null>(null);
+  const [insights, setInsights] = useState<QuizInsightsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [subjectFilter, setSubjectFilter] = useState("All");
@@ -971,7 +980,13 @@ function DesktopHistoryPage() {
       .getMyQuizHistory()
       .then((data) => {
         if (!cancelled) {
-          setItems(Array.isArray(data) ? data : []);
+          const list = Array.isArray(data) ? data : [];
+          setItems(list);
+          fetchInsightsWithFallback(list)
+            .then((ins) => {
+              if (!cancelled && ins) setInsights(ins);
+            })
+            .catch(() => {});
         }
       })
       .catch((err: unknown) => {
@@ -1175,6 +1190,13 @@ function DesktopHistoryPage() {
           </div>
 
           <div className="relative md:max-w-[60%] lg:max-w-[62%] xl:max-w-[64%]">
+            <Link
+              href="/"
+              className="mb-3 hidden items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-white transition hover:bg-white/20 sm:inline-flex md:hidden"
+            >
+              &larr; Back to home
+            </Link>
+
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 text-xs font-medium text-[#d9e8de]">
               <History className="h-3.5 w-3.5 text-[#e8b43c]" />
               Your progress
@@ -1245,30 +1267,40 @@ function DesktopHistoryPage() {
             <span className="sr-only">Loading your history...</span>
           </div>
         ) : items.length === 0 ? (
-          <div className="mt-6 rounded-2xl border border-stone-200 bg-white px-6 py-16 text-center sm:py-24">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#e6efe2]">
-              <BookOpen className="h-7 w-7 text-[#1f4d3a]" />
+          <div className="mt-6 space-y-6">
+            <TopicMasterySection insights={insights} variant="desktop" />
+            <div className="rounded-2xl border border-stone-200 bg-white px-6 py-16 text-center sm:py-24">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#e6efe2]">
+                <BookOpen className="h-7 w-7 text-[#1f4d3a]" />
+              </div>
+
+              <h2 className="mt-5 font-sans text-2xl font-bold text-stone-900">
+                Your learning journey starts here
+              </h2>
+
+              <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-stone-500">
+                You haven&apos;t taken any quizzes yet. Complete your first quiz
+                to start tracking your performance.
+              </p>
+
+              <Link
+                href="/quiz/new"
+                className={`mt-6 inline-flex items-center gap-2 rounded-full bg-[#1f4d3a] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#2a5f48] ${focusRing}`}
+              >
+                Take your first quiz
+                <ArrowRight className="h-4 w-4" />
+              </Link>
             </div>
-
-            <h2 className="mt-5 font-sans text-2xl font-bold text-stone-900">
-              Your learning journey starts here
-            </h2>
-
-            <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-stone-500">
-              You haven&apos;t taken any quizzes yet. Complete your first quiz
-              to start tracking your performance.
-            </p>
-
-            <Link
-              href="/quiz/new"
-              className={`mt-6 inline-flex items-center gap-2 rounded-full bg-[#1f4d3a] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#2a5f48] ${focusRing}`}
-            >
-              Take your first quiz
-              <ArrowRight className="h-4 w-4" />
-            </Link>
           </div>
         ) : (
           <>
+            {/* Streak, XP & Weak/Strong Topic Mastery */}
+            {insights && (
+              <div className="mt-5 sm:mt-6">
+                <TopicMasterySection insights={insights} variant="desktop" />
+              </div>
+            )}
+
             {/* Performance overview */}
             {stats && byDate.length >= 2 && (
               <div className="mt-5 sm:mt-6">
@@ -1409,7 +1441,7 @@ function DesktopHistoryPage() {
                         aria-expanded={open}
                         aria-controls={`review-${id}`}
                         aria-label={`${open ? "Hide" : "Review"} ${item.subject} attempt`}
-                        className={`flex w-full items-center gap-3 p-3.5 pl-5 text-left sm:gap-6 sm:px-8 sm:py-5 ${focusRing} focus-visible:ring-inset focus-visible:ring-offset-0 hover:bg-stone-50/60`}
+                        className={`flex w-full items-center gap-3 p-3.5 pl-5 text-left sm:gap-6 sm:px-8 sm:py-5 ${focusRing} focus-visible:ring-inset focus-visible:ring-offset-0 hover:bg-stone-50/60 dark:hover:bg-slate-800/60`}
                       >
                         <ScoreRing pct={item.score_percentage} />
 
@@ -1520,6 +1552,10 @@ function DesktopHistoryPage() {
             </div>
           </>
         )}
+      </div>
+
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 hidden sm:block md:hidden">
+        <MobileBottomNav />
       </div>
     </div>
   );

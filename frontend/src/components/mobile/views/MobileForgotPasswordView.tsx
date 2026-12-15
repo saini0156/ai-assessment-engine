@@ -36,7 +36,7 @@ export function MobileForgotPasswordView() {
     <div className="flex flex-1 flex-col pb-8">
       <EmbeddedTopBanner
         imageSrc="/images/auth-bg1.webp"
-        imageAlt="MindMark account recovery"
+        imageAlt="KP Nexora account recovery"
         backHref="/login"
         badge="Account recovery"
         title="Forgot password?"

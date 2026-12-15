@@ -1,4 +1,5 @@
 import { HeroSection } from "@/components/home/HeroSection";
+import { DesktopStudentInsights } from "@/components/home/DesktopStudentInsights";
 // import { StatsSection } from "@/components/home/StatsSection";
 import { HowItWorksSection } from "@/components/home/HowItWorksSection";
 import { WorkflowsSection } from "@/components/home/WorkflowsSection";
@@ -16,6 +17,7 @@ export default function Home() {
       </div>
       <div className="hidden space-y-12 pb-12 sm:block">
         <HeroSection />
+        <DesktopStudentInsights />
         <HowItWorksSection />
         <HighlightsSection />
         <WorkflowsSection />

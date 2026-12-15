@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Loader2, Lock, Mail, User } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail, User } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import { validatePassword } from "@/lib/password";
 import { saveSession } from "@/lib/session";
@@ -23,6 +23,8 @@ export function MobileSignupView() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [redirect, setRedirect] = useState("/");
@@ -86,13 +88,11 @@ export function MobileSignupView() {
   return (
     <div className="flex flex-1 flex-col pb-8">
       <EmbeddedTopBanner
-        imageSrc="/images/auth-bg2.webp"
-        imageAlt="Study notebook setup"
         backHref={loginHref}
         badge="Free account"
         title="Create account"
         subtitle="Save scores and get AI tutor explanations"
-        heightClass="h-36"
+        heightClass="h-40"
       />
 
       <div className="relative z-10 -mt-4 flex flex-1 flex-col px-4">
@@ -136,15 +136,27 @@ export function MobileSignupView() {
                 strokeWidth={1.6}
               />
               <input
-                type="password"
+                type={showPw ? "text" : "password"}
                 required
                 minLength={12}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password (12+ chars, A-z, 0-9, !@#)"
                 autoComplete="new-password"
-                className="h-11 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-700"
+                className="h-11 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-700"
               />
+              <button
+                type="button"
+                onClick={() => setShowPw((s) => !s)}
+                aria-label={showPw ? "Hide password" : "Show password"}
+                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-slate-400 hover:text-slate-700"
+              >
+                {showPw ? (
+                  <EyeOff className="h-4 w-4" strokeWidth={1.6} />
+                ) : (
+                  <Eye className="h-4 w-4" strokeWidth={1.6} />
+                )}
+              </button>
             </div>
 
             <div className="relative">
@@ -153,14 +165,26 @@ export function MobileSignupView() {
                 strokeWidth={1.6}
               />
               <input
-                type="password"
+                type={showConfirmPw ? "text" : "password"}
                 required
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 placeholder="Confirm password"
                 autoComplete="new-password"
-                className="h-11 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-700"
+                className="h-11 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-700"
               />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPw((s) => !s)}
+                aria-label={showConfirmPw ? "Hide confirm password" : "Show confirm password"}
+                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-slate-400 hover:text-slate-700"
+              >
+                {showConfirmPw ? (
+                  <EyeOff className="h-4 w-4" strokeWidth={1.6} />
+                ) : (
+                  <Eye className="h-4 w-4" strokeWidth={1.6} />
+                )}
+              </button>
             </div>
 
             {error && (
@@ -205,9 +229,12 @@ export function MobileSignupView() {
           </form>
         </div>
 
-        <p className="mt-5 text-center text-xs text-slate-600">
+        <p className="mt-4 text-center text-xs text-slate-600">
           Already have an account?{" "}
-          <Link href={loginHref} className="font-semibold text-slate-700 hover:underline">
+          <Link
+            href={loginHref}
+            className="inline-flex min-h-[44px] items-center px-1.5 font-semibold text-slate-700 hover:underline"
+          >
             Log in
           </Link>
         </p>

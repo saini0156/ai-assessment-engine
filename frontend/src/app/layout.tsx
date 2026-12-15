@@ -4,6 +4,8 @@ import "./globals.css";
 
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { RouteTitleUpdater } from "@/components/layout/RouteTitleUpdater";
+import { ThemeInitializer } from "@/components/ui/ThemeToggle";
 import { HideOnAdmin, PageMain } from "@/components/admin/AdminAware";
 import { UnauthorizedHandler } from "@/components/auth/UnauthorizedHandler";
 
@@ -20,15 +22,17 @@ const serif = Playfair_Display({
 });
 
 export const metadata: Metadata = {
-  title: "MindMark | Syllabus to Practice Quizzes",
+  title: "KP Nexora | Syllabus to Practice Quizzes",
   description:
     "Turn a syllabus into practice quizzes with instant, plain-language explanations.",
+  manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "MindMark",
+    title: "KP Nexora",
   },
   icons: {
+    icon: "/icons/icon-192.png",
     apple: "/icons/apple-touch-icon.png",
   },
 };
@@ -50,6 +54,8 @@ export default function RootLayout({
       <body
         className={`${hindiFont.className} flex min-h-screen flex-col overflow-x-clip bg-[#fdfaf6] text-stone-900 antialiased`}
       >
+        <RouteTitleUpdater />
+        <ThemeInitializer />
         <UnauthorizedHandler />
 
         <HideOnAdmin>

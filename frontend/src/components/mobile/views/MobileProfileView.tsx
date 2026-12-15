@@ -28,6 +28,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { apiClient, ApiError } from "@/lib/api";
+import { fetchInsightsWithFallback } from "@/lib/insightsFallback";
 import { clearSession, getSession, saveSession } from "@/lib/session";
 import { getResultLocally } from "@/lib/resultsCache";
 import { MathText } from "@/components/ui/MathText";
@@ -36,11 +37,14 @@ import {
   MobileBottomNav,
 } from "@/components/mobile/MobileShell";
 import { MobileTutorSheet } from "@/components/mobile/MobileTutorSheet";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { TopicMasterySection } from "@/components/insights/TopicMasterySection";
 import { MobileDropdown } from "@/components/mobile/MobileDropdown";
 import type {
   AdminUserHistoryItem,
   AuthUser,
   QuestionReview,
+  QuizInsightsResponse,
   QuizSubmitResponse,
 } from "@/types";
 
@@ -90,6 +94,7 @@ export function MobileProfileView() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [history, setHistory] = useState<AdminUserHistoryItem[]>([]);
+  const [insights, setInsights] = useState<QuizInsightsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [historyError, setHistoryError] = useState<string | null>(null);
 
@@ -125,7 +130,15 @@ export function MobileProfileView() {
 
     apiClient
       .getMyQuizHistory()
-      .then((items) => setHistory(Array.isArray(items) ? items : []))
+      .then((items) => {
+        const list = Array.isArray(items) ? items : [];
+        setHistory(list);
+        fetchInsightsWithFallback(list)
+          .then((ins) => {
+            if (ins) setInsights(ins);
+          })
+          .catch(() => {});
+      })
       .catch((err: unknown) =>
         setHistoryError(
           err instanceof Error ? err.message : "Failed to load quiz history"
@@ -282,13 +295,11 @@ export function MobileProfileView() {
   return (
     <div className="flex flex-1 flex-col">
       <EmbeddedTopBanner
-        imageSrc="/images/banner.webp"
-        imageAlt="Profile backdrop"
         backHref="/"
         badge={user?.role === "admin" ? "Teacher · Admin" : "Student profile"}
         title={user ? user.name : "Profile & history"}
         subtitle={user ? user.email : "Sign in to sync quiz attempts"}
-        heightClass="h-36"
+        heightClass="h-40"
       />
 
       <div className="relative z-10 -mt-4 flex-1 space-y-3.5 px-4 pb-6">
@@ -321,17 +332,17 @@ export function MobileProfileView() {
                 <Link
                   href="/profile"
                   aria-label="Edit profile"
-                  className="inline-flex items-center gap-1 rounded-xl border border-slate-900/10 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-900/10 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                 >
-                  <Pencil className="h-3 w-3" strokeWidth={1.6} />
+                  <Pencil className="h-3.5 w-3.5" strokeWidth={1.6} />
                   Edit
                 </Link>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-medium text-rose-700"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-medium text-rose-700"
                 >
-                  <LogOut className="h-3 w-3" strokeWidth={1.6} />
+                  <LogOut className="h-3.5 w-3.5" strokeWidth={1.6} />
                   Log out
                 </button>
               </div>
@@ -372,15 +383,20 @@ export function MobileProfileView() {
 
         {user?.role === "admin" && (
           <Link
-            href="/admin/upload-pdf"
-            className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3.5"
+            href="/admin"
+            className="flex min-h-[48px] items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3.5"
           >
             <span className="flex items-center gap-2.5 text-sm font-semibold text-slate-800">
               <ShieldCheck className="h-4 w-4 text-slate-700" strokeWidth={1.6} />
-              Teacher syllabus upload
+              Admin Dashboard
             </span>
             <ChevronRight className="h-4 w-4 text-slate-700" strokeWidth={1.75} />
           </Link>
+        )}
+
+        {/* Streak, XP & Weak/Strong Topic Mastery */}
+        {user && insights && (
+          <TopicMasterySection insights={insights} variant="mobile" />
         )}
 
         {/* Stats Grid + Score Trend + Subject Accuracy */}
@@ -810,6 +826,31 @@ export function MobileProfileView() {
             )}
           </section>
         )}
+
+        {/* Appearance & Help Links */}
+        <section className="rounded-2xl border border-slate-900/[0.08] bg-white p-2">
+          <p className="px-2.5 pt-1.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Preferences &amp; Legal
+          </p>
+          <div className="divide-y divide-slate-100">
+            <ThemeToggle variant="row" />
+            {[
+              { href: "/faq", label: "Help & FAQ" },
+              { href: "/privacy-policy", label: "Privacy Policy" },
+              { href: "/terms", label: "Terms & Conditions" },
+              { href: "/cookie-policy", label: "Cookie Policy" },
+            ].map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="flex min-h-[44px] items-center justify-between px-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+              >
+                <span>{item.label}</span>
+                <ChevronRight className="h-4 w-4 text-slate-400" strokeWidth={1.75} />
+              </Link>
+            ))}
+          </div>
+        </section>
       </div>
 
       {tutorTarget && (

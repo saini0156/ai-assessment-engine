@@ -15,6 +15,8 @@ import {
 import { apiClient } from "@/lib/api";
 import { getResultLocally } from "@/lib/resultsCache";
 import { MathText } from "@/components/ui/MathText";
+import { CelebrationConfetti } from "@/components/ui/CelebrationConfetti";
+import { ShareScoreButton } from "@/components/quiz/ShareScoreButton";
 import {
   MobileBottomNav,
   MobileTopBar,
@@ -39,6 +41,8 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState<number | null>(null);
   const [quizLanguage, setQuizLanguage] = useState<string | undefined>(undefined);
+  const [quizSubject, setQuizSubject] = useState<string | undefined>(undefined);
+  const [quizTopic, setQuizTopic] = useState<string | undefined>(undefined);
   const [filter, setFilter] = useState<"all" | "missed">("all");
   const [showReviews, setShowReviews] = useState(false);
   const [tutorTarget, setTutorTarget] = useState<QuestionReview | null>(null);
@@ -57,6 +61,12 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
         const parsed = JSON.parse(rawQuiz);
         if (typeof parsed?.language === "string" && parsed.language.trim()) {
           setQuizLanguage(parsed.language.trim());
+        }
+        if (typeof parsed?.subject === "string" && parsed.subject.trim()) {
+          setQuizSubject(parsed.subject.trim());
+        }
+        if (typeof parsed?.topic === "string" && parsed.topic.trim()) {
+          setQuizTopic(parsed.topic.trim());
         }
       } catch {
         /* ignore */
@@ -149,6 +159,7 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
 
   return (
     <div className="flex flex-1 flex-col">
+      <CelebrationConfetti active={pct >= 80} />
       <MobileTopBar title="Results" backHref="/" />
 
       <div className="flex-1 space-y-4 px-4 pb-6 pt-4">
@@ -319,6 +330,15 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
           >
             {showReviews ? "Hide answer review" : "Review answers"}
           </button>
+
+          <ShareScoreButton
+            subject={quizSubject}
+            topic={quizTopic}
+            correctCount={results.correct_count}
+            totalQuestions={results.total_questions}
+            scorePercentage={pct}
+            variant="mobile"
+          />
 
           <button
             type="button"

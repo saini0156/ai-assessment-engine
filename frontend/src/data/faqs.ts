@@ -8,13 +8,13 @@ export type FAQ = {
 export const faqs: FAQ[] = [
   {
     category: "Getting Started",
-    question: "What is MindMark?",
+    question: "What is KP Nexora?",
     answer:
-      "MindMark is an online learning and assessment platform that helps you create, attempt, and review quizzes to test your knowledge and improve your preparation.",
+      "KP Nexora is an online learning and assessment platform that helps you create, attempt, and review quizzes to test your knowledge and improve your preparation.",
   },
   {
     category: "Getting Started",
-    question: "Do I need an account to use MindMark?",
+    question: "Do I need an account to use KP Nexora?",
     answer:
       "Some features may be available without an account, while features such as saving quiz history or accessing your personal results may require you to sign in.",
   },
@@ -28,7 +28,7 @@ export const faqs: FAQ[] = [
     category: "Quizzes",
     question: "Can I create my own quizzes?",
     answer:
-      "MindMark is designed to support quiz creation. The available creation options depend on the features enabled on the platform.",
+      "KP Nexora is designed to support quiz creation. The available creation options depend on the features enabled on the platform.",
   },
   {
     category: "Quizzes",
@@ -64,7 +64,7 @@ export const faqs: FAQ[] = [
     category: "Account & Privacy",
     question: "Is my personal information safe?",
     answer:
-      "We take reasonable measures to protect information processed through MindMark. You can read our Privacy Policy to understand what information we collect, how it is used, and your available choices.",
+      "We take reasonable measures to protect information processed through KP Nexora. You can read our Privacy Policy to understand what information we collect, how it is used, and your available choices.",
   },
   {
     category: "Account & Privacy",
@@ -80,8 +80,8 @@ export const faqs: FAQ[] = [
   },
   {
     category: "Support",
-    question: "How can I contact MindMark?",
+    question: "How can I contact KP Nexora?",
     answer:
-      "For assistance or questions, contact us at [YOUR SUPPORT EMAIL]. We will update this answer with the official support contact details.",
+      "For assistance or questions, contact us at support@kpnexora.com.",
   },
 ];

@@ -71,6 +71,8 @@ function MobileQuizBuilderInner() {
   const [showAiOptionsModal, setShowAiOptionsModal] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [subjectsError, setSubjectsError] = useState<string | null>(null);
+  const [subjectsAttempt, setSubjectsAttempt] = useState(0);
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
 
   const initialParams = useRef({
@@ -107,7 +109,7 @@ function MobileQuizBuilderInner() {
   useEffect(() => {
     let cancelled = false;
 
-    const applyPreferred = (pref: string, list: TutorLanguage[]) => {
+    const applyPreferred = (pref: string, list: TutorLanguage[], allowCustomMode = true) => {
       const clean = pref.trim();
       if (!clean || clean === "Auto") {
         setUseCustomLanguage(false);
@@ -115,46 +117,48 @@ function MobileQuizBuilderInner() {
         return;
       }
       const listed = list.find((l) => l.code.toLowerCase() === clean.toLowerCase());
-      if (listed) {
+      if (listed || !allowCustomMode) {
         setUseCustomLanguage(false);
-        setLanguage(listed.code);
+        setLanguage(listed ? listed.code : clean);
       } else {
         setUseCustomLanguage(true);
         setCustomLanguage(clean);
       }
     };
 
+    const session = getSession();
+    const initialPref = session?.user?.preferred_language?.trim() || "Auto";
+    applyPreferred(initialPref, FALLBACK_LANGUAGES, false);
+    setLangInitialized(true);
+
     (async () => {
+      const [langResult, meResult] = await Promise.allSettled([
+        apiClient.getQuizLanguages(),
+        session?.access_token ? apiClient.getMe() : Promise.resolve(null),
+      ]);
+      if (cancelled) return;
+
       let langList = FALLBACK_LANGUAGES;
-      try {
-        const res = await apiClient.getQuizLanguages();
-        if (cancelled) return;
+      if (langResult.status === "fulfilled" && langResult.value) {
+        const res = langResult.value;
         if (res.languages?.length) {
           langList = res.languages;
           setLanguages(res.languages);
         }
         setAllowCustomLanguage(!!res.supports_custom_language);
-      } catch {
-        /* keep fallback */
       }
 
-      const session = getSession();
-      let pref = session?.user?.preferred_language?.trim() || "Auto";
-
-      if (session?.access_token) {
-        try {
-          const me = await apiClient.getMe();
-          if (cancelled) return;
-          const latest = getSession();
-          if (latest) saveSession({ ...latest, user: me });
-          pref = me.preferred_language?.trim() || "Auto";
-        } catch {
-          /* keep cached session pref */
-        }
+      let pref = initialPref;
+      if (meResult.status === "fulfilled" && meResult.value) {
+        const me = meResult.value;
+        const latest = getSession();
+        if (latest) saveSession({ ...latest, user: me });
+        pref = me.preferred_language?.trim() || "Auto";
       }
 
-      if (!cancelled && !userChangedLang.current) applyPreferred(pref, langList);
-      if (!cancelled) setLangInitialized(true);
+      if (!cancelled && !userChangedLang.current) {
+        applyPreferred(pref, langList, true);
+      }
     })();
 
     return () => {
@@ -170,6 +174,7 @@ function MobileQuizBuilderInner() {
 
     const timer = setTimeout(() => {
       setLoadingSubjects(true);
+      setSubjectsError(null);
       apiClient
         .getSubjects(activeLanguage)
         .then((raw) => {
@@ -187,8 +192,12 @@ function MobileQuizBuilderInner() {
             );
           }
         })
-        .catch((err: any) => {
-          if (!cancelled) setError(err?.message || "Failed to load subjects");
+        .catch(() => {
+          if (!cancelled) {
+            setSubjectsError(
+              "Couldn't load subjects right now. Check your connection and try again."
+            );
+          }
         })
         .finally(() => {
           if (!cancelled) setLoadingSubjects(false);
@@ -199,7 +208,7 @@ function MobileQuizBuilderInner() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [langInitialized, activeLanguage, useCustomLanguage]);
+  }, [langInitialized, activeLanguage, useCustomLanguage, subjectsAttempt]);
 
   // Load quiz config (presets, max questions)
   useEffect(() => {
@@ -294,7 +303,6 @@ function MobileQuizBuilderInner() {
     );
   }
 
-  const stepDone = [!!subject, !!topic, !!count, !!difficulty, !!mode];
   const estMinutes = Math.round(((count * 30) / 60) * 10) / 10;
   const maxAi = Math.min(count, quizConfig?.max_questions ?? 60);
   const sourceNote = { notes: "From syllabus PDF", hybrid: "Notes + AI", ai: "AI generated" }[mode];
@@ -329,7 +337,7 @@ function MobileQuizBuilderInner() {
         aria-expanded={showLanguagePicker}
         aria-haspopup="listbox"
         aria-label="Select quiz language"
-        className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/35 bg-white/20 text-white backdrop-blur-md active:scale-95"
+        className="flex h-11 min-w-[44px] items-center justify-center rounded-xl border border-white/30 bg-slate-950/35 px-2.5 text-white backdrop-blur-md active:scale-95"
       >
         <Languages className="h-4 w-4" strokeWidth={1.6} />
       </button>
@@ -337,7 +345,11 @@ function MobileQuizBuilderInner() {
       {showLanguagePicker &&
         createPortal(
           <>
-            <div className="fixed inset-0 z-[60]" onClick={() => setShowLanguagePicker(false)} aria-hidden="true" />
+            <div
+              className="fixed inset-0 z-[60] bg-slate-950/35 backdrop-blur-[1px]"
+              onClick={() => setShowLanguagePicker(false)}
+              aria-hidden="true"
+            />
             <ul
               role="listbox"
               aria-label="Select language"
@@ -377,39 +389,67 @@ function MobileQuizBuilderInner() {
   return (
     <div className="flex flex-1 flex-col">
       <EmbeddedTopBanner
-        imageSrc="/images/quiz-bg.webp"
-        imageAlt="Quiz configuration backdrop"
         backHref="/"
+        badge="Quiz builder"
         title="Create your quiz"
         subtitle="Set topic, level & language"
-        heightClass="h-36"
+        heightClass="h-40"
         rightSlot={languageButton}
       />
 
       <div className="relative z-10 -mt-5 flex flex-1 flex-col gap-3 px-4 pb-3">
-        <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/80 bg-white/85 px-4 py-2.5 shadow-[0_6px_20px_rgba(15,23,42,0.05)] backdrop-blur-xl">
-          {[1, 2, 3, 4, 5].map((num, idx) => (
-            <div key={num} className="flex flex-1 items-center gap-2">
-              <span
-                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold ${
-                  stepDone[idx] ? "bg-slate-700 text-white" : "border border-slate-900/10 bg-white text-slate-400"
-                }`}
-              >
-                {num}
-              </span>
-              {idx < 4 && <span className="h-px flex-1 bg-slate-200" />}
-            </div>
-          ))}
-        </div>
-
         <form
           onSubmit={handleStartQuiz}
           className="flex flex-1 flex-col rounded-2xl border border-slate-900/[0.08] bg-white p-4 shadow-sm"
         >
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-4">
+            {subjectsError && (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-900"
+              >
+                <span>{subjectsError}</span>
+                <button
+                  type="button"
+                  onClick={() => setSubjectsAttempt((n) => n + 1)}
+                  className="min-h-[36px] shrink-0 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="m-lang-select" className="block text-xs font-semibold text-slate-700">
+                Quiz Language
+              </label>
+              <div className="mt-2">
+                <MobileDropdown
+                  id="m-lang-select"
+                  ariaLabel="Select quiz language"
+                  icon={<Languages className="h-4 w-4" strokeWidth={1.6} />}
+                  value={selectedLang}
+                  options={languageOptions}
+                  onChange={(val) => {
+                    userChangedLang.current = true;
+                    if (val === CUSTOM_LANGUAGE) {
+                      setUseCustomLanguage(true);
+                    } else {
+                      setUseCustomLanguage(false);
+                      setLanguage(val);
+                    }
+                  }}
+                  placeholder="Select language"
+                  triggerClassName="h-12"
+                />
+              </div>
+            </div>
+
             {useCustomLanguage && (
               <div>
-                <label htmlFor="m-language" className="block text-xs font-semibold text-slate-700">Language</label>
+                <label htmlFor="m-language" className="block text-xs font-semibold text-slate-700">
+                  Custom language name
+                </label>
                 <input
                   id="m-language"
                   type="text"

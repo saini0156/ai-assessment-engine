@@ -72,3 +72,172 @@ label {
   overflow-x: auto;
   overflow-y: hidden;
 }
+
+/* Dark mode theme overrides (wrapped in :where() so explicit Tailwind dark:* utilities take priority) */
+html.dark {
+  color-scheme: dark;
+  --background: #0b111e;
+  --foreground: #f8fafc;
+}
+
+html.dark body {
+  background-color: #0b111e;
+  color: #f8fafc;
+}
+
+html.dark .quiz-question-text {
+  color: #ffffff;
+}
+
+/* Primary light canvases & cards */
+:where(html.dark) :is(.bg-white, .bg-\[\#fdfaf6\], .bg-\[\#f7f8fa\], .bg-\[\#f6f7f5\], .bg-\[\#f7f8f6\]) {
+  background-color: #111827;
+}
+
+:where(html.dark) :is(.bg-stone-50, .bg-neutral-50, .bg-slate-50, .bg-gray-50, .bg-neutral-50\/50, .bg-slate-50\/80, .bg-slate-50\/85) {
+  background-color: #0f172a;
+}
+
+:where(html.dark) :is(.bg-stone-100, .bg-neutral-100, .bg-slate-100, .bg-gray-100, .bg-stone-100\/70, .bg-slate-100\/70, .bg-slate-100\/80) {
+  background-color: #1e293b;
+}
+
+:where(html.dark) :is(.bg-stone-200, .bg-neutral-200, .bg-slate-200, .bg-stone-200\/70, .bg-neutral-200\/70, .bg-slate-200\/70, .bg-slate-200\/80) {
+  background-color: #334155;
+}
+
+/* Dark hover surfaces (strong specificity + exempts explicit dark:hover:bg-* overrides) */
+html.dark :is(
+  .hover\:bg-white,
+  .hover\:bg-stone-50,
+  .hover\:bg-stone-50\/60,
+  .hover\:bg-stone-100,
+  .hover\:bg-neutral-50,
+  .hover\:bg-neutral-100,
+  .hover\:bg-slate-50,
+  .hover\:bg-slate-50\/70,
+  .hover\:bg-slate-100,
+  .hover\:bg-gray-100
+):not([class*="dark:hover:bg-"]):hover {
+  background-color: #1e293b;
+}
+
+html.dark :is(
+  .hover\:bg-stone-200,
+  .hover\:bg-neutral-200,
+  .hover\:bg-slate-200
+):not([class*="dark:hover:bg-"]):hover {
+  background-color: #334155;
+}
+
+html.dark :is(.hover\:bg-red-50, .hover\:bg-rose-50):not([class*="dark:hover:bg-"]):hover {
+  background-color: rgba(244, 63, 94, 0.22);
+}
+
+:where(html.dark) :is(.stroke-stone-100, .stroke-slate-200) {
+  stroke: #1e293b;
+}
+
+:where(html.dark) :is(.bg-white\/80, .bg-white\/85, .bg-white\/90, .bg-white\/95, .bg-\[\#fdfaf6\]\/95) {
+  background-color: rgba(17, 24, 39, 0.92);
+}
+
+/* Light pastel status/accent surfaces */
+:where(html.dark) :is(.bg-amber-50, .bg-amber-100, .bg-\[\#fbf1d6\], .bg-\[\#f5e3ae\]) {
+  background-color: rgba(245, 158, 11, 0.16);
+}
+:where(html.dark) :is(.bg-orange-50, .bg-orange-100, .bg-orange-200) {
+  background-color: rgba(249, 115, 22, 0.18);
+}
+:where(html.dark) :is(.bg-emerald-50, .bg-emerald-100, .bg-\[\#e5f2ea\], .bg-\[\#e9f0e4\], .bg-\[\#eef5df\], .bg-\[\#e6efe2\]) {
+  background-color: rgba(16, 185, 129, 0.16);
+}
+:where(html.dark) :is(.bg-indigo-50, .bg-indigo-100) {
+  background-color: rgba(99, 102, 241, 0.18);
+}
+:where(html.dark) :is(.bg-violet-50, .bg-violet-100) {
+  background-color: rgba(139, 92, 246, 0.18);
+}
+:where(html.dark) :is(.bg-sky-50, .bg-sky-100) {
+  background-color: rgba(14, 165, 233, 0.18);
+}
+:where(html.dark) :is(.bg-rose-50, .bg-rose-100, .bg-red-50, .bg-red-100, .bg-\[\#f9e6e2\]) {
+  background-color: rgba(244, 63, 94, 0.18);
+}
+
+/* White primary text for all dark neutral shades */
+:where(html.dark) :is(
+  .text-stone-900, .text-slate-900, .text-neutral-900, .text-neutral-950, .text-gray-950, .text-black,
+  .text-stone-800, .text-slate-800, .text-neutral-800
+) {
+  color: #ffffff;
+}
+
+:where(html.dark) :is(
+  .text-stone-700, .text-slate-700, .text-neutral-700,
+  .text-stone-600, .text-slate-600, .text-neutral-600
+) {
+  color: #e2e8f0;
+}
+
+:where(html.dark) :is(
+  .text-stone-500, .text-slate-500, .text-neutral-500,
+  .text-stone-400, .text-slate-400, .text-neutral-400
+) {
+  color: #cbd5e1;
+}
+
+/* Readable bright semantic text on dark backgrounds */
+:where(html.dark) :is(.text-amber-700, .text-amber-800, .text-amber-900, .text-\[\#8a5d05\], .text-\[\#7a5204\]) {
+  color: #fde68a;
+}
+:where(html.dark) :is(.text-orange-700, .text-orange-800) {
+  color: #fdba74;
+}
+:where(html.dark) :is(.text-emerald-700, .text-emerald-800, .text-emerald-900, .text-\[\#1f5c3d\], .text-\[\#1f4d3a\], .text-\[\#4f7a22\]) {
+  color: #6ee7b7;
+}
+:where(html.dark) :is(.text-indigo-700, .text-indigo-800, .text-indigo-900) {
+  color: #c7d2fe;
+}
+:where(html.dark) :is(.text-violet-700, .text-violet-800, .text-violet-900) {
+  color: #ddd6fe;
+}
+:where(html.dark) :is(.text-sky-700, .text-sky-800) {
+  color: #7dd3fc;
+}
+:where(html.dark) :is(.text-rose-700, .text-red-700, .text-red-800, .text-\[\#8f2d1f\]) {
+  color: #fda4af;
+}
+
+/* Preserve crisp white text & clear borders on dark solid buttons */
+:where(html.dark) :is(.bg-black, .bg-stone-900, .bg-neutral-900, .bg-slate-900, .bg-slate-700) {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+/* Inputs, selects & borders */
+:where(html.dark) :is(input, select, textarea) {
+  color: #ffffff;
+  border-color: rgba(148, 163, 184, 0.3);
+}
+:where(html.dark) :is(input, textarea)::placeholder {
+  color: #94a3b8;
+}
+:where(html.dark) option {
+  background-color: #111827;
+  color: #ffffff;
+}
+
+:where(html.dark) :is(
+  .border-stone-100, .border-stone-200, .border-stone-300,
+  .border-neutral-100, .border-neutral-200, .border-neutral-300,
+  .border-slate-100, .border-slate-200, .border-slate-300,
+  .border-white\/80, .border-white\/60, .border-slate-900\/\[0\.08\], .border-slate-900\/10
+) {
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+:where(html.dark) :is(.ring-stone-200, .ring-violet-100, .ring-violet-200, .ring-emerald-100, .ring-emerald-200, .ring-black\/5) {
+  --tw-ring-color: rgba(148, 163, 184, 0.22);
+}

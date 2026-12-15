@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "MindMark",
-    short_name: "MindMark",
+    name: "KP Nexora",
+    short_name: "KP Nexora",
     description:
       "Turn a syllabus into practice quizzes with instant, plain-language explanations.",
     start_url: "/",

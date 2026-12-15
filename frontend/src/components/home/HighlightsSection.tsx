@@ -10,8 +10,8 @@ const features = [
     image: "/images/highlight-security.webp",
     alt: "Security and data protection",
     badge: "bg-sky-600 text-white shadow-sky-200",
-    placeholder: "from-sky-100 to-sky-200",
-    shadow: "hover:shadow-sky-100",
+    placeholder: "from-sky-100 to-sky-200 dark:from-sky-950 dark:to-slate-900",
+    shadow: "hover:shadow-sky-100 dark:hover:shadow-none",
   },
   {
     icon: Target,
@@ -20,8 +20,8 @@ const features = [
     image: "/images/highlight-distractors.webp",
     alt: "Student working through a multiple-choice question",
     badge: "bg-orange-600 text-white shadow-orange-200",
-    placeholder: "from-orange-100 to-orange-200",
-    shadow: "hover:shadow-orange-100",
+    placeholder: "from-orange-100 to-orange-200 dark:from-orange-950 dark:to-slate-900",
+    shadow: "hover:shadow-orange-100 dark:hover:shadow-none",
   },
   {
     icon: Brain,
@@ -30,8 +30,8 @@ const features = [
     image: "/images/highlight-tutor.webp",
     alt: "Student getting help from an AI tutor",
     badge: "bg-violet-600 text-white shadow-violet-200",
-    placeholder: "from-violet-100 to-violet-200",
-    shadow: "hover:shadow-violet-100",
+    placeholder: "from-violet-100 to-violet-200 dark:from-violet-950 dark:to-slate-900",
+    shadow: "hover:shadow-violet-100 dark:hover:shadow-none",
   },
 ];
 
@@ -73,7 +73,7 @@ export function HighlightsSection() {
               {/* Content */}
               <div className="relative flex flex-1 flex-col px-6 pb-8 pt-10">
                 <div
-                  className={`absolute -top-7 left-6 flex h-14 w-14 items-center justify-center rounded-full shadow-lg ring-4 ring-white ${f.badge}`}
+                  className={`absolute -top-7 left-6 flex h-14 w-14 items-center justify-center rounded-full shadow-lg ring-4 ring-white dark:ring-slate-900 ${f.badge}`}
                 >
                   <f.icon className="h-6 w-6" />
                 </div>

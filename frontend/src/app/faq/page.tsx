@@ -49,7 +49,7 @@ export default function FAQPage() {
           </h1>
 
           <p className="mt-5 max-w-2xl text-base leading-7 text-stone-600">
-            Find answers to common questions about MindMark, quizzes,
+            Find answers to common questions about KP Nexora, quizzes,
             your account, and how to get started.
           </p>
 
@@ -182,10 +182,10 @@ export default function FAQPage() {
           </p>
 
           <a
-            href="mailto:[YOUR SUPPORT EMAIL]"
+            href="mailto:support@kpnexora.com"
             className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-stone-900 transition hover:text-stone-600"
           >
-            Contact support <ArrowRight size={16} />
+            Contact support (support@kpnexora.com) <ArrowRight size={16} />
           </a>
         </div>
 

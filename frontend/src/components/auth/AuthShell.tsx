@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 
 interface AuthShellProps {
   headline: string;
@@ -33,15 +34,8 @@ export function AuthShell({
         <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/20 to-black/80" />
 
         <div className="relative z-10 flex h-full flex-col justify-between gap-6 p-6 sm:p-10 lg:p-14">
-          <Link href="/" aria-label="MindMark home" className="inline-flex self-start">
-            <Image
-              src="/images/logowhite.png"
-              alt="MindMark"
-              width={410}
-              height={200}
-              priority
-              className="h-24 w-auto object-contain sm:h-32 lg:h-28"
-            />
+          <Link href="/" aria-label="KP Nexora home" className="inline-flex self-start">
+            <BrandLogo size="lg" tone="light" />
           </Link>
 
           <div className="max-w-2xl space-y-3">
@@ -54,7 +48,7 @@ export function AuthShell({
           </div>
 
           <p className="hidden text-sm text-white/80 lg:block">
-            &copy; {new Date().getFullYear()} MindMark
+            &copy; {new Date().getFullYear()} KP Nexora
           </p>
         </div>
       </div>

@@ -104,7 +104,7 @@ function generateCompliantPassword(): string {
     const candidate = chars.join("");
     if (!validatePassword(candidate)) return candidate;
   }
-  return "MindMark!9xQp#72";
+  return "KP Nexora!9xQp#72";
 }
 
 /* ------------------------- reset password modal ------------------------- */

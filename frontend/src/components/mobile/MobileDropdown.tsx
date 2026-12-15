@@ -169,52 +169,59 @@ export function MobileDropdown({
         coords &&
         typeof document !== "undefined" &&
         createPortal(
-          <ul
-            ref={menuRef}
-            role="listbox"
-            aria-labelledby={id}
-            style={{
-              position: "fixed",
-              left: coords.left,
-              width: coords.width,
-              top: coords.top,
-              bottom: coords.bottom,
-              maxHeight: coords.maxHeight,
-              zIndex: 90,
-            }}
-            className="overflow-y-auto overscroll-contain rounded-2xl border border-slate-900/10 bg-white py-1 shadow-[0_12px_32px_rgba(15,23,42,0.14)]"
-          >
-            {options.map((opt) => {
-              const isSelected = opt.value === value;
-              return (
-                <li
-                  key={opt.value}
-                  role="option"
-                  aria-selected={isSelected}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    onChange(opt.value);
-                    setOpen(false);
-                  }}
-                  className={`flex cursor-pointer items-center justify-between gap-2.5 px-3.5 py-2.5 text-xs transition-colors active:bg-slate-100 ${
-                    isSelected
-                      ? "bg-slate-100/80 font-semibold text-slate-900"
-                      : "text-slate-700 hover:bg-slate-50"
-                  }`}
-                >
-                  <span className="min-w-0 flex-1 break-words leading-snug">
-                    {opt.label}
-                  </span>
-                  {isSelected && (
-                    <Check
-                      className="h-3.5 w-3.5 shrink-0 text-slate-700"
-                      strokeWidth={2}
-                    />
-                  )}
-                </li>
-              );
-            })}
-          </ul>,
+          <>
+            <div
+              aria-hidden="true"
+              onClick={() => setOpen(false)}
+              className="fixed inset-0 z-[85] bg-slate-950/35 backdrop-blur-[1px]"
+            />
+            <ul
+              ref={menuRef}
+              role="listbox"
+              aria-labelledby={id}
+              style={{
+                position: "fixed",
+                left: coords.left,
+                width: coords.width,
+                top: coords.top,
+                bottom: coords.bottom,
+                maxHeight: coords.maxHeight,
+                zIndex: 90,
+              }}
+              className="overflow-y-auto overscroll-contain rounded-2xl border border-slate-900/10 bg-white py-1 shadow-[0_12px_32px_rgba(15,23,42,0.14)]"
+            >
+              {options.map((opt) => {
+                const isSelected = opt.value === value;
+                return (
+                  <li
+                    key={opt.value}
+                    role="option"
+                    aria-selected={isSelected}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      onChange(opt.value);
+                      setOpen(false);
+                    }}
+                    className={`flex cursor-pointer items-center justify-between gap-2.5 px-3.5 py-2.5 text-xs transition-colors active:bg-slate-100 ${
+                      isSelected
+                        ? "bg-slate-100/80 font-semibold text-slate-900"
+                        : "text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span className="min-w-0 flex-1 break-words leading-snug">
+                      {opt.label}
+                    </span>
+                    {isSelected && (
+                      <Check
+                        className="h-3.5 w-3.5 shrink-0 text-slate-700"
+                        strokeWidth={2}
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>,
           document.body
         )}
     </div>

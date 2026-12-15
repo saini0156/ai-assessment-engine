@@ -22,10 +22,13 @@ function isMobileAppRoute(pathname: string): boolean {
   );
 }
 
-// Hides desktop Navbar / Footer on /admin pages, and hides them below 640px on mobile-app routes
+// Hides Navbar / Footer on mobile/tablet (<768px) for all /admin/* and /history pages,
+// and below 640px on all other mobile-app routes. Desktop views stay intact.
 export function HideOnAdmin({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  if (pathname.startsWith("/admin")) return null;
+  if (pathname.startsWith("/admin") || pathname.startsWith("/history")) {
+    return <div className="hidden md:block">{children}</div>;
+  }
   if (isMobileAppRoute(pathname)) {
     return <div className="hidden sm:block">{children}</div>;
   }
