@@ -392,7 +392,7 @@ function MobileQuizBuilderInner() {
         backHref="/"
         badge="Quiz builder"
         title="Create your quiz"
-        subtitle="Set topic, level & language"
+        subtitle={`Topic, level & language (${activeLanguage})`}
         heightClass="h-40"
         rightSlot={languageButton}
       />
@@ -418,32 +418,6 @@ function MobileQuizBuilderInner() {
                 </button>
               </div>
             )}
-
-            <div>
-              <label htmlFor="m-lang-select" className="block text-xs font-semibold text-slate-700">
-                Quiz Language
-              </label>
-              <div className="mt-2">
-                <MobileDropdown
-                  id="m-lang-select"
-                  ariaLabel="Select quiz language"
-                  icon={<Languages className="h-4 w-4" strokeWidth={1.6} />}
-                  value={selectedLang}
-                  options={languageOptions}
-                  onChange={(val) => {
-                    userChangedLang.current = true;
-                    if (val === CUSTOM_LANGUAGE) {
-                      setUseCustomLanguage(true);
-                    } else {
-                      setUseCustomLanguage(false);
-                      setLanguage(val);
-                    }
-                  }}
-                  placeholder="Select language"
-                  triggerClassName="h-12"
-                />
-              </div>
-            </div>
 
             {useCustomLanguage && (
               <div>
