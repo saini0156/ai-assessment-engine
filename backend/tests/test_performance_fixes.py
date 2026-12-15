@@ -103,3 +103,50 @@ def test_health_and_root_support_get_and_head(client):
         assert r_head.status_code == 200
 
     assert client.get("/health").json() == {"status": "healthy"}
+
+
+def test_leaderboard_ttl_cache_and_invalidation(db, monkeypatch):
+    from app.services.leaderboard_service import (
+        leaderboard_service,
+        _GLOBAL_LB_CACHE,
+        invalidate_leaderboard_cache,
+    )
+
+    monkeypatch.setenv("TESTING", "0")
+    invalidate_leaderboard_cache()
+    try:
+        res1 = leaderboard_service.get_global_leaderboard(period="all")
+        assert _GLOBAL_LB_CACHE.get("all") is not None
+
+        # Second call must serve from memory cache without opening a DB session
+        def _fail_session():
+            raise AssertionError("DB should not be queried while leaderboard cache is warm!")
+
+        monkeypatch.setattr("app.services.leaderboard_service.SessionLocal", _fail_session)
+        res2 = leaderboard_service.get_global_leaderboard(period="all")
+        assert res2.total_participants == res1.total_participants
+
+        invalidate_leaderboard_cache()
+        assert _GLOBAL_LB_CACHE.get("all") is None
+    finally:
+        invalidate_leaderboard_cache()
+
+
+def test_ensure_performance_indexes_idempotent():
+    from sqlalchemy import create_engine, inspect
+    from app.database import Base
+    from app.main import _ensure_performance_indexes
+
+    eng = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(bind=eng)
+    _ensure_performance_indexes(eng)
+    _ensure_performance_indexes(eng)  # Second call must remain idempotent
+
+    insp = inspect(eng)
+    qs_indexes = {idx["name"] for idx in insp.get_indexes("quiz_sessions")}
+    assert "ix_quiz_sessions_user_status_submitted" in qs_indexes
+    assert "ix_quiz_sessions_status_submitted_qcount" in qs_indexes
+    qa_indexes = {idx["name"] for idx in insp.get_indexes("quiz_answers")}
+    assert "ix_quiz_answers_sq_correct" in qa_indexes
+    q_indexes = {idx["name"] for idx in insp.get_indexes("questions")}
+    assert "ix_questions_subject_topic_active" in q_indexes

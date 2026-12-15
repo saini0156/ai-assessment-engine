@@ -131,6 +131,33 @@ def _ensure_document_columns(engine) -> None:
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_documents_file_hash ON documents (file_hash)"))
 
 
+def _ensure_performance_indexes(engine) -> None:
+    """Idempotently create composite indexes for fast insights, mistake lookup, leaderboard, and question bank queries."""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    statements = []
+    if "quiz_sessions" in tables:
+        statements.extend([
+            "CREATE INDEX IF NOT EXISTS ix_quiz_sessions_user_status_submitted ON quiz_sessions (user_id, status, submitted_at)",
+            "CREATE INDEX IF NOT EXISTS ix_quiz_sessions_status_submitted_qcount ON quiz_sessions (status, total_questions, submitted_at)",
+        ])
+    if "quiz_answers" in tables:
+        statements.append(
+            "CREATE INDEX IF NOT EXISTS ix_quiz_answers_sq_correct ON quiz_answers (session_question_id, is_correct)"
+        )
+    if "questions" in tables:
+        statements.append(
+            "CREATE INDEX IF NOT EXISTS ix_questions_subject_topic_active ON questions (subject_id, topic_id, is_active, language)"
+        )
+    if not statements:
+        return
+    with engine.begin() as conn:
+        for stmt in statements:
+            conn.execute(text(stmt))
+
+
 def _bootstrap_db_background() -> None:
     """Initialize schema and seed defaults without blocking server port binding on cold starts."""
     from app.database import Base, engine, SessionLocal
@@ -140,6 +167,7 @@ def _bootstrap_db_background() -> None:
         Base.metadata.create_all(bind=engine)
         _ensure_user_columns(engine)
         _ensure_document_columns(engine)
+        _ensure_performance_indexes(engine)
         db = SessionLocal()
         seed_default_users(db)
     except Exception as e:

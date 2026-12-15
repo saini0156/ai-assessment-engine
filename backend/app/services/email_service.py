@@ -128,6 +128,10 @@ def _send_via_webhook(
         return False
 
 
+def _brand_name() -> str:
+    return (getattr(settings, "APP_NAME", "") or "KPNexora").strip() or "KPNexora"
+
+
 def _send_via_gmail_smtp(
     to_email: str,
     subject: str,
@@ -137,7 +141,7 @@ def _send_via_gmail_smtp(
     """Fallback delivery via Gmail SMTP when SMTP_EMAIL and SMTP_APP_PASSWORD are set."""
     msg = MIMEMultipart("alternative")
     msg["Subject"] = subject
-    msg["From"] = f"QuizPro AI <{settings.SMTP_EMAIL}>"
+    msg["From"] = f"{_brand_name()} <{settings.SMTP_EMAIL}>"
     msg["To"] = to_email
     if text_body:
         msg.attach(MIMEText(text_body, "plain", "utf-8"))
@@ -181,6 +185,8 @@ def _dispatch_email(
 
 def send_password_reset_email(to_email: str, token: str) -> bool:
     """Send password reset email with a time-limited reset link."""
+    brand = _brand_name()
+    safe_brand = html.escape(brand)
     base_url = settings.FRONTEND_URL.rstrip("/")
     reset_link = f"{base_url}/reset-password?token={quote(token, safe='')}"
     safe_link = html.escape(reset_link, quote=True)
@@ -193,7 +199,7 @@ def send_password_reset_email(to_email: str, token: str) -> bool:
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
     <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; border-radius: 12px 12px 0 0; text-align: center;">
-        <h1 style="color: white; margin: 0; font-size: 24px;">QuizPro AI</h1>
+        <h1 style="color: white; margin: 0; font-size: 24px;">{safe_brand}</h1>
     </div>
     <div style="background: #f9fafb; padding: 30px; border-radius: 0 0 12px 12px; border: 1px solid #e5e7eb; border-top: none;">
         <h2 style="color: #1f2937; margin-top: 0;">Password Reset Request</h2>
@@ -217,7 +223,7 @@ def send_password_reset_email(to_email: str, token: str) -> bool:
 </html>"""
 
     text_body = (
-        "Password Reset Request - QuizPro AI\n\n"
+        f"Password Reset Request - {brand}\n\n"
         "You requested to reset your password. Use this link to create a new password:\n\n"
         f"{reset_link}\n\n"
         "This link expires in 1 hour for security.\n"
@@ -225,7 +231,7 @@ def send_password_reset_email(to_email: str, token: str) -> bool:
     )
     return _dispatch_email(
         to_email=to_email,
-        subject="Reset Your Password - QuizPro AI",
+        subject=f"Reset Your Password - {brand}",
         html_body=html_body,
         text_body=text_body,
     )
@@ -233,6 +239,8 @@ def send_password_reset_email(to_email: str, token: str) -> bool:
 
 def send_admin_password_reset_email(to_email: str, new_password: str, admin_name: str) -> bool:
     """Send email when an administrator sets a temporary password for a user."""
+    brand = _brand_name()
+    safe_brand = html.escape(brand)
     safe_admin_name = html.escape(admin_name)
     safe_password = html.escape(new_password)
 
@@ -244,7 +252,7 @@ def send_admin_password_reset_email(to_email: str, new_password: str, admin_name
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
     <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; border-radius: 12px 12px 0 0; text-align: center;">
-        <h1 style="color: white; margin: 0; font-size: 24px;">QuizPro AI</h1>
+        <h1 style="color: white; margin: 0; font-size: 24px;">{safe_brand}</h1>
     </div>
     <div style="background: #f9fafb; padding: 30px; border-radius: 0 0 12px 12px; border: 1px solid #e5e7eb; border-top: none;">
         <h2 style="color: #1f2937; margin-top: 0;">Password Reset by Administrator</h2>
@@ -263,14 +271,14 @@ def send_admin_password_reset_email(to_email: str, new_password: str, admin_name
 </html>"""
 
     text_body = (
-        "Password Reset by Administrator - QuizPro AI\n\n"
+        f"Password Reset by Administrator - {brand}\n\n"
         f"An administrator ({admin_name}) has reset your password.\n\n"
         f"Your new temporary password: {new_password}\n\n"
         "Please log in immediately and change your password.\n"
     )
     return _dispatch_email(
         to_email=to_email,
-        subject="Your Password Has Been Reset by Admin - QuizPro AI",
+        subject=f"Your Password Has Been Reset by Admin - {brand}",
         html_body=html_body,
         text_body=text_body,
     )
@@ -278,6 +286,8 @@ def send_admin_password_reset_email(to_email: str, new_password: str, admin_name
 
 def send_welcome_email(to_email: str, full_name: str) -> bool:
     """Send welcome email on signup."""
+    brand = _brand_name()
+    safe_brand = html.escape(brand)
     safe_name = html.escape(full_name)
     dashboard_url = html.escape(f"{settings.FRONTEND_URL.rstrip('/')}/dashboard", quote=True)
 
@@ -289,11 +299,11 @@ def send_welcome_email(to_email: str, full_name: str) -> bool:
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
     <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 40px 30px; border-radius: 12px 12px 0 0; text-align: center;">
-        <h1 style="color: white; margin: 0; font-size: 28px;">Welcome to QuizPro AI!</h1>
+        <h1 style="color: white; margin: 0; font-size: 28px;">Welcome to {safe_brand}!</h1>
     </div>
     <div style="background: #f9fafb; padding: 30px; border-radius: 0 0 12px 12px; border: 1px solid #e5e7eb; border-top: none;">
         <p style="color: #1f2937; font-size: 18px;">Hi <strong>{safe_name}</strong>,</p>
-        <p style="color: #4b5563;">Thanks for joining QuizPro AI - your AI-powered assessment and quiz engine.</p>
+        <p style="color: #4b5563;">Thanks for joining {safe_brand} - your AI-powered assessment and quiz engine.</p>
         <div style="background: white; border-radius: 8px; padding: 20px; margin: 20px 0; border: 1px solid #e5e7eb;">
             <h3 style="color: #1f2937; margin-top: 0;">What you can do:</h3>
             <ul style="color: #4b5563; padding-left: 20px;">
@@ -314,13 +324,15 @@ def send_welcome_email(to_email: str, full_name: str) -> bool:
 
     return _dispatch_email(
         to_email=to_email,
-        subject="Welcome to QuizPro AI!",
+        subject=f"Welcome to {brand}!",
         html_body=html_body,
     )
 
 
 def send_email_change_verification_email(to_email: str, token: str, full_name: str = "") -> bool:
     """Send verification email when a user requests to update their email address."""
+    brand = _brand_name()
+    safe_brand = html.escape(brand)
     base_url = settings.FRONTEND_URL.rstrip("/")
     verify_link = f"{base_url}/verify-email?token={quote(token, safe='')}"
     safe_link = html.escape(verify_link, quote=True)
@@ -335,11 +347,11 @@ def send_email_change_verification_email(to_email: str, token: str, full_name: s
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
     <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; border-radius: 12px 12px 0 0; text-align: center;">
-        <h1 style="color: white; margin: 0; font-size: 24px;">QuizPro AI</h1>
+        <h1 style="color: white; margin: 0; font-size: 24px;">{safe_brand}</h1>
     </div>
     <div style="background: #f9fafb; padding: 30px; border-radius: 0 0 12px 12px; border: 1px solid #e5e7eb; border-top: none;">
         <h2 style="color: #1f2937; margin-top: 0;">Confirm Your New Email Address</h2>
-        <p style="color: #4b5563;">Hi <strong>{safe_name}</strong>, click below to confirm changing your QuizPro AI email address to this address:</p>
+        <p style="color: #4b5563;">Hi <strong>{safe_name}</strong>, click below to confirm changing your {safe_brand} email address to this address:</p>
         <div style="text-align: center; margin: 28px 0;">
             <a href="{safe_link}" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 14px 28px; border-radius: 8px; text-decoration: none; font-weight: 600; display: inline-block;">
                 Confirm New Email
@@ -356,14 +368,14 @@ def send_email_change_verification_email(to_email: str, token: str, full_name: s
 </html>"""
 
     text_body = (
-        "Confirm Your New Email Address - QuizPro AI\n\n"
+        f"Confirm Your New Email Address - {brand}\n\n"
         f"Verify using link: {verify_link}\n\n"
         f"Or use verification token: {token}\n\n"
         "Expires in 1 hour.\n"
     )
     return _dispatch_email(
         to_email=to_email,
-        subject="Verify Your New Email Address - QuizPro AI",
+        subject=f"Verify Your New Email Address - {brand}",
         html_body=html_body,
         text_body=text_body,
     )

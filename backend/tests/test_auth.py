@@ -379,7 +379,7 @@ def test_email_service_resend_payload_and_html_escaping(monkeypatch):
 
     monkeypatch.delenv("TESTING", raising=False)
     monkeypatch.setattr(settings, "RESEND_API_KEY", "re_test_key_123")
-    monkeypatch.setattr(settings, "EMAIL_FROM", "QuizPro AI <onboarding@resend.dev>")
+    monkeypatch.setattr(settings, "EMAIL_FROM", "KPNexora <onboarding@resend.dev>")
     monkeypatch.setattr(settings, "FRONTEND_URL", "http://localhost:3000/")
     monkeypatch.setattr(settings, "EMAIL_DEV_PRINT_ONLY", False)
 
@@ -401,11 +401,15 @@ def test_email_service_resend_payload_and_html_escaping(monkeypatch):
     assert calls[0]["url"] == "https://api.resend.com/emails"
     assert calls[0]["headers"]["Authorization"] == "Bearer re_test_key_123"
     assert calls[0]["json"]["to"] == ["student@gmail.com"]
+    assert "KPNexora" in calls[0]["json"]["subject"]
+    assert "KPNexora" in calls[0]["json"]["html"]
+    assert "QuizPro AI" not in calls[0]["json"]["html"]
     assert "http://localhost:3000/reset-password?token=tok%2B1%2F2" in calls[0]["json"]["html"]
     assert "//reset-password" not in calls[0]["json"]["html"]
 
     assert send_welcome_email("student@gmail.com", "<script>alert(1)</script>") is True
     assert len(calls) == 2
+    assert "KPNexora" in calls[1]["json"]["subject"]
     assert "<script>" not in calls[1]["json"]["html"]
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in calls[1]["json"]["html"]
 

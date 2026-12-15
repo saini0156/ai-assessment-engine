@@ -138,6 +138,42 @@ class QuizConfigResponse(BaseModel):
     max_ai_questions: int = 60
 
 
+class FixMistakesRequest(BaseModel):
+    subject: Optional[str] = Field(None, max_length=100, description="Optional subject filter")
+    topic: Optional[str] = Field(None, max_length=150, description="Optional topic filter")
+    count: int = Field(10, ge=1, le=30, description="Number of missed questions to practice (1-30)")
+    language: Optional[str] = Field("Auto", max_length=40, description="Optional language filter")
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def validate_fix_language(cls, v: Any) -> str:
+        if v is None:
+            return "Auto"
+        return sanitize_language_name(str(v), allow_auto=True)
+
+
+class TopicMasteryItem(BaseModel):
+    subject: str
+    topic: str
+    attempts: int
+    correct_count: int
+    wrong_count: int
+    accuracy_pct: float
+
+
+class StudentInsightsResponse(BaseModel):
+    current_streak_days: int
+    longest_streak_days: int
+    total_xp: int
+    tier: str
+    total_quizzes: int
+    total_questions_answered: int
+    overall_accuracy_pct: float
+    mistake_bank_count: int
+    weak_topics: List[TopicMasteryItem]
+    strong_topics: List[TopicMasteryItem]
+
+
 # Server-side Internal Model (Hidden from student for Zero-Leak security)
 class InternalQuestion(BaseModel):
     id: str
