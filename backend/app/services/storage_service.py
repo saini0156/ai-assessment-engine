@@ -12,6 +12,7 @@ logger = logging.getLogger(__name__)
 
 _STORAGE_TIMEOUT_SECONDS = 30.0
 CLOUD_PATH_PREFIX = "syllabi/"
+CLOUD_PATH_PREFIXES = ("syllabi/", "private/")
 
 
 def _slugify_segment(value: str, fallback: str = "subject", max_len: int = 40) -> str:
@@ -60,14 +61,22 @@ class SupabaseStorageService:
     @staticmethod
     def is_cloud_path(storage_path: Optional[str]) -> bool:
         """Return True if storage_path refers to an object key in cloud storage rather than legacy 'uploads/...'."""
-        return bool(storage_path and storage_path.startswith(CLOUD_PATH_PREFIX))
+        return bool(storage_path and storage_path.startswith(CLOUD_PATH_PREFIXES))
 
     @staticmethod
-    def build_object_key(subject_name: str, file_hash: Optional[str], filename: Optional[str]) -> str:
-        """Build a deterministic, traversal-safe Supabase object key grouped by subject and SHA-256 prefix."""
+    def build_object_key(
+        subject_name: str,
+        file_hash: Optional[str],
+        filename: Optional[str],
+        owner_user_id: Optional[str] = None,
+    ) -> str:
+        """Build a deterministic, traversal-safe Supabase object key grouped by visibility, subject, and SHA-256."""
         subject_slug = _slugify_segment(subject_name)
         safe_name = _sanitize_filename(filename)
         hash_prefix = (file_hash or "nohash")[:16]
+        if owner_user_id:
+            owner_slug = _slugify_segment(owner_user_id, fallback="user", max_len=48)
+            return f"private/{owner_slug}/{subject_slug}/{hash_prefix}_{safe_name}"
         return f"{CLOUD_PATH_PREFIX}{subject_slug}/{hash_prefix}_{safe_name}"
 
     def _auth_headers(self, content_type: Optional[str] = None, upsert: bool = False) -> dict:

@@ -21,7 +21,6 @@ class Subject(Base):
     name: Mapped[str] = mapped_column(
         String(150),
         nullable=False,
-        unique=True,
         index=True,
     )
 
@@ -34,6 +33,7 @@ class Subject(Base):
         String(36),
         ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
+        index=True,
     )
 
     # Controls student visibility
@@ -41,6 +41,14 @@ class Subject(Base):
         Boolean,
         nullable=False,
         default=False,
+    )
+
+    # True for student personal private uploads (visible only to created_by)
+    is_private: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        index=True,
     )
 
     # Soft delete: deactivate without deleting historical data

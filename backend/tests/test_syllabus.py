@@ -468,3 +468,105 @@ def test_syllabus_cloud_upload_list_signed_download_and_delete(client, db, monke
     assert del_res.status_code == 200
     assert del_res.json()["cloud_object_deleted"] is True
     assert deleted_keys == [storage_path]
+
+
+def test_private_student_upload_isolation_and_free_trial_anti_abuse(client, db, monkeypatch):
+    """Private student PDFs isolate per-user subjects/notes/docs and enforce 1 free upload per phone+email hash."""
+    from app.services.storage_service import storage_service
+
+    base_tag = uuid.uuid4().hex[:6]
+    email_a = f"stud.a{base_tag}@gmail.com"
+    pw = "StudentPass2026!"
+    signup_a = client.post(
+        "/api/v1/auth/signup",
+        json={"full_name": "Student Alpha", "email": email_a, "password": pw},
+    )
+    assert signup_a.status_code == 201
+    headers_a = {"Authorization": f"Bearer {signup_a.json()['access_token']}"}
+
+    headers_b = _make_auth_header(db, "student")
+    shared_subj = f"PrivatePhysics_{base_tag}"
+
+    monkeypatch.setattr(storage_service, "is_configured", lambda: True)
+    monkeypatch.setattr(storage_service, "upload_bytes", lambda key, content, content_type="text/plain": key)
+    monkeypatch.setattr(storage_service, "delete_object", lambda key: True)
+
+    # 1. Quota starts free, requires phone on upload
+    q0 = client.get("/api/v1/syllabus/upload-quota", headers=headers_a)
+    assert q0.status_code == 200
+    assert q0.json()["can_upload_free"] is True
+    assert q0.json()["has_phone"] is False
+
+    no_phone_res = client.post(
+        "/api/v1/syllabus/upload-my-pdf",
+        headers=headers_a,
+        data={"subject": shared_subj},
+        files={"file": ("alpha.txt", io.BytesIO(b"Unit 1: Alpha secret wave equations"), "text/plain")},
+    )
+    assert no_phone_res.status_code == 400
+
+    # 2. Student A uploads 1st free private PDF with +91 phone -> saved under private/ prefix
+    res_a = client.post(
+        "/api/v1/syllabus/upload-my-pdf",
+        headers=headers_a,
+        data={"subject": shared_subj, "phone": "+91 98765-43210"},
+        files={"file": ("alpha.txt", io.BytesIO(b"Unit 1: Alpha secret wave equations"), "text/plain")},
+    )
+    assert res_a.status_code == 200
+    body_a = res_a.json()
+    doc_a = body_a["document_id"]
+    assert body_a["is_private"] is True
+    assert body_a["storage_path"].startswith("private/")
+
+    # 3. Strict visibility isolation: Student A sees it; Student B and Guest do NOT!
+    subjs_a = client.get("/api/v1/syllabus/subjects", headers=headers_a).json()
+    assert any(s["name"] == shared_subj and s["is_private"] is True for s in subjs_a)
+    subjs_b = client.get("/api/v1/syllabus/subjects", headers=headers_b).json()
+    assert not any(s["name"] == shared_subj for s in subjs_b)
+    subjs_guest = client.get("/api/v1/syllabus/subjects").json()
+    assert not any(s["name"] == shared_subj for s in subjs_guest)
+
+    assert len(client.get("/api/v1/syllabus/my-documents", headers=headers_a).json()) == 1
+    assert len(client.get("/api/v1/syllabus/my-documents", headers=headers_b).json()) == 0
+    assert client.get(f"/api/v1/syllabus/documents/{doc_a}/download-url", headers=headers_b).status_code == 403
+    assert client.delete(f"/api/v1/syllabus/documents/{doc_a}", headers=headers_b).status_code == 403
+
+    # 4. Student B can ALSO create a private subject with the exact same name using their own phone (no collision!)
+    res_b = client.post(
+        "/api/v1/syllabus/upload-my-pdf",
+        headers=headers_b,
+        data={"subject": shared_subj, "phone": "9988776655"},
+        files={"file": ("beta.txt", io.BytesIO(b"Unit 1: Beta quantum mechanics"), "text/plain")},
+    )
+    assert res_b.status_code == 200
+    assert res_b.json()["document_id"] != doc_a
+
+    # 5. Student A deletes their 1st PDF and tries uploading a 2nd -> blocked with 402 Payment Required!
+    assert client.delete(f"/api/v1/syllabus/documents/{doc_a}", headers=headers_a).status_code == 200
+    q_used = client.get("/api/v1/syllabus/upload-quota", headers=headers_a).json()
+    assert q_used["can_upload_free"] is False
+    assert q_used["free_upload_used"] is True
+
+    second_try = client.post(
+        "/api/v1/syllabus/upload-my-pdf",
+        headers=headers_a,
+        data={"subject": shared_subj, "phone": "9876543210"},
+        files={"file": ("alpha2.txt", io.BytesIO(b"Unit 2: Second free attempt"), "text/plain")},
+    )
+    assert second_try.status_code == 402
+
+    # 6. Deleting account & recreating with SAME phone OR Gmail dot/+alias STILL stays blocked (402)!
+    assert client.delete("/api/v1/auth/me", headers=headers_a).status_code == 200
+    signup_clone = client.post(
+        "/api/v1/auth/signup",
+        json={"full_name": "Clone", "email": f"studa{base_tag}+free2@gmail.com", "password": pw},
+    )
+    assert signup_clone.status_code == 201
+    clone_headers = {"Authorization": f"Bearer {signup_clone.json()['access_token']}"}
+    clone_try = client.post(
+        "/api/v1/syllabus/upload-my-pdf",
+        headers=clone_headers,
+        data={"subject": "NewSubj", "phone": "9876543210"},
+        files={"file": ("clone.txt", io.BytesIO(b"Unit 1: Clone cheat attempt"), "text/plain")},
+    )
+    assert clone_try.status_code == 402

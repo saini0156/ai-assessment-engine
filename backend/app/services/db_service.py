@@ -22,6 +22,7 @@ from app.models.quiz_session_question import QuizSessionQuestion
 from app.models.quiz_answer import QuizAnswer
 from app.models.feedback import Feedback
 from app.models.curriculum_translation import CurriculumTranslation
+from app.models.free_trial_claim import FreeTrialClaim
 from app.models.schemas import InternalQuizSession, QuestionReview, InternalQuestion, sanitize_language_name
 
 logger = logging.getLogger(__name__)
@@ -108,6 +109,38 @@ _TRANSLATION_LOCKS: Dict[str, threading.Lock] = {}
 _SYNTHETIC_FULL_SYLLABUS_TOPICS = {"full syllabus", "all topics", "all", "entire syllabus"}
 
 
+def normalize_phone_digits(raw_phone: Optional[str]) -> str:
+    """Normalize mobile number to canonical digits (strips +91 prefix when 12 digits) for trial tracking."""
+    import re
+
+    digits = re.sub(r"\D+", "", raw_phone or "")
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    elif len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    if len(digits) < 10 or len(digits) > 15:
+        raise ValueError("Please provide a valid mobile number (10 to 15 digits).")
+    return digits
+
+
+def canonicalize_email(raw_email: str) -> str:
+    """Canonicalize email to block Gmail dot/+tag aliases on free-trial claims."""
+    cleaned = (raw_email or "").strip().lower()
+    if "@" not in cleaned:
+        return cleaned
+    local, domain = cleaned.split("@", 1)
+    if domain in ("gmail.com", "googlemail.com"):
+        local = local.split("+", 1)[0].replace(".", "")
+        domain = "gmail.com"
+    else:
+        local = local.split("+", 1)[0]
+    return f"{local}@{domain}"
+
+
+def hash_trial_identifier(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
 def _is_synthetic_topic_name(name: Optional[str]) -> bool:
     """Return True if topic name is a virtual Full Syllabus selector rather than a real syllabus unit."""
     return (name or "").strip().lower() in _SYNTHETIC_FULL_SYLLABUS_TOPICS
@@ -185,15 +218,74 @@ class DatabaseService:
         return user
 
     @staticmethod
-    def get_or_create_subject(db, subject_name: str, user_id: str) -> Subject:
-        subject = db.query(Subject).filter_by(name=subject_name).first()
+    def _resolve_accessible_subject(
+        db,
+        subject_name: str,
+        user_id: Optional[str] = None,
+        prefer_private: bool = True,
+    ) -> Optional[Subject]:
+        """Resolve a subject visible to user_id (own private first if prefer_private, else public)."""
+        clean = (subject_name or "").strip().lower()
+        if not clean:
+            return None
+        if user_id and prefer_private:
+            priv = (
+                db.query(Subject)
+                .filter(
+                    Subject.is_active == True,
+                    Subject.is_private == True,
+                    Subject.created_by == user_id,
+                    func.lower(Subject.name) == clean,
+                )
+                .first()
+            )
+            if priv:
+                return priv
+        return (
+            db.query(Subject)
+            .filter(
+                Subject.is_active == True,
+                Subject.is_private == False,
+                func.lower(Subject.name) == clean,
+            )
+            .first()
+        )
+
+    @staticmethod
+    def get_or_create_subject(
+        db,
+        subject_name: str,
+        user_id: str,
+        is_private: bool = False,
+    ) -> Subject:
+        clean = (subject_name or "").strip().lower()
+        if is_private:
+            subject = (
+                db.query(Subject)
+                .filter(
+                    func.lower(Subject.name) == clean,
+                    Subject.is_private == True,
+                    Subject.created_by == user_id,
+                )
+                .first()
+            )
+        else:
+            subject = (
+                db.query(Subject)
+                .filter(
+                    func.lower(Subject.name) == clean,
+                    Subject.is_private == False,
+                )
+                .first()
+            )
         if not subject:
             subject = Subject(
                 id=str(uuid.uuid4()),
-                name=subject_name,
-                description=f"Curriculum subject for {subject_name}",
+                name=subject_name.strip(),
+                description=f"Curriculum subject for {subject_name.strip()}",
                 created_by=user_id,
-                is_published=True
+                is_published=not is_private,
+                is_private=is_private,
             )
             db.add(subject)
             db.flush()
@@ -229,6 +321,7 @@ class DatabaseService:
         file_hash: Optional[str] = None,
         uploaded_by_user_id: Optional[str] = None,
         content_type: str = "application/pdf",
+        is_private: bool = False,
     ) -> Optional[str]:
         """
         Permanently persists uploaded syllabus metadata, deduplicated text chunks, and extracted topics.
@@ -243,7 +336,7 @@ class DatabaseService:
             )
             if not user:
                 user = self.get_or_create_demo_user(db)
-            subject = self.get_or_create_subject(db, subject_name, user.id)
+            subject = self.get_or_create_subject(db, subject_name, user.id, is_private=is_private)
 
             computed_size = file_size_bytes or (len(file_bytes) if file_bytes else 1024)
             computed_hash = file_hash or (
@@ -385,26 +478,35 @@ class DatabaseService:
         finally:
             db.close()
 
-    def get_notes_for_topic(self, subject_name: str, topic_name: str) -> str:
+    def get_notes_for_topic(
+        self,
+        subject_name: str,
+        topic_name: str,
+        user_id: Optional[str] = None,
+    ) -> str:
         """
-        Retrieves note chunks grounded in the requested topic for that subject.
-        Uses a short TTL cache and batched DB queries to minimize remote round-trips.
+        Retrieves note chunks grounded in the requested topic for an accessible subject.
+        Private subjects are scoped strictly to their owner user_id (cache + DB).
         """
-        cache_key = ((subject_name or "").strip().lower(), (topic_name or "").strip().lower())
+        cache_key = (user_id or "public", (subject_name or "").strip().lower(), (topic_name or "").strip().lower())
         cached = _NOTES_CACHE.get(cache_key)
         if cached is not None:
             return cached
 
         db = SessionLocal()
         try:
+            subj = self._resolve_accessible_subject(db, subject_name, user_id=user_id)
+            if not subj:
+                _NOTES_CACHE.set(cache_key, "")
+                return ""
+
             row = (
                 db.query(Document.id, Topic.summary)
-                .join(Subject, Document.subject_id == Subject.id)
                 .outerjoin(
                     Topic,
-                    (Topic.subject_id == Subject.id) & (Topic.name == topic_name),
+                    (Topic.subject_id == subj.id) & (Topic.name == topic_name),
                 )
-                .filter(Subject.name == subject_name, Document.is_active == True)
+                .filter(Document.subject_id == subj.id, Document.is_active == True)
                 .order_by(Document.created_at.desc())
                 .first()
             )
@@ -452,13 +554,17 @@ class DatabaseService:
         finally:
             db.close()
 
-    def get_all_topics_for_subject(self, subject_name: str) -> List[Dict[str, Any]]:
+    def get_all_topics_for_subject(
+        self,
+        subject_name: str,
+        user_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         """
-        Retrieves all topics for a given subject to support Full Syllabus sharding.
+        Retrieves all topics for an accessible subject (public or owner's private) to support Full Syllabus sharding.
         """
         db = SessionLocal()
         try:
-            subject = db.query(Subject).filter_by(name=subject_name).first()
+            subject = self._resolve_accessible_subject(db, subject_name, user_id=user_id)
             if not subject:
                 return []
             topics = db.query(Topic).filter_by(subject_id=subject.id, is_active=True).all()
@@ -478,43 +584,63 @@ class DatabaseService:
         finally:
             db.close()
 
-    def get_all_subjects(self, language: Optional[str] = None) -> List[Dict[str, Any]]:
+    def get_all_subjects(
+        self,
+        language: Optional[str] = None,
+        user_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         """
-        Retrieves all persistent subjects and topics, optionally localized using
-        PostgreSQL-persisted translations + RAM TTL cache (canonical names stay unchanged).
+        Retrieves persistent public subjects (globally cached) plus optional user's private subjects
+        (never shared across users), optionally localized using cached translations.
         """
-        base_subjects = self._get_canonical_subjects()
+        public_base = self._get_canonical_subjects()
+        private_base = self._get_private_subjects_for_user(user_id) if user_id else []
+
         if not language:
-            return base_subjects
+            return public_base + private_base
 
         clean_lang = sanitize_language_name(language, allow_auto=True)
         lang_key = clean_lang.strip().lower()
         if lang_key in ("auto", "english", ""):
-            return base_subjects
+            return public_base + private_base
 
-        cached = _TRANSLATED_SUBJECTS_CACHE.get(lang_key)
-        if cached is not None:
-            return cached
+        cached_pub = _TRANSLATED_SUBJECTS_CACHE.get(lang_key)
+        if cached_pub is not None:
+            localized_pub = cached_pub
+        else:
+            with _get_translation_lock(lang_key):
+                cached_pub = _TRANSLATED_SUBJECTS_CACHE.get(lang_key)
+                if cached_pub is not None:
+                    localized_pub = cached_pub
+                else:
+                    localized_pub, all_resolved = self._localize_subjects(public_base, clean_lang, lang_key)
+                    if all_resolved:
+                        _TRANSLATED_SUBJECTS_CACHE.set(lang_key, localized_pub)
 
-        with _get_translation_lock(lang_key):
-            cached = _TRANSLATED_SUBJECTS_CACHE.get(lang_key)
-            if cached is not None:
-                return cached
-            localized, all_resolved = self._localize_subjects(base_subjects, clean_lang, lang_key)
-            if all_resolved:
-                _TRANSLATED_SUBJECTS_CACHE.set(lang_key, localized)
-            return localized
+        if not private_base:
+            return localized_pub
+        localized_priv, _ = self._localize_subjects(private_base, clean_lang, lang_key)
+        return localized_pub + localized_priv
 
     def _get_canonical_subjects(self) -> List[Dict[str, Any]]:
-        """Fetch raw subjects and topics from PostgreSQL in 2 flat queries + short TTL cache."""
+        """Fetch raw public subjects and topics from PostgreSQL in 2 flat queries + short TTL cache."""
         cached = _SUBJECTS_CACHE.get("all_subjects")
         if cached is not None:
             return cached
 
         db = SessionLocal()
         try:
-            subjects = db.query(Subject).filter(Subject.is_active == True).all()
-            topics = db.query(Topic).filter(Topic.is_active == True).all()
+            subjects = (
+                db.query(Subject)
+                .filter(Subject.is_active == True, Subject.is_private == False)
+                .all()
+            )
+            subj_ids = [s.id for s in subjects]
+            topics = (
+                db.query(Topic).filter(Topic.is_active == True, Topic.subject_id.in_(subj_ids)).all()
+                if subj_ids
+                else []
+            )
             topics_by_subject: Dict[str, List[Topic]] = {}
             for t in topics:
                 if _is_synthetic_topic_name(t.name):
@@ -526,6 +652,7 @@ class DatabaseService:
                     "id": s.id,
                     "name": s.name,
                     "display_name": s.name,
+                    "is_private": False,
                     "topics": [
                         {
                             "id": t.id,
@@ -544,6 +671,60 @@ class DatabaseService:
             return output
         except Exception as e:
             logger.error(f"Failed to fetch subjects from DB: {e}", exc_info=True)
+            return []
+        finally:
+            db.close()
+
+    def _get_private_subjects_for_user(self, user_id: str) -> List[Dict[str, Any]]:
+        """Fetch private subjects belonging strictly to user_id (never shared in global cache)."""
+        if not user_id:
+            return []
+        db = SessionLocal()
+        try:
+            subjects = (
+                db.query(Subject)
+                .filter(
+                    Subject.is_active == True,
+                    Subject.is_private == True,
+                    Subject.created_by == user_id,
+                )
+                .order_by(Subject.created_at.desc())
+                .all()
+            )
+            if not subjects:
+                return []
+            subj_ids = [s.id for s in subjects]
+            topics = (
+                db.query(Topic).filter(Topic.is_active == True, Topic.subject_id.in_(subj_ids)).all()
+            )
+            topics_by_subject: Dict[str, List[Topic]] = {}
+            for t in topics:
+                if _is_synthetic_topic_name(t.name):
+                    continue
+                topics_by_subject.setdefault(t.subject_id, []).append(t)
+
+            return [
+                {
+                    "id": s.id,
+                    "name": s.name,
+                    "display_name": s.name,
+                    "is_private": True,
+                    "topics": [
+                        {
+                            "id": t.id,
+                            "name": t.name,
+                            "display_name": t.name,
+                            "subtopics": t.subtopics or [],
+                            "summary": t.summary,
+                            "display_summary": t.summary,
+                        }
+                        for t in topics_by_subject.get(s.id, [])
+                    ],
+                }
+                for s in subjects
+            ]
+        except Exception as e:
+            logger.warning("Failed to fetch private subjects for '%s': %s", user_id, e)
             return []
         finally:
             db.close()
@@ -654,6 +835,7 @@ class DatabaseService:
                     "id": s["id"],
                     "name": s["name"],
                     "display_name": s_display,
+                    "is_private": bool(s.get("is_private", False)),
                     "language": clean_lang,
                     "topics": localized_topics,
                 })
@@ -682,10 +864,14 @@ class DatabaseService:
                 user = db.query(User).filter_by(id=user_id).first()
             if not user:
                 user = self.get_or_create_demo_user(db)
-            subject = db.query(Subject).filter_by(name=internal_session.subject).first()
+            subject = self._resolve_accessible_subject(
+                db,
+                internal_session.subject,
+                user_id=user.id if user_id else None,
+            )
             created_curriculum = False
             if not subject:
-                subject = self.get_or_create_subject(db, internal_session.subject, user.id)
+                subject = self.get_or_create_subject(db, internal_session.subject, user.id, is_private=False)
                 created_curriculum = True
 
             is_full = bool(getattr(internal_session, "is_full_syllabus", False)) or _is_synthetic_topic_name(
@@ -1092,16 +1278,19 @@ class DatabaseService:
             if diff not in ["easy", "medium", "hard"]:
                 diff = "medium"
 
+            accessible_subj = self._resolve_accessible_subject(db, subject_name, user_id=user_id)
+            if not accessible_subj:
+                return []
+
             seen_ids = set()
             seen_texts = set()
             if user_id:
                 seen_rows = (
                     db.query(QuizSessionQuestion.question_id, QuizSessionQuestion.question_text_snapshot)
                     .join(QuizSession, QuizSessionQuestion.session_id == QuizSession.id)
-                    .join(Subject, QuizSession.subject_id == Subject.id)
                     .filter(
                         QuizSession.user_id == user_id,
-                        func.lower(Subject.name) == subject_name.strip().lower(),
+                        QuizSession.subject_id == accessible_subj.id,
                     )
                     .order_by(QuizSession.started_at.desc())
                     .limit(500)
@@ -1115,10 +1304,9 @@ class DatabaseService:
 
             query = (
                 db.query(Question)
-                .join(Subject, Question.subject_id == Subject.id)
                 .join(Topic, Question.topic_id == Topic.id)
                 .filter(
-                    func.lower(Subject.name) == subject_name.strip().lower(),
+                    Question.subject_id == accessible_subj.id,
                     func.lower(Topic.name) == topic_name.strip().lower(),
                     Question.difficulty == diff,
                     Question.is_active == True,
@@ -1203,18 +1391,21 @@ class DatabaseService:
         subject_name: str,
         topic_name: str,
         limit: int = 15,
+        user_id: Optional[str] = None,
     ) -> List[str]:
         """
-        Retrieves the most recent question texts for a subject and topic in a single JOIN query.
+        Retrieves the most recent question texts for an accessible subject and topic in a single JOIN query.
         """
         db = SessionLocal()
         try:
+            accessible_subj = self._resolve_accessible_subject(db, subject_name, user_id=user_id)
+            if not accessible_subj:
+                return []
             rows = (
                 db.query(Question.question_text)
-                .join(Subject, Question.subject_id == Subject.id)
                 .join(Topic, Question.topic_id == Topic.id)
                 .filter(
-                    func.lower(Subject.name) == subject_name.strip().lower(),
+                    Question.subject_id == accessible_subj.id,
                     func.lower(Topic.name) == topic_name.strip().lower(),
                 )
                 .order_by(Question.created_at.desc())
@@ -1576,6 +1767,11 @@ class DatabaseService:
             {Feedback.user_id: None},
             synchronize_session=False,
         )
+        # Preserve anti-abuse trial claim hashes permanently while detaching deleted user_id
+        db.query(FreeTrialClaim).filter(FreeTrialClaim.user_id == target.id).update(
+            {FreeTrialClaim.user_id: None},
+            synchronize_session=False,
+        )
 
         session_ids = [
             row[0]
@@ -1870,22 +2066,31 @@ class DatabaseService:
         finally:
             db.close()
 
-    def get_existing_document_storage_path(self, subject_name: str, file_hash: str) -> Optional[str]:
-        """Return storage_path if an active document with matching subject + file_hash already exists."""
+    def get_existing_document_storage_path(
+        self,
+        subject_name: str,
+        file_hash: str,
+        is_private: bool = False,
+        owner_user_id: Optional[str] = None,
+    ) -> Optional[str]:
+        """Return storage_path if an active document with matching scoped subject + file_hash already exists."""
         if not subject_name or not file_hash:
             return None
         db = SessionLocal()
         try:
-            row = (
+            query = (
                 db.query(Document.storage_path)
                 .join(Subject, Document.subject_id == Subject.id)
                 .filter(
-                    Subject.name == subject_name,
+                    func.lower(Subject.name) == subject_name.strip().lower(),
+                    Subject.is_private == is_private,
                     Document.file_hash == file_hash,
                     Document.is_active == True,
                 )
-                .first()
             )
+            if is_private and owner_user_id:
+                query = query.filter(Subject.created_by == owner_user_id)
+            row = query.first()
             return row[0] if row else None
         except Exception as e:
             logger.warning("Failed to check existing document storage path: %s", e)
@@ -1893,23 +2098,31 @@ class DatabaseService:
         finally:
             db.close()
 
-    def list_documents(self, subject_name: Optional[str] = None) -> List[Dict[str, Any]]:
-        """List stored syllabus documents with subject names and storage locations."""
+    def list_documents(
+        self,
+        subject_name: Optional[str] = None,
+        uploaded_by: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """List stored syllabus documents with subject names, ownership, and storage locations."""
         db = SessionLocal()
         try:
             query = (
-                db.query(Document, Subject.name)
+                db.query(Document, Subject.name, Subject.is_private)
                 .join(Subject, Document.subject_id == Subject.id)
                 .filter(Document.is_active == True)
             )
             if subject_name and subject_name.strip():
-                query = query.filter(Subject.name == subject_name.strip())
+                query = query.filter(func.lower(Subject.name) == subject_name.strip().lower())
+            if uploaded_by:
+                query = query.filter(Document.uploaded_by == uploaded_by)
             rows = query.order_by(Document.created_at.desc()).all()
             return [
                 {
                     "id": str(doc.id),
                     "subject_id": str(doc.subject_id),
                     "subject_name": subj_name,
+                    "is_private": bool(is_priv),
+                    "uploaded_by": str(doc.uploaded_by),
                     "original_filename": doc.original_filename,
                     "content_type": doc.content_type,
                     "file_size_bytes": int(doc.file_size_bytes or 0),
@@ -1917,12 +2130,12 @@ class DatabaseService:
                     "storage_path": doc.storage_path,
                     "storage_provider": (
                         "supabase"
-                        if (doc.storage_path or "").startswith("syllabi/")
+                        if (doc.storage_path or "").startswith(("syllabi/", "private/"))
                         else "local_metadata_only"
                     ),
                     "created_at": doc.created_at.isoformat() if doc.created_at else None,
                 }
-                for doc, subj_name in rows
+                for doc, subj_name, is_priv in rows
             ]
         except Exception as e:
             logger.error("Failed to list syllabus documents: %s", e, exc_info=True)
@@ -1931,15 +2144,23 @@ class DatabaseService:
             db.close()
 
     def get_document_by_id(self, document_id: str) -> Optional[Dict[str, Any]]:
-        """Return document metadata by ID or None if not found."""
+        """Return document metadata including ownership and privacy flag, or None if not found."""
         db = SessionLocal()
         try:
-            doc = db.query(Document).filter(Document.id == document_id).first()
-            if not doc:
+            row = (
+                db.query(Document, Subject.is_private)
+                .join(Subject, Document.subject_id == Subject.id)
+                .filter(Document.id == document_id)
+                .first()
+            )
+            if not row:
                 return None
+            doc, is_priv = row
             return {
                 "id": str(doc.id),
                 "subject_id": str(doc.subject_id),
+                "uploaded_by": str(doc.uploaded_by),
+                "subject_is_private": bool(is_priv),
                 "original_filename": doc.original_filename,
                 "content_type": doc.content_type,
                 "file_size_bytes": int(doc.file_size_bytes or 0),
@@ -1954,7 +2175,7 @@ class DatabaseService:
             db.close()
 
     def delete_document(self, document_id: str) -> Optional[Dict[str, Any]]:
-        """Delete a Document and explicitly purge its DocumentChunks & session document links."""
+        """Delete a Document, purge its DocumentChunks, and hide empty private subjects cleanly."""
         from app.models.quiz_session_document import QuizSessionDocument
 
         db = SessionLocal()
@@ -1969,6 +2190,7 @@ class DatabaseService:
                 "original_filename": doc.original_filename,
                 "storage_path": doc.storage_path,
             }
+            subj_id = doc.subject_id
             chunks_deleted = (
                 db.query(DocumentChunk)
                 .filter(DocumentChunk.document_id == doc.id)
@@ -1978,6 +2200,18 @@ class DatabaseService:
                 synchronize_session=False
             )
             db.delete(doc)
+            db.flush()
+
+            subj = db.query(Subject).filter(Subject.id == subj_id).first()
+            if subj and subj.is_private:
+                remaining = (
+                    db.query(Document.id)
+                    .filter(Document.subject_id == subj.id, Document.is_active == True)
+                    .count()
+                )
+                if remaining == 0:
+                    subj.is_active = False
+
             db.commit()
             invalidate_curriculum_cache()
             meta["chunks_deleted"] = int(chunks_deleted)
@@ -1986,6 +2220,189 @@ class DatabaseService:
             db.rollback()
             logger.error("Failed to delete document '%s': %s", document_id, e, exc_info=True)
             return None
+        finally:
+            db.close()
+
+    def get_student_upload_quota(self, user_id: str) -> Dict[str, Any]:
+        """Return whether the user can claim their 1 free personal PDF upload (₹0 anti-abuse guard)."""
+        db = SessionLocal()
+        try:
+            user = db.query(User).filter_by(id=user_id).first()
+            if not user:
+                return {
+                    "can_upload_free": False,
+                    "free_upload_used": True,
+                    "has_phone": False,
+                    "is_admin": False,
+                    "private_documents_count": 0,
+                    "reason": "Account not found.",
+                }
+
+            priv_docs = (
+                db.query(Document.id)
+                .join(Subject, Document.subject_id == Subject.id)
+                .filter(Document.uploaded_by == user.id, Subject.is_private == True, Document.is_active == True)
+                .count()
+            )
+            if user.role == "admin":
+                return {
+                    "can_upload_free": True,
+                    "free_upload_used": False,
+                    "has_phone": bool(user.phone),
+                    "is_admin": True,
+                    "private_documents_count": int(priv_docs),
+                    "reason": "Admin accounts have unlimited syllabus uploads.",
+                }
+
+            email_hash = hash_trial_identifier(canonicalize_email(user.email))
+            has_valid_phone = False
+            phone_hash = None
+            if user.phone:
+                try:
+                    phone_hash = hash_trial_identifier(normalize_phone_digits(user.phone))
+                    has_valid_phone = True
+                except ValueError:
+                    has_valid_phone = False
+
+            claim_filters = [FreeTrialClaim.canonical_email_hash == email_hash]
+            if phone_hash:
+                claim_filters.append(FreeTrialClaim.phone_hash == phone_hash)
+            existing_claim = db.query(FreeTrialClaim.id).filter(or_(*claim_filters)).first()
+
+            if existing_claim:
+                return {
+                    "can_upload_free": False,
+                    "free_upload_used": True,
+                    "has_phone": has_valid_phone,
+                    "is_admin": False,
+                    "private_documents_count": int(priv_docs),
+                    "reason": "You have already used your 1 free PDF upload. Please subscribe to upload more PDFs.",
+                }
+
+            return {
+                "can_upload_free": True,
+                "free_upload_used": False,
+                "has_phone": has_valid_phone,
+                "is_admin": False,
+                "private_documents_count": int(priv_docs),
+                "reason": (
+                    "1 free PDF upload available."
+                    if has_valid_phone
+                    else "Add a valid 10-digit mobile number to claim your 1 free PDF upload."
+                ),
+            }
+        finally:
+            db.close()
+
+    def check_and_prepare_free_upload(
+        self,
+        user_id: str,
+        phone_input: Optional[str] = None,
+    ) -> Optional[Dict[str, str]]:
+        """
+        Validate mobile number + canonical email against FreeTrialClaim before permitting a student PDF upload.
+        Returns trial hashes for non-admin users, or None for admin accounts.
+        """
+        from fastapi import HTTPException, status
+
+        db = SessionLocal()
+        try:
+            user = db.query(User).filter_by(id=user_id).first()
+            if not user:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+            if user.role == "admin":
+                return None
+
+            raw_phone = (phone_input or "").strip() or (user.phone or "").strip()
+            if not raw_phone:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Please provide a valid 10-digit mobile number to claim your 1 free PDF upload.",
+                )
+
+            try:
+                norm_digits = normalize_phone_digits(raw_phone)
+            except ValueError as ve:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve))
+
+            phone_hash = hash_trial_identifier(norm_digits)
+            email_hash = hash_trial_identifier(canonicalize_email(user.email))
+
+            existing_claim = (
+                db.query(FreeTrialClaim.id)
+                .filter(
+                    or_(
+                        FreeTrialClaim.phone_hash == phone_hash,
+                        FreeTrialClaim.canonical_email_hash == email_hash,
+                    )
+                )
+                .first()
+            )
+            if existing_claim:
+                raise HTTPException(
+                    status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                    detail=(
+                        "You have already used your 1 free PDF upload. "
+                        "Please subscribe to a subject plan to upload additional notes."
+                    ),
+                )
+
+            # Save normalized phone on user profile if missing or different
+            if user.phone != norm_digits:
+                user.phone = norm_digits
+                user.updated_at = datetime.now(timezone.utc)
+                db.commit()
+
+            return {"phone_hash": phone_hash, "canonical_email_hash": email_hash}
+        except HTTPException:
+            db.rollback()
+            raise
+        except Exception as e:
+            db.rollback()
+            logger.error("Failed free-upload quota check for user '%s': %s", user_id, e, exc_info=True)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to verify upload eligibility.",
+            )
+        finally:
+            db.close()
+
+    def record_free_upload_claim(
+        self,
+        user_id: str,
+        phone_hash: str,
+        canonical_email_hash: str,
+        document_id: Optional[str],
+    ) -> bool:
+        """Persist permanent FreeTrialClaim entry after a successful free student PDF upload."""
+        db = SessionLocal()
+        try:
+            existing = (
+                db.query(FreeTrialClaim.id)
+                .filter(
+                    or_(
+                        FreeTrialClaim.phone_hash == phone_hash,
+                        FreeTrialClaim.canonical_email_hash == canonical_email_hash,
+                    )
+                )
+                .first()
+            )
+            if existing:
+                return False
+            db.add(FreeTrialClaim(
+                id=str(uuid.uuid4()),
+                phone_hash=phone_hash,
+                canonical_email_hash=canonical_email_hash,
+                user_id=user_id,
+                first_document_id=document_id,
+            ))
+            db.commit()
+            return True
+        except Exception as e:
+            db.rollback()
+            logger.warning("Failed to record free trial claim for user '%s': %s", user_id, e)
+            return False
         finally:
             db.close()
 

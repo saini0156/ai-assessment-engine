@@ -36,6 +36,16 @@ class SyllabusUploadResponse(BaseModel):
     extracted_topics: List[TopicItem]
     document_id: Optional[str] = None
     storage_path: Optional[str] = None
+    is_private: bool = False
+
+
+class StudentUploadQuotaResponse(BaseModel):
+    can_upload_free: bool
+    free_upload_used: bool
+    has_phone: bool
+    is_admin: bool
+    private_documents_count: int = 0
+    reason: str
 
 
 # =========================================================================
