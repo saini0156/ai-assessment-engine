@@ -373,6 +373,8 @@ function QuizConfigForm() {
   const [langInitialized, setLangInitialized] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [subjectsError, setSubjectsError] = useState<string | null>(null);
+  const [subjectsAttempt, setSubjectsAttempt] = useState(0);
   const [quizConfig, setQuizConfig] = useState<QuizConfigResponse | null>(null);
   const [isFullSyllabus, setIsFullSyllabus] = useState(false);
   const [aiQuestionCount, setAiQuestionCount] = useState(0);
@@ -398,11 +400,11 @@ function QuizConfigForm() {
     [entries, subject]
   );
 
-  // Load quiz languages and apply the user's preferred language
+  // Load quiz languages and apply the user's preferred language in parallel
   useEffect(() => {
     let cancelled = false;
 
-    const applyPreferred = (pref: string, list: TutorLanguage[]) => {
+    const applyPreferred = (pref: string, list: TutorLanguage[], allowCustomMode = true) => {
       const clean = pref.trim();
       if (!clean || clean === "Auto") {
         setUseCustomLanguage(false);
@@ -410,46 +412,48 @@ function QuizConfigForm() {
         return;
       }
       const listed = list.find((l) => l.code.toLowerCase() === clean.toLowerCase());
-      if (listed) {
+      if (listed || !allowCustomMode) {
         setUseCustomLanguage(false);
-        setLanguage(listed.code);
+        setLanguage(listed ? listed.code : clean);
       } else {
         setUseCustomLanguage(true);
         setCustomLanguage(clean);
       }
     };
 
+    const session = getSession();
+    const initialPref = session?.user?.preferred_language?.trim() || "Auto";
+    applyPreferred(initialPref, FALLBACK_LANGUAGES, false);
+    setLangInitialized(true);
+
     (async () => {
+      const [langResult, meResult] = await Promise.allSettled([
+        apiClient.getQuizLanguages(),
+        session?.access_token ? apiClient.getMe() : Promise.resolve(null),
+      ]);
+      if (cancelled) return;
+
       let langList = FALLBACK_LANGUAGES;
-      try {
-        const res = await apiClient.getQuizLanguages();
-        if (cancelled) return;
+      if (langResult.status === "fulfilled" && langResult.value) {
+        const res = langResult.value;
         if (res.languages?.length) {
           langList = res.languages;
           setLanguages(res.languages);
         }
         setAllowCustomLanguage(!!res.supports_custom_language);
-      } catch {
-        /* keep fallback */
       }
 
-      const session = getSession();
-      let pref = session?.user?.preferred_language?.trim() || "Auto";
-
-      if (session?.access_token) {
-        try {
-          const me = await apiClient.getMe();
-          if (cancelled) return;
-          const latest = getSession();
-          if (latest) saveSession({ ...latest, user: me });
-          pref = me.preferred_language?.trim() || "Auto";
-        } catch {
-          /* keep cached session pref */
-        }
+      let pref = initialPref;
+      if (meResult.status === "fulfilled" && meResult.value) {
+        const me = meResult.value;
+        const latest = getSession();
+        if (latest) saveSession({ ...latest, user: me });
+        pref = me.preferred_language?.trim() || "Auto";
       }
 
-      if (!cancelled && !userChangedLang.current) applyPreferred(pref, langList);
-      if (!cancelled) setLangInitialized(true);
+      if (!cancelled && !userChangedLang.current) {
+        applyPreferred(pref, langList, true);
+      }
     })();
 
     return () => {
@@ -465,6 +469,7 @@ function QuizConfigForm() {
 
     const timer = setTimeout(() => {
       setLoadingSubjects(true);
+      setSubjectsError(null);
       apiClient
         .getSubjects(activeLanguage)
         .then((raw) => {
@@ -483,8 +488,12 @@ function QuizConfigForm() {
             );
           }
         })
-        .catch((err: any) => {
-          if (!cancelled) setError(err.message || "Failed to load subjects");
+        .catch(() => {
+          if (!cancelled) {
+            setSubjectsError(
+              "Couldn't load subjects right now. Check your connection and try again."
+            );
+          }
         })
         .finally(() => {
           if (!cancelled) setLoadingSubjects(false);
@@ -495,7 +504,7 @@ function QuizConfigForm() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [langInitialized, activeLanguage, useCustomLanguage]);
+  }, [langInitialized, activeLanguage, useCustomLanguage, subjectsAttempt]);
 
   // Load quiz config (presets, max questions)
   useEffect(() => {
@@ -577,10 +586,10 @@ function QuizConfigForm() {
         <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/50 to-black/70 lg:bg-gradient-to-r lg:from-black/65 lg:via-black/25 lg:to-black/10" />
 
         <div className="relative z-10 flex h-full flex-col justify-between gap-6 px-5 pb-10 pt-5 sm:p-10 lg:p-14">
-          <Link href="/" aria-label="MindMark home" className="inline-flex items-center self-start">
+          <Link href="/" aria-label="KP Nexora home" className="inline-flex items-center self-start">
             <Image
               src="/images/logowhite.png"
-              alt="MindMark"
+              alt="KP Nexora"
               width={410}
               height={200}
               className="h-8 w-auto sm:h-24"
@@ -599,7 +608,7 @@ function QuizConfigForm() {
           </div>
 
           <p className="hidden text-sm text-white/80 lg:block">
-            &copy; {new Date().getFullYear()} MindMark
+            &copy; {new Date().getFullYear()} KP Nexora
           </p>
         </div>
       </div>
@@ -773,6 +782,22 @@ function QuizConfigForm() {
               {MODES.find((m) => m.id === mode)?.hint}
             </p>
           </div>
+
+          {subjectsError && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+            >
+              <span>{subjectsError}</span>
+              <button
+                type="button"
+                onClick={() => setSubjectsAttempt((n) => n + 1)}
+                className="shrink-0 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
+              >
+                Retry
+              </button>
+            </div>
+          )}
 
           {error && (
             <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
@@ -974,7 +999,7 @@ function QuizConfigForm() {
             </button>
 
             <p className="mt-4 text-sm text-stone-600">
-              New to MindMark?{" "}
+              New to KP Nexora?{" "}
               <Link href="/signup?redirect=/quiz/new" className="font-bold text-black hover:underline">
                 Create a free account
               </Link>

@@ -5,14 +5,14 @@ const sections = [
   {
     title: "1. Acceptance of Terms",
     content: [
-      "By accessing or using MindMark, you agree to these Terms & Conditions. If you do not agree with these terms, please do not use the platform.",
-      "These terms apply to all visitors, registered users, and anyone accessing or using MindMark.",
+      "By accessing or using KP Nexora, you agree to these Terms & Conditions. If you do not agree with these terms, please do not use the platform.",
+      "These terms apply to all visitors, registered users, and anyone accessing or using KP Nexora.",
     ],
   },
   {
-    title: "2. About MindMark",
+    title: "2. About KP Nexora",
     content: [
-      "MindMark is an online learning and assessment platform designed to help users create, attempt, and review quizzes.",
+      "KP Nexora is an online learning and assessment platform designed to help users create, attempt, and review quizzes.",
       "Features may include quiz creation, study material uploads, assessments, scores, and performance-related information. Features may change or be updated over time.",
     ],
   },
@@ -27,7 +27,7 @@ const sections = [
   {
     title: "4. Acceptable Use",
     content: [
-      "You agree not to use MindMark for unlawful, fraudulent, harmful, or misleading activities.",
+      "You agree not to use KP Nexora for unlawful, fraudulent, harmful, or misleading activities.",
       "You must not attempt to gain unauthorized access to the platform, interfere with its operation, distribute malicious code, or exploit security vulnerabilities.",
       "You must not misuse the platform to infringe another person's intellectual property or privacy rights.",
     ],
@@ -35,7 +35,7 @@ const sections = [
   {
     title: "5. Uploaded Materials and User Content",
     content: [
-      "You retain responsibility for the content and materials you upload or submit to MindMark.",
+      "You retain responsibility for the content and materials you upload or submit to KP Nexora.",
       "You must have the necessary rights or permissions to use uploaded documents, notes, images, and other materials.",
       "By submitting content, you grant us permission to process and use it only as reasonably necessary to provide the features you request and operate the platform.",
       "You must not upload content that is unlawful, abusive, infringing, or otherwise prohibited by applicable law.",
@@ -44,29 +44,29 @@ const sections = [
   {
     title: "6. Intellectual Property",
     content: [
-      "The MindMark platform, including its branding, design, software, interface, and original content, is owned by or licensed to the platform operator and is protected by applicable intellectual property laws.",
+      "The KP Nexora platform, including its branding, design, software, interface, and original content, is owned by or licensed to the platform operator and is protected by applicable intellectual property laws.",
       "You may not copy, reproduce, distribute, modify, or commercially exploit platform materials without prior written permission, except where permitted by law.",
     ],
   },
   {
     title: "7. Availability and Changes",
     content: [
-      "We aim to keep MindMark available and functioning, but we do not guarantee uninterrupted or error-free access.",
+      "We aim to keep KP Nexora available and functioning, but we do not guarantee uninterrupted or error-free access.",
       "We may modify, suspend, or discontinue features, temporarily or permanently, where reasonably necessary for maintenance, security, or business operations.",
     ],
   },
   {
     title: "8. Third-Party Services and Links",
     content: [
-      "MindMark may use or link to third-party services. We are not responsible for the content, availability, or independent practices of those services.",
+      "KP Nexora may use or link to third-party services. We are not responsible for the content, availability, or independent practices of those services.",
       "Your use of third-party services may be subject to separate terms and privacy policies.",
     ],
   },
   {
     title: "9. Disclaimer and Limitation of Liability",
     content: [
-      "MindMark is provided on an 'as available' basis. We do not guarantee that quiz content, generated results, explanations, or learning materials will always be accurate, complete, or suitable for every purpose.",
-      "To the extent permitted by applicable law, MindMark and its operators will not be liable for indirect, incidental, special, or consequential losses arising from your use of the platform.",
+      "KP Nexora is provided on an 'as available' basis. We do not guarantee that quiz content, generated results, explanations, or learning materials will always be accurate, complete, or suitable for every purpose.",
+      "To the extent permitted by applicable law, KP Nexora and its operators will not be liable for indirect, incidental, special, or consequential losses arising from your use of the platform.",
       "Nothing in these terms excludes liability that cannot legally be excluded under applicable law.",
     ],
   },
@@ -74,7 +74,7 @@ const sections = [
     title: "10. Suspension and Termination",
     content: [
       "We may restrict, suspend, or terminate access if we reasonably believe that a user has violated these terms, created a security risk, or used the platform unlawfully.",
-      "You may stop using MindMark at any time. Account deletion requests can be submitted through our contact details.",
+      "You may stop using KP Nexora at any time. Account deletion requests can be submitted through our contact details.",
     ],
   },
   {
@@ -86,7 +86,7 @@ const sections = [
   {
     title: "12. Changes to These Terms",
     content: [
-      "We may revise these Terms & Conditions from time to time. Updated terms will be published on this page. Continued use of MindMark after changes take effect constitutes acceptance of the revised terms, where permitted by law.",
+      "We may revise these Terms & Conditions from time to time. Updated terms will be published on this page. Continued use of KP Nexora after changes take effect constitutes acceptance of the revised terms, where permitted by law.",
     ],
   },
 ];
@@ -111,7 +111,7 @@ export default function TermsPage() {
           </h1>
           <p className="mt-5 max-w-2xl text-base leading-7 text-stone-600">
             Please read these terms carefully before accessing or using
-            MindMark.
+            KP Nexora.
           </p>
           <p className="mt-5 text-sm text-stone-500">
             Effective date: November 4, 2026
@@ -145,7 +145,10 @@ export default function TermsPage() {
               For questions about these terms, contact us at:
             </p>
             <p className="mt-3 text-sm font-medium text-stone-900">
-              Email: [YOUR CONTACT EMAIL]
+              Email:{" "}
+              <a href="mailto:support@kpnexora.com" className="underline underline-offset-4 hover:text-stone-600">
+                support@kpnexora.com
+              </a>
             </p>
           </section>
         </div>

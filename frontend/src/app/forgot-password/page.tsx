@@ -38,7 +38,7 @@ function DesktopForgotPasswordPage() {
   return (
     <AuthShell
       headline="Recover your account."
-      text="Enter the email linked to your MindMark account to receive password reset instructions."
+      text="Enter the email linked to your KP Nexora account to receive password reset instructions."
     >
       <div className="space-y-5">
         <div>

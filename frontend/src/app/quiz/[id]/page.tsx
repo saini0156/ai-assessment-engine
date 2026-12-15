@@ -6,6 +6,7 @@ import { QuizGenerateResponse, PublicQuestion } from "@/types";
 import { apiClient, ApiError } from "@/lib/api";
 import { saveResultLocally } from "@/lib/resultsCache";
 import { MathText } from "@/components/ui/MathText";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { ResponsiveView } from "@/components/mobile/ResponsiveView";
 import { MobileQuizPlayerView } from "@/components/mobile/views/MobileQuizPlayerView";
 import {
@@ -14,7 +15,6 @@ import {
   ArrowRight,
   CheckCircle,
   Flag,
-  GraduationCap,
   LayoutGrid,
   Loader2,
   MessageSquare,
@@ -449,15 +449,15 @@ function DesktopQuizPlayerPage({ quizId }: { quizId: string }) {
 
   const paletteClass = (idx: number, q: PublicQuestion) => {
     if (idx === currentIndex)
-      return "border-black bg-black text-white";
+      return "border-black bg-black text-white dark:border-amber-400 dark:bg-amber-500 dark:text-slate-950";
 
     if (flagged[q.id])
-      return "border-amber-400 bg-amber-100 text-amber-800";
+      return "border-amber-400 bg-amber-100 text-amber-800 dark:border-amber-500/50 dark:bg-amber-500/20 dark:text-amber-200";
 
     if (answers[q.id])
-      return "border-emerald-300 bg-emerald-100 text-emerald-800";
+      return "border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-200";
 
-    return "border-stone-300 bg-white text-stone-600 hover:border-stone-500";
+    return "border-stone-300 bg-white text-stone-600 hover:border-stone-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-500";
   };
 
   const onCardTouchStart = (e: React.TouchEvent) => {
@@ -501,12 +501,8 @@ function DesktopQuizPlayerPage({ quizId }: { quizId: string }) {
         <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
 
           <div className="flex min-w-0 flex-1 items-center gap-4">
-            <div className="hidden items-center gap-2 sm:flex">
-              <GraduationCap className="h-6 w-6 text-black" />
-
-              <span className="text-base font-extrabold uppercase tracking-[0.18em] text-black">
-                MindMark
-              </span>
+            <div className="hidden items-center sm:flex">
+              <BrandLogo size="sm" tone="dark" />
             </div>
 
             <span className="hidden h-6 w-px bg-stone-200 sm:block" />
@@ -756,17 +752,17 @@ function DesktopQuizPlayerPage({ quizId }: { quizId: string }) {
                       key={key}
                       onClick={() => setAnswer(currentQ.id, key)}
                       aria-pressed={isSelected}
-                      className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-all active:scale-[0.99] active:bg-stone-100 sm:gap-3.5 sm:px-4 sm:py-3 ${
+                      className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-all active:scale-[0.99] active:bg-stone-100 dark:active:bg-slate-800 sm:gap-3.5 sm:px-4 sm:py-3 ${
                         isSelected
-                          ? "border-black bg-stone-50 ring-1 ring-black"
-                          : "border-stone-200 bg-white hover:border-stone-400 hover:bg-stone-50"
+                          ? "border-black bg-stone-50 ring-1 ring-black dark:border-amber-400 dark:bg-slate-800 dark:ring-amber-400"
+                          : "border-stone-200 bg-white hover:border-stone-400 hover:bg-stone-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-500 dark:hover:bg-slate-800"
                       }`}
                     >
                       <span
                         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-sm font-bold transition ${
                           isSelected
-                            ? "bg-black text-white"
-                            : "bg-stone-100 text-stone-700"
+                            ? "bg-black text-white dark:bg-amber-500 dark:text-slate-950"
+                            : "bg-stone-100 text-stone-700 dark:bg-slate-800 dark:text-slate-200"
                         }`}
                       >
                         {key}

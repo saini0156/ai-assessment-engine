@@ -29,7 +29,7 @@ const steps = [
   {
     icon: ClipboardList,
     title: "Number of Questions",
-    text: "Select 3, 5 or 10 questions.",
+    text: "Select 30, 45 or 60 questions.",
     iconBox: "bg-orange-50 border-orange-200 text-orange-700",
     label: "text-orange-700",
     line: "border-orange-300",

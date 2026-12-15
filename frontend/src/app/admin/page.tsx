@@ -6,6 +6,8 @@ import {
   ArrowRight,
   Library,
   ListChecks,
+  MessageSquare,
+  UploadCloud,
   Users,
   Server,
   Layers,
@@ -111,6 +113,33 @@ export default function AdminDashboard() {
         <StatCard icon={ListChecks} value={show(totalTopics)} label="Total Topics" tint="bg-emerald-50 text-emerald-600" />
         <StatCard icon={Layers} value={show(avg)} label="Avg Topics / Subject" tint="bg-amber-50 text-amber-600" />
         <StatCard icon={Users} value={userCount ?? "—"} label="Total Users" tint="bg-sky-50 text-sky-600" />
+      </div>
+
+      {/* Quick Actions (makes all Admin tools one-tap on mobile & desktop) */}
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { href: "/admin/users", label: "Manage Users", icon: Users, sub: "Roles, passwords & activity" },
+          { href: "/admin/upload-pdf", label: "Upload PDF", icon: UploadCloud, sub: "Syllabi & PDF Manager" },
+          { href: "/admin/subjects", label: "Browse Subjects", icon: Library, sub: "Topics & summaries" },
+          { href: "/admin/feedback", label: "View Feedback", icon: MessageSquare, sub: "Student reports" },
+        ].map((q) => {
+          const QIcon = q.icon;
+          return (
+            <Link
+              key={q.href}
+              href={q.href}
+              className="flex items-center gap-3 rounded-2xl border border-neutral-200 bg-white p-4 transition hover:border-neutral-400 hover:bg-neutral-50"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-800">
+                <QIcon className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-neutral-900">{q.label}</p>
+                <p className="truncate text-xs text-neutral-500">{q.sub}</p>
+              </div>
+            </Link>
+          );
+        })}
       </div>
 
       {/* Two panels */}

@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { QuizSubmitResponse, QuestionReview, TopicBreakdownItem } from "@/types";
 import { TutorModal } from "@/components/tutor/TutorModal";
 import { MathText } from "@/components/ui/MathText";
+import { CelebrationConfetti } from "@/components/ui/CelebrationConfetti";
+import { ShareScoreButton } from "@/components/quiz/ShareScoreButton";
 import { CheckCircle2, XCircle, Sparkles, RotateCcw, Home, BookOpen } from "lucide-react";
 import Link from "next/link";
 import { ResponsiveView } from "@/components/mobile/ResponsiveView";
@@ -22,6 +24,8 @@ function DesktopQuizResultsPage({ quizId }: { quizId: string }) {
   const [filter, setFilter] = useState<"all" | "missed">("all");
   const [activeTutorReview, setActiveTutorReview] = useState<QuestionReview | null>(null);
   const [quizLanguage, setQuizLanguage] = useState<string | undefined>(undefined);
+  const [quizSubject, setQuizSubject] = useState<string | undefined>(undefined);
+  const [quizTopic, setQuizTopic] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     const raw = sessionStorage.getItem(`results_${quizId}`);
@@ -39,6 +43,12 @@ function DesktopQuizResultsPage({ quizId }: { quizId: string }) {
         const parsed = JSON.parse(rawQuiz);
         if (typeof parsed?.language === "string" && parsed.language.trim()) {
           setQuizLanguage(parsed.language.trim());
+        }
+        if (typeof parsed?.subject === "string" && parsed.subject.trim()) {
+          setQuizSubject(parsed.subject.trim());
+        }
+        if (typeof parsed?.topic === "string" && parsed.topic.trim()) {
+          setQuizTopic(parsed.topic.trim());
         }
       } catch {
         /* ignore */
@@ -93,6 +103,7 @@ function DesktopQuizResultsPage({ quizId }: { quizId: string }) {
 
   return (
     <div className="mx-auto w-full pb-10">
+      <CelebrationConfetti active={score >= 80} />
       <div className="grid gap-6 lg:grid-cols-[360px_1fr] lg:items-start lg:gap-8">
         {/* ====================== Scorecard (left) ====================== */}
         <aside className="space-y-4 lg:sticky lg:top-24">
@@ -110,7 +121,7 @@ function DesktopQuizResultsPage({ quizId }: { quizId: string }) {
                   r={RING_RADIUS}
                   fill="none"
                   strokeWidth="10"
-                  className="stroke-stone-100"
+                  className="stroke-stone-100 dark:stroke-slate-800"
                 />
                 <circle
                   cx="60"
@@ -208,16 +219,36 @@ function DesktopQuizResultsPage({ quizId }: { quizId: string }) {
           )}
 
           {/* AI feedback */}
-          <div className="min-w-0 rounded-2xl border border-stone-200 bg-stone-100/70 p-5 text-sm leading-relaxed text-stone-700">
-            <p className="mb-1 flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-stone-500">
+          <div className="min-w-0 rounded-2xl border border-stone-200 bg-stone-100/70 p-5 text-sm leading-relaxed text-stone-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200">
+            <p className="mb-1 flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-stone-500 dark:text-slate-400">
               <Sparkles className="h-3.5 w-3.5" />
               AI evaluation
             </p>
             <MathText text={results.ai_feedback} />
           </div>
 
+          {/* Mobile/tablet Share button when < lg */}
+          <div className="lg:hidden">
+            <ShareScoreButton
+              subject={quizSubject}
+              topic={quizTopic}
+              correctCount={results.correct_count}
+              totalQuestions={results.total_questions}
+              scorePercentage={score}
+              variant="desktop"
+            />
+          </div>
+
           {/* Actions (desktop) */}
           <div className="hidden flex-col gap-3 lg:flex">
+            <ShareScoreButton
+              subject={quizSubject}
+              topic={quizTopic}
+              correctCount={results.correct_count}
+              totalQuestions={results.total_questions}
+              scorePercentage={score}
+              variant="desktop"
+            />
             <button
               onClick={() => router.push("/quiz/new")}
               className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-black px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-stone-800"

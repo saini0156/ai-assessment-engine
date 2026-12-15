@@ -68,7 +68,7 @@ function MobileResetPasswordInner() {
     <div className="flex flex-1 flex-col pb-8">
       <EmbeddedTopBanner
         imageSrc="/images/auth-bg2.webp"
-        imageAlt="Reset MindMark password"
+        imageAlt="Reset KP Nexora password"
         backHref="/forgot-password"
         badge="Account recovery"
         title="Set new password"

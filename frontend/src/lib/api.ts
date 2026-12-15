@@ -1,5 +1,7 @@
 import {
   SyllabusUploadResponse,
+  SyllabusDocument,
+  SyllabusStorageStats,
   QuizGenerateRequest,
   QuizGenerateResponse,
   QuizSubmitRequest,
@@ -23,6 +25,8 @@ import {
   LeaderboardResponse,
   TopicLeaderboardResponse,
   QuizConfigResponse,
+  QuizInsightsResponse,
+  FixMistakesRequest,
 } from "../types";
 
 import { getSession } from "./session";
@@ -153,6 +157,78 @@ function authHeaders(
 // Request helper
 // ---------------------------------------------------------------
 
+const CACHE_PREFIX = "kp_api_v1:";
+const inflightRequests = new Map<string, Promise<unknown>>();
+const memCache = new Map<string, { data: unknown; expiresAt: number }>();
+
+function getSessionCacheScope(): string {
+  const s = getSession();
+  return s?.user?.id || (s?.access_token ? s.access_token.slice(-12) : "anon");
+}
+
+function readStorageCache<T>(storageKey: string): { data: T; expiresAt: number } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(storageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { data: T; expiresAt: number };
+    if (typeof parsed?.expiresAt === "number" && parsed.expiresAt > Date.now()) {
+      return parsed;
+    }
+    window.sessionStorage.removeItem(storageKey);
+  } catch {
+    /* ignore storage errors */
+  }
+  return null;
+}
+
+function writeStorageCache<T>(storageKey: string, data: T, expiresAt: number): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(storageKey, JSON.stringify({ data, expiresAt }));
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
+
+export function clearApiCache(): void {
+  memCache.clear();
+  inflightRequests.clear();
+  if (typeof window === "undefined") return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i += 1) {
+      const k = window.sessionStorage.key(i);
+      if (k && k.startsWith(CACHE_PREFIX)) keysToRemove.push(k);
+    }
+    keysToRemove.forEach((k) => window.sessionStorage.removeItem(k));
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+export function invalidateApiCache(pathPrefix: string): void {
+  for (const key of Array.from(memCache.keys())) {
+    if (key.includes(`:${pathPrefix}`)) memCache.delete(key);
+  }
+  for (const key of Array.from(inflightRequests.keys())) {
+    if (key.includes(`:${pathPrefix}`)) inflightRequests.delete(key);
+  }
+  if (typeof window === "undefined") return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i += 1) {
+      const k = window.sessionStorage.key(i);
+      if (k && k.startsWith(CACHE_PREFIX) && k.includes(`:${pathPrefix}`)) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => window.sessionStorage.removeItem(k));
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
 interface RequestOptions {
   method?: string;
   /** Sent as a JSON body with Content-Type: application/json */
@@ -184,6 +260,7 @@ async function request<T>(
 
   if (!res.ok) {
     if (res.status === 401 && auth) {
+      clearApiCache();
       onUnauthorized?.();
     }
     if (res.status === 429) {
@@ -197,6 +274,48 @@ async function request<T>(
   }
 
   return res.json();
+}
+
+async function cachedRequest<T>(
+  path: string,
+  options: RequestOptions = {},
+  fallback = "Request failed",
+  ttlMs = 45_000,
+  scopeByUser = true
+): Promise<T> {
+  const scope = scopeByUser ? getSessionCacheScope() : "global";
+  const cacheKey = `${scope}:${path}`;
+  const now = Date.now();
+
+  const mem = memCache.get(cacheKey);
+  if (mem && mem.expiresAt > now) {
+    return mem.data as T;
+  }
+
+  const stored = readStorageCache<T>(`${CACHE_PREFIX}${cacheKey}`);
+  if (stored) {
+    memCache.set(cacheKey, stored);
+    return stored.data;
+  }
+
+  const active = inflightRequests.get(cacheKey);
+  if (active) {
+    return active as Promise<T>;
+  }
+
+  const p = request<T>(path, options, fallback)
+    .then((data) => {
+      const expiresAt = Date.now() + ttlMs;
+      memCache.set(cacheKey, { data, expiresAt });
+      writeStorageCache(`${CACHE_PREFIX}${cacheKey}`, data, expiresAt);
+      return data;
+    })
+    .finally(() => {
+      inflightRequests.delete(cacheKey);
+    });
+
+  inflightRequests.set(cacheKey, p);
+  return p;
 }
 
 // ---------------------------------------------------------------
@@ -403,8 +522,11 @@ export const apiClient = {
     return res.json();
   },
 
+  clearCache: clearApiCache,
+  invalidateCache: invalidateApiCache,
+
   /** Screen 1: Upload Syllabus PDF */
-  uploadSyllabus: (
+  uploadSyllabus: async (
     subject: string,
     file: File
   ): Promise<SyllabusUploadResponse> => {
@@ -412,11 +534,113 @@ export const apiClient = {
     formData.append("subject", subject);
     formData.append("file", file);
 
-    return request<SyllabusUploadResponse>(
+    const res = await request<SyllabusUploadResponse>(
       "/syllabus/upload-pdf",
       { method: "POST", body: formData },
       "Failed to upload syllabus PDF"
     );
+    invalidateApiCache("/syllabus/");
+    return res;
+  },
+
+  /** Admin: List uploaded syllabus PDFs (optional subject filter) */
+  getSyllabusDocuments: async (subject?: string): Promise<SyllabusDocument[]> => {
+    const query =
+      subject && subject.trim()
+        ? `?subject=${encodeURIComponent(subject.trim())}`
+        : "";
+    const raw = await cachedRequest<any>(
+      `/syllabus/documents${query}`,
+      {},
+      "Failed to load uploaded documents",
+      30_000
+    );
+    const list = Array.isArray(raw) ? raw : raw?.documents ?? raw?.items ?? [];
+    return (Array.isArray(list) ? list : []).map((d: any) => ({
+      id: String(d?.id ?? d?.document_id ?? ""),
+      subject: String(d?.subject ?? d?.subject_name ?? ""),
+      filename: String(
+        d?.filename ?? d?.file_name ?? d?.original_filename ?? d?.title ?? "Untitled PDF"
+      ),
+      storage_path: d?.storage_path ?? null,
+      file_size_bytes:
+        typeof d?.file_size_bytes === "number"
+          ? d.file_size_bytes
+          : typeof d?.size_bytes === "number"
+            ? d.size_bytes
+            : typeof d?.file_size === "number"
+              ? d.file_size
+              : null,
+      page_count:
+        typeof d?.page_count === "number"
+          ? d.page_count
+          : typeof d?.total_pages === "number"
+            ? d.total_pages
+            : null,
+      chunk_count:
+        typeof d?.chunk_count === "number"
+          ? d.chunk_count
+          : typeof d?.chunks_count === "number"
+            ? d.chunks_count
+            : typeof d?.total_chunks === "number"
+              ? d.total_chunks
+              : null,
+      text_kb:
+        typeof d?.text_kb === "number"
+          ? d.text_kb
+          : typeof d?.total_text_kb === "number"
+            ? d.total_text_kb
+            : null,
+      created_at: d?.created_at ?? d?.uploaded_at ?? null,
+    }));
+  },
+
+  /** Admin: Get signed download URL for an uploaded syllabus PDF */
+  getSyllabusDocumentDownloadUrl: async (
+    documentId: string
+  ): Promise<string> => {
+    const raw = await request<any>(
+      `/syllabus/documents/${encodeURIComponent(documentId)}/download-url`,
+      {},
+      "Failed to generate download link"
+    );
+    const url = raw?.download_url ?? raw?.signed_url ?? raw?.url;
+    if (!url || typeof url !== "string") {
+      throw new Error("Download link was not returned by the server.");
+    }
+    return url;
+  },
+
+  /** Admin: Delete a syllabus document from DB and Supabase Storage */
+  deleteSyllabusDocument: async (documentId: string): Promise<void> => {
+    await request<void>(
+      `/syllabus/documents/${encodeURIComponent(documentId)}`,
+      { method: "DELETE" },
+      "Failed to delete document"
+    );
+    invalidateApiCache("/syllabus/");
+  },
+
+  /** Admin: Fetch storage stats (docs, chunks, text KB) */
+  getSyllabusStorageStats: async (): Promise<SyllabusStorageStats> => {
+    const raw = await cachedRequest<any>(
+      "/syllabus/storage-stats",
+      {},
+      "Failed to load storage stats",
+      30_000
+    );
+    const s = raw?.stats ?? raw ?? {};
+    return {
+      total_documents: Number(
+        s.total_documents ?? s.total_docs ?? s.documents_count ?? s.count ?? 0
+      ),
+      total_chunks: Number(
+        s.total_chunks ?? s.chunks_count ?? s.chunk_count ?? 0
+      ),
+      total_text_kb: Number(
+        s.total_text_kb ?? s.text_kb ?? s.total_kb ?? 0
+      ),
+    };
   },
 
   /** Screen 2: Fetch uploaded subjects and topics (optionally in target language) */
@@ -425,27 +649,32 @@ export const apiClient = {
       language && language.trim()
         ? `?language=${encodeURIComponent(language.trim())}`
         : "";
-    return request(
+    return cachedRequest(
       `/syllabus/subjects${query}`,
       {},
-      "Failed to fetch subjects from database"
+      "Failed to fetch subjects from database",
+      120_000
     );
   },
 
   /** Screen 3: Supported quiz languages (no auth required) */
   getQuizLanguages: (): Promise<TutorLanguagesResponse> =>
-    request<TutorLanguagesResponse>(
+    cachedRequest<TutorLanguagesResponse>(
       "/quiz/languages",
       { auth: false },
-      "Failed to load quiz languages"
+      "Failed to load quiz languages",
+      600_000,
+      false
     ),
 
   /** Screen 3: Get quiz configuration (presets, max questions) */
   getQuizConfig: (): Promise<QuizConfigResponse> =>
-    request<QuizConfigResponse>(
+    cachedRequest<QuizConfigResponse>(
       "/quiz/config",
       { auth: false },
-      "Failed to load quiz configuration"
+      "Failed to load quiz configuration",
+      600_000,
+      false
     ),
 
   /** Screen 3: Generate Quiz */
@@ -456,13 +685,44 @@ export const apiClient = {
       "Failed to generate quiz"
     ),
 
+  /** Student Streak, XP & Topic Mastery insights */
+  getQuizInsights: (): Promise<QuizInsightsResponse> =>
+    cachedRequest<QuizInsightsResponse>(
+      "/quiz/insights",
+      { auth: true },
+      "Failed to load learning insights",
+      45_000
+    ),
+
+  /** 1-Click Fix My Mistakes (0-AI instant quiz from wrong answers) */
+  fixMistakes: (params: FixMistakesRequest = {}): Promise<QuizGenerateResponse> =>
+    request<QuizGenerateResponse>(
+      "/quiz/fix-mistakes",
+      {
+        method: "POST",
+        auth: true,
+        json: {
+          subject: params.subject ?? null,
+          topic: params.topic ?? null,
+          count: params.count ?? 10,
+          language: params.language ?? "Auto",
+        },
+      },
+      "Failed to load mistake revision quiz"
+    ),
+
   /** Screen 4: Submit Quiz Answers */
-  submitQuiz: (payload: QuizSubmitRequest): Promise<QuizSubmitResponse> =>
-    request<QuizSubmitResponse>(
+  submitQuiz: async (payload: QuizSubmitRequest): Promise<QuizSubmitResponse> => {
+    const res = await request<QuizSubmitResponse>(
       "/quiz/submit",
       { method: "POST", json: payload },
       "Failed to submit quiz answers"
-    ),
+    );
+    invalidateApiCache("/quiz/my-history");
+    invalidateApiCache("/quiz/insights");
+    invalidateApiCache("/leaderboard");
+    return res;
+  },
 
   /**
    * Screen 4.1: Submit Individual Question Feedback
@@ -541,6 +801,7 @@ export const apiClient = {
           "Invalid email or password"
         );
 
+    clearApiCache();
     return normalizeAuth(data, { email: payload.email });
   },
 
@@ -569,6 +830,7 @@ export const apiClient = {
       });
     }
 
+    clearApiCache();
     return normalizeAuth(data, {
       name: payload.name,
       email: payload.email,
@@ -583,15 +845,17 @@ export const apiClient = {
       "Google sign-in failed"
     );
 
+    clearApiCache();
     return normalizeAuth(data, {});
   },
 
   /** Auth: Get Current User */
   getMe: async (): Promise<AuthUser> => {
-    const raw = await request<any>(
+    const raw = await cachedRequest<any>(
       AUTH.me,
       {},
-      "Could not load your profile"
+      "Could not load your profile",
+      60_000
     );
     return normalizeUser(raw.user ?? raw);
   },
@@ -603,6 +867,9 @@ export const apiClient = {
       { method: "PATCH", json: payload },
       "Failed to update profile"
     );
+    invalidateApiCache(AUTH.me);
+    invalidateApiCache("/syllabus/subjects");
+    invalidateApiCache("/leaderboard");
     return normalizeUser(raw?.user ?? raw);
   },
 
@@ -633,12 +900,14 @@ export const apiClient = {
       { method: "POST", json: { token } },
       "Failed to verify email change"
     );
+    invalidateApiCache(AUTH.me);
     return normalizeUser(raw?.user ?? raw);
   },
 
   /** Auth: Logout */
   logout: async (): Promise<void> => {
     const token = getSession()?.access_token;
+    clearApiCache();
     if (token) {
       await request<void>(
         "/auth/logout",
@@ -670,10 +939,11 @@ export const apiClient = {
 
   /** Student: My Quiz History */
   getMyQuizHistory: (): Promise<AdminUserHistoryItem[]> =>
-    request<AdminUserHistoryItem[]>(
+    cachedRequest<AdminUserHistoryItem[]>(
       "/quiz/my-history",
       {},
-      "Failed to load quiz history"
+      "Failed to load quiz history",
+      45_000
     ),
 
   /**
@@ -694,10 +964,11 @@ export const apiClient = {
   ): Promise<LeaderboardResponse> => {
     if (USE_MOCK_LEADERBOARD) return mockPoints(period);
 
-    return request<LeaderboardResponse>(
+    return cachedRequest<LeaderboardResponse>(
       `/leaderboard?period=${encodeURIComponent(period)}`,
       {},
-      "Failed to load the leaderboard"
+      "Failed to load the leaderboard",
+      30_000
     );
   },
 
@@ -711,16 +982,22 @@ export const apiClient = {
 
     const params = new URLSearchParams({ subject, topic, period });
 
-    return request<TopicLeaderboardResponse>(
+    return cachedRequest<TopicLeaderboardResponse>(
       `/leaderboard/topic?${params}`,
       {},
-      "Failed to load the topic leaderboard"
+      "Failed to load the topic leaderboard",
+      30_000
     );
   },
 
   /** Admin: List All Users */
   getAdminUsers: async (): Promise<AdminUserListItem[]> => {
-    const list = await request<any[]>("/admin/users", {}, "Failed to load users");
+    const list = await cachedRequest<any[]>(
+      "/admin/users",
+      {},
+      "Failed to load users",
+      30_000
+    );
     return Array.isArray(list) ? list.map(normalizeAdminUser) : [];
   },
 
@@ -744,22 +1021,26 @@ export const apiClient = {
 
   /** Admin: All question feedback */
   getAdminFeedback: (): Promise<AdminFeedbackItem[]> =>
-    request<AdminFeedbackItem[]>(
+    cachedRequest<AdminFeedbackItem[]>(
       "/admin/feedback",
       {},
-      "Failed to load feedback"
+      "Failed to load feedback",
+      30_000
     ),
 
   /** Admin: Change User Role */
-  updateUserRole: (
+  updateUserRole: async (
     userId: string,
     role: "admin" | "student"
-  ): Promise<AdminUserListItem> =>
-    request<AdminUserListItem>(
+  ): Promise<AdminUserListItem> => {
+    const raw = await request<AdminUserListItem>(
       `/admin/users/${encodeURIComponent(userId)}/role`,
       { method: "PATCH", json: { role } },
       "Failed to update role"
-    ),
+    );
+    invalidateApiCache("/admin/users");
+    return raw;
+  },
 
   /** Admin: Edit User Details */
   updateAdminUser: async (
@@ -771,6 +1052,7 @@ export const apiClient = {
       { method: "PATCH", json: payload },
       "Failed to update user"
     );
+    invalidateApiCache("/admin/users");
     return normalizeAdminUser(raw);
   },
 
@@ -784,16 +1066,19 @@ export const apiClient = {
       { method: "PATCH", json: { is_active } },
       "Failed to update user status"
     );
+    invalidateApiCache("/admin/users");
     return normalizeAdminUser(raw);
   },
 
   /** Admin: Delete User */
-  deleteAdminUser: (userId: string): Promise<void> =>
-    request<void>(
+  deleteAdminUser: async (userId: string): Promise<void> => {
+    await request<void>(
       `/admin/users/${encodeURIComponent(userId)}`,
       { method: "DELETE" },
       "Failed to delete user"
-    ),
+    );
+    invalidateApiCache("/admin/users");
+  },
 
   /** Admin: Reset any user's password */
   adminResetPassword: (

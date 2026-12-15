@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import Image from "next/image";
 import {
   ArrowRight,
   History,
@@ -20,6 +19,8 @@ import {
 import { clearSession, getSession } from "@/lib/session";
 import { apiClient } from "@/lib/api";
 import { AuthResponse } from "@/types";
+import { BrandLogo } from "@/components/ui/BrandLogo";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 // Admin link is no longer here: it only shows for admins (see isAdmin below)
 const links = [
@@ -85,24 +86,24 @@ export function Navbar() {
   const position = isHome ? "absolute sm:fixed" : "relative sm:sticky";
 
   const surface = !isHome
-    ? "border-b border-stone-200 bg-white/90 backdrop-blur-md sm:shadow-sm"
+    ? "border-b border-stone-200 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/95 sm:shadow-sm"
     : transparent
       ? "border-b border-transparent bg-transparent"
-      : "border-b border-transparent bg-transparent sm:border-stone-200 sm:bg-white/90 sm:shadow-sm sm:backdrop-blur-md";
+      : "border-b border-transparent bg-transparent sm:border-stone-200 sm:bg-white/90 sm:shadow-sm sm:backdrop-blur-md sm:dark:border-slate-800 sm:dark:bg-slate-950/95";
 
   // "Log in" link colours follow the same on-hero / off-hero rules
   const loginColor = !isHome
-    ? "text-stone-700 hover:text-black"
+    ? "text-stone-700 hover:text-black dark:text-slate-200 dark:hover:text-white"
     : transparent
       ? "text-white hover:text-white/80"
-      : "text-white hover:text-white/80 sm:text-stone-700 sm:hover:text-black";
+      : "text-white hover:text-white/80 sm:text-stone-700 sm:hover:text-black sm:dark:text-slate-200 sm:dark:hover:text-white";
 
   // Avatar circle colours
   const avatarColor = !isHome
-    ? "bg-black text-white hover:bg-stone-800"
+    ? "bg-black text-white hover:bg-stone-800 dark:bg-white dark:text-slate-950 dark:hover:bg-stone-200"
     : transparent
       ? "bg-white text-black hover:bg-stone-100"
-      : "bg-white text-black hover:bg-stone-100 sm:bg-black sm:text-white sm:hover:bg-stone-800";
+      : "bg-white text-black hover:bg-stone-100 sm:bg-black sm:text-white sm:hover:bg-stone-800 sm:dark:bg-white sm:dark:text-slate-950 sm:dark:hover:bg-stone-200";
 
   const initial = session?.user.name?.trim().charAt(0).toUpperCase() || "U";
   const isAdmin = session?.user?.role === "admin";
@@ -138,30 +139,30 @@ export function Navbar() {
         className={`${position} inset-x-0 top-0 z-50 w-full transition-all duration-300 ${surface}`}
       >
         <div className="flex h-16 w-full items-center justify-between px-4 sm:px-5 md:px-8 lg:px-12">
-          {/* Logo: white over the hero, black on the white bar */}
-          <Link href="/" aria-label="MindMark home" className="flex shrink-0 items-center">
-            {/* White logo */}
-            <Image
-              src="/images/logowhite.png"
-              alt="MindMark"
-              width={205}
-              height={100}
-              priority
-              className={`h-12 w-auto object-contain sm:h-14 ${
-                !isHome ? "hidden" : transparent ? "block" : "block sm:hidden"
-              }`}
-            />
-            {/* Black logo */}
-            <Image
-              src="/images/logoblack.png"
-              alt="MindMark"
-              width={205}
-              height={100}
-              priority
-              className={`h-12 w-auto rounded-lg object-contain sm:h-14 ${
-                !isHome ? "block" : transparent ? "hidden" : "hidden sm:block"
-              }`}
-            />
+          {/* Unified KP Nexora logo */}
+          <Link href="/" aria-label="KP Nexora home" className="flex shrink-0 items-center">
+            <span
+              className={
+                transparent
+                  ? "inline-flex"
+                  : isHome
+                    ? "inline-flex sm:hidden"
+                    : "hidden"
+              }
+            >
+              <BrandLogo size="md" tone="light" />
+            </span>
+            <span
+              className={
+                transparent
+                  ? "hidden"
+                  : isHome
+                    ? "hidden sm:inline-flex"
+                    : "inline-flex"
+              }
+            >
+              <BrandLogo size="md" tone="dark" />
+            </span>
           </Link>
 
           {/* Desktop links (tighter spacing and smaller text on tablets) */}
@@ -178,8 +179,8 @@ export function Navbar() {
                         ? "border-white text-white"
                         : "border-transparent text-white/80 hover:text-white"
                       : active
-                        ? "border-black text-black"
-                        : "border-transparent text-stone-600 hover:text-black"
+                        ? "border-black text-black dark:border-amber-400 dark:text-white"
+                        : "border-transparent text-stone-600 hover:text-black dark:text-slate-300 dark:hover:text-white"
                   }`}
                 >
                   {l.label}
@@ -188,8 +189,9 @@ export function Navbar() {
             })}
           </nav>
 
-          {/* Right side: account + desktop CTA */}
+          {/* Right side: theme + account + desktop CTA */}
           <div className="flex shrink-0 items-center gap-3 sm:gap-3 md:gap-4">
+            <ThemeToggle transparent={transparent} />
             {session ? (
               <div ref={menuRef} className="relative">
                 <button
@@ -211,19 +213,19 @@ export function Navbar() {
                 </button>
 
                 {menuOpen && (
-                  <div className="absolute right-0 mt-2 w-60 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-xl">
-                    <div className="border-b border-stone-100 px-4 py-3">
-                      <p className="truncate text-sm font-bold text-stone-900">
+                  <div className="absolute right-0 mt-2 w-60 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
+                    <div className="border-b border-stone-100 px-4 py-3 dark:border-slate-800">
+                      <p className="truncate text-sm font-bold text-stone-900 dark:text-white">
                         {session.user.name}
                       </p>
-                      <p className="truncate text-xs text-stone-500">{session.user.email}</p>
+                      <p className="truncate text-xs text-stone-500 dark:text-slate-400">{session.user.email}</p>
                     </div>
 
                     {/* Profile & Account */}
                     <Link
                       href="/profile"
                       onClick={() => setMenuOpen(false)}
-                      className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50"
+                      className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 dark:text-slate-200 dark:hover:bg-slate-800"
                     >
                       <User className="h-4 w-4" />
                       My profile
@@ -233,7 +235,7 @@ export function Navbar() {
                     <Link
                       href="/history"
                       onClick={() => setMenuOpen(false)}
-                      className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50"
+                      className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 dark:text-slate-200 dark:hover:bg-slate-800"
                     >
                       <History className="h-4 w-4" />
                       My history
@@ -244,7 +246,7 @@ export function Navbar() {
                       <Link
                         href="/admin"
                         onClick={() => setMenuOpen(false)}
-                        className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50"
+                        className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 dark:text-slate-200 dark:hover:bg-slate-800"
                       >
                         <LayoutDashboard className="h-4 w-4" />
                         Admin Dashboard
@@ -253,7 +255,7 @@ export function Navbar() {
 
                     <button
                       onClick={handleLogout}
-                      className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50"
+                      className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 dark:text-slate-200 dark:hover:bg-slate-800"
                     >
                       <LogOut className="h-4 w-4" />
                       Log out
@@ -276,7 +278,7 @@ export function Navbar() {
               className={`hidden items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-base font-semibold transition-colors sm:inline-flex md:px-5 md:py-2.5 md:text-lg ${
                 transparent
                   ? "bg-white text-black hover:bg-stone-100"
-                  : "bg-black text-white hover:bg-stone-800"
+                  : "bg-black text-white hover:bg-stone-800 dark:bg-white dark:text-slate-950 dark:hover:bg-stone-200"
               }`}
             >
               Take a Quiz

@@ -260,12 +260,12 @@ function QuizConfigForm() {
         <div className="relative z-10 flex h-full flex-col justify-between gap-6 px-5 pb-10 pt-5 sm:p-10 lg:p-14">
           <Link
             href="/"
-            aria-label="MindMark home"
+            aria-label="KP Nexora home"
             className="inline-flex items-center self-start"
           >
             <Image
               src="/images/logowhite.png"
-              alt="MindMark"
+              alt="KP Nexora"
               width={410}
               height={200}
               className="h-8 w-auto sm:h-24"
@@ -286,7 +286,7 @@ function QuizConfigForm() {
           </div>
 
           <p className="hidden text-sm text-white/80 lg:block">
-            &copy; {new Date().getFullYear()} MindMark
+            &copy; {new Date().getFullYear()} KP Nexora
           </p>
         </div>
       </div>
@@ -756,7 +756,7 @@ function QuizConfigForm() {
 
             {/* Sign up link */}
             <p className="mt-4 text-sm text-stone-600">
-              New to MindMark?{" "}
+              New to KP Nexora?{" "}
               <Link
                 href="/signup?redirect=/quiz/new"
                 className="font-bold text-black hover:underline"

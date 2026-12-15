@@ -15,6 +15,26 @@ export interface SyllabusUploadResponse {
   subject: string;
   total_pages_or_chunks: number;
   extracted_topics: TopicItem[];
+  document_id?: string | null;
+  storage_path?: string | null;
+}
+
+export interface SyllabusDocument {
+  id: string;
+  subject: string;
+  filename: string;
+  storage_path?: string | null;
+  file_size_bytes?: number | null;
+  page_count?: number | null;
+  chunk_count?: number | null;
+  text_kb?: number | null;
+  created_at?: string | null;
+}
+
+export interface SyllabusStorageStats {
+  total_documents: number;
+  total_chunks: number;
+  total_text_kb: number;
 }
 
 // 2. Quiz Generation (Zero-Leak)
@@ -60,6 +80,35 @@ export interface QuizGenerateResponse {
   total_questions: number;
   language?: string;
   questions: PublicQuestion[];
+}
+
+export interface TopicMasteryItem {
+  subject: string;
+  topic: string;
+  attempts: number;
+  correct_count: number;
+  wrong_count: number;
+  accuracy_pct: number;
+}
+
+export interface QuizInsightsResponse {
+  current_streak_days: number;
+  longest_streak_days: number;
+  total_xp: number;
+  tier: string;
+  total_quizzes: number;
+  total_questions_answered: number;
+  overall_accuracy_pct: number;
+  mistake_bank_count: number;
+  weak_topics: TopicMasteryItem[];
+  strong_topics: TopicMasteryItem[];
+}
+
+export interface FixMistakesRequest {
+  subject?: string | null;
+  topic?: string | null;
+  count?: number;
+  language?: string;
 }
 
 // 3. Quiz Submission & Scoring

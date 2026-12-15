@@ -16,12 +16,14 @@ import {
   User,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
+import { fetchInsightsWithFallback } from "@/lib/insightsFallback";
 import { readAvatarFile, validateAvatarInput } from "@/lib/avatar";
 import { validatePassword } from "@/lib/password";
 import { getSession, saveSession } from "@/lib/session";
 import { ResponsiveView } from "@/components/mobile/ResponsiveView";
 import { MobileEditProfileView } from "@/components/mobile/views/MobileEditProfileView";
-import type { AuthUser, TutorLanguage } from "@/types";
+import { TopicMasterySection } from "@/components/insights/TopicMasterySection";
+import type { AuthUser, QuizInsightsResponse, TutorLanguage } from "@/types";
 
 const FALLBACK_LANGUAGES: TutorLanguage[] = [
   { code: "Auto", label: "Auto (Match Question)", native_name: "Auto", script_group: "auto" },
@@ -36,6 +38,7 @@ const inputClass =
 function DesktopProfilePage() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [insights, setInsights] = useState<QuizInsightsResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [fullName, setFullName] = useState("");
@@ -101,6 +104,12 @@ function DesktopProfilePage() {
       .getQuizLanguages()
       .then((res) => {
         if (res.languages?.length) setLanguages(res.languages);
+      })
+      .catch(() => {});
+
+    fetchInsightsWithFallback()
+      .then((ins) => {
+        if (ins) setInsights(ins);
       })
       .catch(() => {});
   }, [router]);
@@ -297,6 +306,9 @@ function DesktopProfilePage() {
           )}
         </div>
       </div>
+
+      {/* Topic Mastery & Insights */}
+      {insights && <TopicMasterySection insights={insights} variant="desktop" />}
 
       {/* Edit Profile Card */}
       <form

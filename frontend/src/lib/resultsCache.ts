@@ -14,12 +14,19 @@ type Store = {
 
 const storageKey = (): string | null => {
   const uid = getSession()?.user?.id;
+  return uid ? `kpnexora_results_${uid}` : null;
+};
+
+const legacyKey = (): string | null => {
+  const uid = getSession()?.user?.id;
   return uid ? `mindmark_results_${uid}` : null;
 };
 
 function read(key: string): Store {
   try {
-    const raw = localStorage.getItem(key);
+    const raw =
+      localStorage.getItem(key) ??
+      (legacyKey() ? localStorage.getItem(legacyKey()!) : null);
     if (raw) {
       const parsed = JSON.parse(raw) as Store;
       if (parsed && Array.isArray(parsed.order) && parsed.items) return parsed;

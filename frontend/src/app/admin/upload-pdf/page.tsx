@@ -3,19 +3,25 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiClient } from "@/lib/api";
-import { SyllabusUploadResponse, TopicItem } from "@/types";
+import {
+  SyllabusDocument,
+  SyllabusStorageStats,
+  SyllabusUploadResponse,
+  TopicItem,
+} from "@/types";
 import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
-import { ResponsiveView } from "@/components/mobile/ResponsiveView";
-import { MobileTeacherUploadView } from "@/components/mobile/views/MobileTeacherUploadView";
 import {
   ArrowRight,
   BookOpen,
   Calculator,
   CheckCircle2,
   Code2,
+  Database,
   Dna,
+  Download,
   FileText,
   FlaskConical,
+  HardDrive,
   Landmark,
   Languages,
   Layers,
@@ -26,6 +32,7 @@ import {
   ChevronRight,
   RefreshCw,
   Sparkles,
+  Trash2,
   UploadCloud,
   X,
 } from "lucide-react";
@@ -88,8 +95,21 @@ const iconFor = (name: string): LucideIcon => {
 const PAGE_SIZE = 4; // subject cards per page (2 x 2)
 const TOPIC_PREVIEW = 2; // topics listed per card (the rest open in a dialog)
 const ACCEPTED = [".pdf", ".txt"];
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 const isAccepted = (f: File) => ACCEPTED.some((ext) => f.name.toLowerCase().endsWith(ext));
+
+const formatDocDate = (iso?: string | null) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? ""
+    : d.toLocaleDateString(undefined, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+};
 
 const formatSize = (bytes: number) =>
   bytes < 1024 * 1024
@@ -127,6 +147,17 @@ function DesktopUploadPdfPage() {
   const [topicsFor, setTopicsFor] = useState<SubjectEntry | null>(null); // subject whose full topic list is open
   const [latest, setLatest] = useState<string | null>(null); // subject uploaded in this session
 
+  // Admin PDF Manager (Supabase Storage documents & storage stats)
+  const [rightTab, setRightTab] = useState<"subjects" | "documents">("subjects");
+  const [documents, setDocuments] = useState<SyllabusDocument[]>([]);
+  const [loadingDocs, setLoadingDocs] = useState(true);
+  const [docsError, setDocsError] = useState<string | null>(null);
+  const [docSubjectFilter, setDocSubjectFilter] = useState("");
+  const [storageStats, setStorageStats] = useState<SyllabusStorageStats | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SyllabusDocument | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
   const loadSubjects = useCallback(async () => {
     setLoadingSubjects(true);
     setSubjectsError(null);
@@ -139,9 +170,36 @@ function DesktopUploadPdfPage() {
     }
   }, []);
 
+  const loadDocuments = useCallback(async (subjectFilter = docSubjectFilter) => {
+    setLoadingDocs(true);
+    setDocsError(null);
+    try {
+      const list = await apiClient.getSyllabusDocuments(subjectFilter || undefined);
+      setDocuments(list);
+    } catch (err: any) {
+      setDocsError(err.message || "Failed to load PDF documents.");
+    } finally {
+      setLoadingDocs(false);
+    }
+  }, [docSubjectFilter]);
+
+  const loadStorageStats = useCallback(async () => {
+    try {
+      const stats = await apiClient.getSyllabusStorageStats();
+      setStorageStats(stats);
+    } catch {
+      /* optional stats */
+    }
+  }, []);
+
   useEffect(() => {
     loadSubjects();
-  }, [loadSubjects]);
+    loadStorageStats();
+  }, [loadSubjects, loadStorageStats]);
+
+  useEffect(() => {
+    loadDocuments(docSubjectFilter);
+  }, [loadDocuments, docSubjectFilter]);
 
   // Newest first. The server list is assumed to be in upload order (oldest first),
   // so it is reversed; a subject uploaded just now is always pinned to the top.
@@ -162,12 +220,13 @@ function DesktopUploadPdfPage() {
   // While a dialog is open: Escape closes it, and the page behind it can't scroll
   // (important on phones, where the background would otherwise scroll under the sheet).
   useEffect(() => {
-    if (!topicsFor && !showResult) return;
+    if (!topicsFor && !showResult && !deleteTarget) return;
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setTopicsFor(null);
         setShowResult(false);
+        if (!deletingId) setDeleteTarget(null);
       }
     };
     document.addEventListener("keydown", onKey);
@@ -179,12 +238,16 @@ function DesktopUploadPdfPage() {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prevOverflow;
     };
-  }, [topicsFor, showResult]);
+  }, [topicsFor, showResult, deleteTarget, deletingId]);
 
   const pickFile = (f: File | undefined | null) => {
     if (!f) return;
     if (!isAccepted(f)) {
       setError("Only .pdf and .txt files are supported.");
+      return;
+    }
+    if (f.size > MAX_FILE_BYTES) {
+      setError("File exceeds the 10 MB maximum limit.");
       return;
     }
     setFile(f);
@@ -225,11 +288,47 @@ function DesktopUploadPdfPage() {
       setPage(1);
       setFile(null);
       setSubject("");
-      await loadSubjects();
+      await Promise.all([
+        loadSubjects(),
+        loadDocuments(docSubjectFilter),
+        loadStorageStats(),
+      ]);
     } catch (err: any) {
       setError(err.message || "Failed to process syllabus.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDownloadDocument = async (doc: SyllabusDocument) => {
+    setDownloadingId(doc.id);
+    setDocsError(null);
+    try {
+      const url = await apiClient.getSyllabusDocumentDownloadUrl(doc.id);
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (err: any) {
+      setDocsError(err?.message || "Could not get download URL.");
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const handleConfirmDeleteDocument = async () => {
+    if (!deleteTarget) return;
+    setDeletingId(deleteTarget.id);
+    setDocsError(null);
+    try {
+      await apiClient.deleteSyllabusDocument(deleteTarget.id);
+      setDeleteTarget(null);
+      await Promise.all([
+        loadDocuments(docSubjectFilter),
+        loadStorageStats(),
+        loadSubjects(),
+      ]);
+    } catch (err: any) {
+      setDocsError(err?.message || "Failed to delete document.");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -242,25 +341,38 @@ function DesktopUploadPdfPage() {
   const resultPalette = result ? paletteFor(result.subject) : PALETTES[0];
 
   return (
-    // On large screens the page fits one screen: 5rem navbar + 4rem admin padding = 9rem.
+    // On large screens the page fits one screen: 4rem navbar + ~7rem admin chrome = 11rem.
     // On phones and tablets the page just scrolls normally.
-    <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-3 pb-6 lg:h-[calc(100dvh-9rem)] lg:overflow-hidden lg:pb-0">
+    <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-3 pb-6 lg:h-[calc(100dvh-11rem)] lg:overflow-hidden lg:pb-0">
       {/* ============ Title row ============ */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h1 className="text-xl font-extrabold tracking-tight text-neutral-900 sm:text-2xl">
           Upload PDF
         </h1>
 
-        {!loadingSubjects && !subjectsError && subjects.length > 0 && (
+        {((!loadingSubjects && !subjectsError && subjects.length > 0) || storageStats) && (
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-1 text-xs font-bold text-indigo-800 sm:px-3">
-              <Library className="h-3.5 w-3.5" />
-              {subjects.length} {subjects.length === 1 ? "subject" : "subjects"}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800 sm:px-3">
-              <ListChecks className="h-3.5 w-3.5" />
-              {totalTopics} {totalTopics === 1 ? "topic" : "topics"}
-            </span>
+            {!loadingSubjects && !subjectsError && subjects.length > 0 && (
+              <>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-1 text-xs font-bold text-indigo-800 sm:px-3">
+                  <Library className="h-3.5 w-3.5" />
+                  {subjects.length} {subjects.length === 1 ? "subject" : "subjects"}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800 sm:px-3">
+                  <ListChecks className="h-3.5 w-3.5" />
+                  {totalTopics} {totalTopics === 1 ? "topic" : "topics"}
+                </span>
+              </>
+            )}
+            {storageStats && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-bold text-neutral-700 sm:px-3">
+                <HardDrive className="h-3.5 w-3.5 text-neutral-600" />
+                {storageStats.total_documents} {storageStats.total_documents === 1 ? "PDF" : "PDFs"}
+                <span className="hidden sm:inline">
+                  {" "}· {storageStats.total_chunks} chunks · {Math.round(storageStats.total_text_kb)} KB
+                </span>
+              </span>
+            )}
             {result && (
               <button
                 type="button"
@@ -356,7 +468,9 @@ function DesktopUploadPdfPage() {
                     <span className="lg:hidden">Tap to choose a file</span>
                     <span className="hidden lg:inline">Drop your file here or click to browse</span>
                   </p>
-                  <p className="text-xs text-neutral-500">PDF or TXT</p>
+                  <p className="text-xs text-neutral-500">
+                PDF or TXT · Max 10 MB, max 150 pages
+              </p>
                   <input
                     type="file"
                     accept=".pdf,.txt"
@@ -396,42 +510,98 @@ function DesktopUploadPdfPage() {
           </form>
         </section>
 
-        {/* ---------- RIGHT: uploaded subjects ---------- */}
+        {/* ---------- RIGHT: uploaded subjects & PDF manager ---------- */}
         <section className="flex min-h-0 min-w-0 flex-col gap-3">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex min-w-0 items-center gap-2.5">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
-                <Library className="h-[18px] w-[18px]" />
+                {rightTab === "subjects" ? (
+                  <Library className="h-[18px] w-[18px]" />
+                ) : (
+                  <Database className="h-[18px] w-[18px]" />
+                )}
               </span>
               <div className="min-w-0">
                 <h2 className="text-base font-extrabold leading-tight text-neutral-900">
-                  Uploaded subjects
+                  {rightTab === "subjects" ? "Uploaded subjects" : "PDF Manager"}
                 </h2>
                 <p className="text-xs text-neutral-500">
-                  Newest first.
-                  {!loadingSubjects && !subjectsError && subjects.length > 0 && (
-                    <> Showing {start + 1}-{start + shown.length} of {ordered.length}.</>
+                  {rightTab === "subjects" ? (
+                    <>
+                      Newest first.
+                      {!loadingSubjects && !subjectsError && subjects.length > 0 && (
+                        <> Showing {start + 1}-{start + shown.length} of {ordered.length}.</>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      Stored in Supabase.
+                      {!loadingDocs && !docsError && (
+                        <> {documents.length} {documents.length === 1 ? "file" : "files"}.</>
+                      )}
+                    </>
                   )}
                 </p>
               </div>
             </div>
 
-            {/* Icon-only on phones, icon + label from sm up */}
-            <button
-              type="button"
-              onClick={loadSubjects}
-              disabled={loadingSubjects}
-              aria-label="Refresh subjects"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-neutral-300 bg-white text-xs font-semibold text-neutral-700 transition hover:border-neutral-900 hover:text-neutral-900 disabled:opacity-60 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loadingSubjects ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">Refresh</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <div className="inline-flex rounded-full border border-neutral-200 bg-neutral-100 p-0.5 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setRightTab("subjects")}
+                  className={`rounded-full px-3 py-1 transition ${
+                    rightTab === "subjects"
+                      ? "bg-neutral-900 text-white shadow-sm"
+                      : "text-neutral-600 hover:text-neutral-900"
+                  }`}
+                >
+                  Subjects
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRightTab("documents")}
+                  className={`rounded-full px-3 py-1 transition ${
+                    rightTab === "documents"
+                      ? "bg-neutral-900 text-white shadow-sm"
+                      : "text-neutral-600 hover:text-neutral-900"
+                  }`}
+                >
+                  PDFs ({storageStats?.total_documents ?? documents.length})
+                </button>
+              </div>
+
+              {/* Icon-only on phones, icon + label from sm up */}
+              <button
+                type="button"
+                onClick={() => {
+                  loadStorageStats();
+                  if (rightTab === "subjects") {
+                    loadSubjects();
+                  } else {
+                    loadDocuments(docSubjectFilter);
+                  }
+                }}
+                disabled={rightTab === "subjects" ? loadingSubjects : loadingDocs}
+                aria-label={rightTab === "subjects" ? "Refresh subjects" : "Refresh PDFs"}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-neutral-300 bg-white text-xs font-semibold text-neutral-700 transition hover:border-neutral-900 hover:text-neutral-900 disabled:opacity-60 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${
+                    (rightTab === "subjects" ? loadingSubjects : loadingDocs) ? "animate-spin" : ""
+                  }`}
+                />
+                <span className="hidden sm:inline">Refresh</span>
+              </button>
+            </div>
           </div>
+
+          {rightTab === "subjects" && (
+            <>
 
           {/* Loading skeleton */}
           {loadingSubjects && subjects.length === 0 && (
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:min-h-0 lg:flex-1 lg:grid-rows-2">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 lg:min-h-0 lg:flex-1 lg:grid-rows-2">
               {[0, 1, 2, 3].map((i) => (
                 <div
                   key={i}
@@ -462,9 +632,9 @@ function DesktopUploadPdfPage() {
             </div>
           )}
 
-          {/* Cards: 2 columns on every screen size (2 x 2 filling the height on large screens) */}
+          {/* Cards: 1 column on phones, 2 columns from sm up */}
           {shown.length > 0 && (
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:min-h-0 lg:flex-1 lg:grid-rows-2">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 lg:min-h-0 lg:flex-1 lg:grid-rows-2">
               {shown.map((s) => {
                 const p = paletteFor(s.name);
                 const Icon = iconFor(s.name);
@@ -619,6 +789,148 @@ function DesktopUploadPdfPage() {
                 <ChevronRight className="h-4 w-4" />
               </button>
             </nav>
+          )}
+            </>
+          )}
+
+          {rightTab === "documents" && (
+            <div className="flex min-h-0 flex-1 flex-col gap-3">
+              {/* Storage stats + subject filter bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5">
+                <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-600">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-neutral-900">
+                    <HardDrive className="h-3.5 w-3.5 text-indigo-600" />
+                    {storageStats?.total_documents ?? documents.length}{" "}
+                    {(storageStats?.total_documents ?? documents.length) === 1 ? "doc" : "docs"}
+                  </span>
+                  <span className="text-neutral-300">•</span>
+                  <span className="font-medium">
+                    {storageStats?.total_chunks ?? 0} chunks
+                  </span>
+                  <span className="text-neutral-300">•</span>
+                  <span className="font-medium">
+                    {storageStats ? `${Math.round(storageStats.total_text_kb * 10) / 10} KB text` : "0 KB text"}
+                  </span>
+                </div>
+
+                <select
+                  aria-label="Filter documents by subject"
+                  value={docSubjectFilter}
+                  onChange={(e) => setDocSubjectFilter(e.target.value)}
+                  className="h-8 rounded-lg border border-neutral-300 bg-neutral-50 px-2.5 text-xs font-medium text-neutral-800 outline-none focus:border-neutral-900"
+                >
+                  <option value="">All subjects</option>
+                  {Array.from(
+                    new Set([
+                      ...subjects.map((s) => s.name),
+                      ...documents.map((d) => d.subject).filter(Boolean),
+                    ])
+                  )
+                    .sort((a, b) => a.localeCompare(b))
+                    .map((subj) => (
+                      <option key={subj} value={subj}>
+                        {subj}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              {loadingDocs && documents.length === 0 ? (
+                <div className="space-y-2">
+                  {[0, 1, 2, 3].map((i) => (
+                    <div
+                      key={i}
+                      className="h-20 animate-pulse rounded-xl border border-neutral-200 bg-neutral-100"
+                    />
+                  ))}
+                </div>
+              ) : docsError ? (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                >
+                  {docsError}
+                </div>
+              ) : documents.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-8 text-center">
+                  <FileText className="mx-auto h-7 w-7 text-neutral-400" />
+                  <p className="mt-2 text-sm font-semibold text-neutral-800">
+                    No stored PDFs found
+                  </p>
+                  <p className="mt-1 text-xs text-neutral-500">
+                    {docSubjectFilter
+                      ? `No documents uploaded for "${docSubjectFilter}".`
+                      : "Upload a syllabus PDF on the left to store and manage it here."}
+                  </p>
+                </div>
+              ) : (
+                <ul className="space-y-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
+                  {documents.map((doc) => {
+                    const isDownloading = downloadingId === doc.id;
+                    const isDeleting = deletingId === doc.id;
+                    const dateLabel = formatDocDate(doc.created_at);
+                    return (
+                      <li
+                        key={doc.id}
+                        className="flex flex-col justify-between gap-2.5 rounded-xl border border-neutral-200 bg-white p-3.5 transition hover:border-neutral-300 sm:flex-row sm:items-center"
+                      >
+                        <div className="flex min-w-0 items-start gap-3">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                            <FileText className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-neutral-900">
+                              {doc.filename}
+                            </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-500">
+                              <span className="rounded-md bg-neutral-100 px-2 py-0.5 font-semibold text-neutral-700">
+                                {doc.subject}
+                              </span>
+                              {typeof doc.file_size_bytes === "number" && doc.file_size_bytes > 0 && (
+                                <span>{formatSize(doc.file_size_bytes)}</span>
+                              )}
+                              {typeof doc.page_count === "number" && doc.page_count > 0 && (
+                                <span>{doc.page_count} {doc.page_count === 1 ? "page" : "pages"}</span>
+                              )}
+                              {typeof doc.chunk_count === "number" && doc.chunk_count > 0 && (
+                                <span>{doc.chunk_count} chunks</span>
+                              )}
+                              {dateLabel && <span>{dateLabel}</span>}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadDocument(doc)}
+                            disabled={isDownloading || isDeleting}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 disabled:opacity-50"
+                          >
+                            {isDownloading ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Download className="h-3.5 w-3.5" />
+                            )}
+                            Download
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(doc)}
+                            disabled={isDeleting || isDownloading}
+                            aria-label={`Delete ${doc.filename}`}
+                            className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:border-red-400 hover:bg-red-100 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
           )}
         </section>
       </div>
@@ -822,15 +1134,70 @@ function DesktopUploadPdfPage() {
             </div>
           );
         })()}
+
+      {/* ============ Dialog: confirm document delete ============ */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-neutral-950/60 p-0 sm:items-center sm:p-4"
+          onClick={() => !deletingId && setDeleteTarget(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Delete ${deleteTarget.filename}`}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-t-3xl border-t-4 border-t-red-600 bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6"
+          >
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
+                <Trash2 className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-extrabold text-neutral-900">
+                  Delete PDF document?
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-neutral-600">
+                  This removes <span className="font-semibold text-neutral-900">{deleteTarget.filename}</span>{" "}
+                  ({deleteTarget.subject}) from the database and Supabase Storage. This cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={Boolean(deletingId)}
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-full border border-neutral-300 bg-white px-4 py-2 text-xs font-semibold text-neutral-700 transition hover:border-neutral-900 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(deletingId)}
+                onClick={handleConfirmDeleteDocument}
+                className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-60"
+              >
+                {deletingId === deleteTarget.id ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete PDF
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 export default function UploadPdfPage() {
-  return (
-    <ResponsiveView
-      desktop={<DesktopUploadPdfPage />}
-      mobile={<MobileTeacherUploadView />}
-    />
-  );
+  return <DesktopUploadPdfPage />;
 }

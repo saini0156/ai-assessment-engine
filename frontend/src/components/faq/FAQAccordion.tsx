@@ -78,23 +78,23 @@ export default function FAQAccordion({
         <div className="flex w-full flex-col justify-center lg:w-1/2">
 
           <Reveal direction="up">
-            <p className="mb-4 text-xs font-bold uppercase tracking-[0.2em] text-[#52627d]">
+            <p className="mb-4 text-xs font-bold uppercase tracking-[0.2em] text-[#52627d] dark:text-slate-400">
               Common Questions
             </p>
           </Reveal>
 
           <Reveal direction="up" delay={0.1}>
-            <h2 className="text-3xl font-extrabold leading-tight tracking-tight text-[#111827] sm:text-4xl lg:text-5xl">
+            <h2 className="text-3xl font-extrabold leading-tight tracking-tight text-[#111827] dark:text-white sm:text-4xl lg:text-5xl">
               Before you
-              <span className="block text-[#8496b1]">
+              <span className="block text-[#8496b1] dark:text-slate-400">
                 get started.
               </span>
             </h2>
           </Reveal>
 
           <Reveal direction="up" delay={0.2}>
-            <p className="mt-4 max-w-lg text-sm leading-6 text-[#53647e] sm:text-base">
-              Find answers to common questions about MindMark,
+            <p className="mt-4 max-w-lg text-sm leading-6 text-[#53647e] dark:text-slate-300 sm:text-base">
+              Find answers to common questions about KP Nexora,
               quizzes, your account, and how to get started.
             </p>
           </Reveal>
@@ -102,7 +102,7 @@ export default function FAQAccordion({
           <Reveal direction="up" delay={0.3}>
             <Link
               href="/faq"
-              className="mt-6 inline-flex w-fit items-center gap-2 rounded-full border border-[#ccd5e4] bg-white px-6 py-3 text-sm font-bold text-[#111827] shadow-sm transition hover:border-[#111827] hover:bg-[#111827] hover:text-white"
+              className="mt-6 inline-flex w-fit items-center gap-2 rounded-full border border-[#ccd5e4] bg-white px-6 py-3 text-sm font-bold text-[#111827] shadow-sm transition hover:border-[#111827] hover:bg-[#111827] hover:text-white dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:hover:border-white dark:hover:bg-white dark:hover:text-slate-950"
             >
               View All FAQs
               <ArrowRight size={17} />

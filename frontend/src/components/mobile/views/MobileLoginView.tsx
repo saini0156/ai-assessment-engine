@@ -70,11 +70,9 @@ export function MobileLoginView() {
   return (
     <div className="flex flex-1 flex-col pb-8">
       <EmbeddedTopBanner
-        imageSrc="/images/auth-bg1.webp"
-        imageAlt="MindMark study desk"
         backHref="/"
         badge="Student & teacher access"
-        title="Sign in to MindMark"
+        title="Sign in to KP Nexora"
         subtitle="Take timed quizzes and save your progress"
         heightClass="h-40"
       />
@@ -116,7 +114,7 @@ export function MobileLoginView() {
                 type="button"
                 onClick={() => setShowPw((s) => !s)}
                 aria-label={showPw ? "Hide password" : "Show password"}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-slate-400 hover:text-slate-700"
               >
                 {showPw ? (
                   <EyeOff className="h-4 w-4" strokeWidth={1.6} />
@@ -129,7 +127,7 @@ export function MobileLoginView() {
             <div className="flex justify-end">
               <Link
                 href="/forgot-password"
-                className="text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline"
+                className="inline-flex min-h-[44px] items-center px-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline"
               >
                 Forgot password?
               </Link>
@@ -177,22 +175,28 @@ export function MobileLoginView() {
           </form>
         </div>
 
-        <div className="mt-5 space-y-2.5 text-center text-xs">
+        <div className="mt-4 space-y-1 text-center text-xs">
           <p className="text-slate-600">
-            New to MindMark?{" "}
-            <Link href={signupHref} className="font-semibold text-slate-700 hover:underline">
+            New to KP Nexora?{" "}
+            <Link
+              href={signupHref}
+              className="inline-flex min-h-[44px] items-center px-1.5 font-semibold text-slate-700 hover:underline"
+            >
               Create account
             </Link>
           </p>
-          <p>
-            <Link href="/admin/upload-pdf" className="text-slate-500 hover:text-slate-900">
+          <p className="flex items-center justify-center gap-1">
+            <Link
+              href="/admin/upload-pdf"
+              className="inline-flex min-h-[44px] items-center px-2.5 text-slate-500 hover:text-slate-900"
+            >
               Teacher upload
             </Link>
-            <span className="mx-2 text-slate-300">·</span>
+            <span className="text-slate-300">·</span>
             <Link
               href="/"
               onClick={() => sessionStorage.setItem("mm_mobile_onboarded", "1")}
-              className="text-slate-500 hover:text-slate-900"
+              className="inline-flex min-h-[44px] items-center px-2.5 text-slate-500 hover:text-slate-900"
             >
               Browse as guest
             </Link>

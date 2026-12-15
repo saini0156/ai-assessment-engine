@@ -82,7 +82,7 @@ function MobileVerifyEmailInner() {
         backHref="/profile"
         badge="Email verification"
         title="Verify new email"
-        subtitle="Confirm your updated MindMark email address"
+        subtitle="Confirm your updated KP Nexora email address"
         heightClass="h-40"
       />
 

@@ -80,7 +80,7 @@ function DesktopVerifyEmailInner() {
   return (
     <AuthShell
       headline="Confirm your new email."
-      text="Verify your email change link to update your MindMark login address."
+      text="Verify your email change link to update your KP Nexora login address."
     >
       <div className="space-y-5">
         <div>

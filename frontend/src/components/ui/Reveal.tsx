@@ -14,15 +14,17 @@ type RevealProps = {
 export default function Reveal({
   children,
   delay = 0,
-  duration = 0.7,
+  duration = 0.28,
   direction = "up",
   className = "",
 }: RevealProps) {
+  const safeDelay = Math.min(delay, 0.12);
+  const safeDuration = Math.min(duration, 0.32);
   const directions = {
-    up: { y: 40, x: 0 },
-    down: { y: -40, x: 0 },
-    left: { x: 40, y: 0 },
-    right: { x: -40, y: 0 },
+    up: { y: 14, x: 0 },
+    down: { y: -14, x: 0 },
+    left: { x: 14, y: 0 },
+    right: { x: -14, y: 0 },
     none: { x: 0, y: 0 },
   };
 
@@ -36,8 +38,8 @@ export default function Reveal({
       x: 0,
       y: 0,
       transition: {
-        duration,
-        delay,
+        duration: safeDuration,
+        delay: safeDelay,
         ease: [0.22, 1, 0.36, 1],
       },
     },
@@ -48,7 +50,7 @@ export default function Reveal({
       variants={variants}
       initial="hidden"
       whileInView="visible"
-      viewport={{ once: true, amount: 0.15 }}
+      viewport={{ once: true, amount: 0.05 }}
       className={className}
     >
       {children}
