@@ -7,10 +7,14 @@ import logging
 from typing import Optional
 from fastapi import APIRouter, Depends, Query, UploadFile, File, Form, HTTPException, status, Request
 from starlette.concurrency import run_in_threadpool
-from app.models.schemas import SyllabusUploadResponse, sanitize_language_name
+from app.models.schemas import (
+    SyllabusUploadResponse,
+    StudentUploadQuotaResponse,
+    sanitize_language_name,
+)
 from app.models.user import User
 from app.models.audit_log import AuditLog, AuditAction
-from app.services.auth_service import get_current_admin, get_optional_current_user
+from app.services.auth_service import get_current_admin, get_current_user, get_optional_current_user
 from app.services.pdf_service import pdf_service
 from app.services.llm_service import llm_service
 from app.services.storage_service import storage_service
@@ -88,32 +92,28 @@ def get_subjects(
 
     if db_service:
         try:
-            return db_service.get_all_subjects(language=effective_language)
+            viewer_id = current_user.id if current_user else None
+            return db_service.get_all_subjects(language=effective_language, user_id=viewer_id)
         except Exception as e:
             logger.exception("Failed to fetch subjects from database: %s", e)
     return []
 
 
-@router.post("/upload-pdf", response_model=SyllabusUploadResponse)
-async def upload_syllabus_pdf(
+async def _process_and_store_syllabus_upload(
     request: Request,
-    subject: str = Form(..., description="Subject name, e.g. 'Computer Science'"),
-    file: UploadFile = File(..., description="Syllabus PDF file"),
-    current_admin: User = Depends(get_current_admin),
-):
-    """
-    Upload a syllabus PDF. Extracts text using pypdf and uses AI to extract topics and subtopics.
-    Rejects files larger than 10MB to protect server memory.
-    """
+    subject: str,
+    file: UploadFile,
+    actor: User,
+    is_private: bool = False,
+) -> SyllabusUploadResponse:
+    """Validate, extract, optionally upload to Supabase Storage, and persist syllabus notes."""
     if not file.filename.lower().endswith(".pdf"):
-        # We also gracefully accept text files for easy testing!
         if not file.filename.lower().endswith(".txt"):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Only PDF and text files are supported.",
             )
 
-    # Check file size metadata if provided by client
     if file.size and file.size > MAX_UPLOAD_SIZE_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -128,7 +128,6 @@ async def upload_syllabus_pdf(
                 detail="File too large. Maximum supported size is 10 MB.",
             )
 
-        # Capture lightweight metadata & extract text under RAM concurrency semaphore
         file_size = len(content_bytes)
         file_hash = hashlib.sha256(content_bytes).hexdigest()
         filename_lower = (file.filename or "").lower()
@@ -153,19 +152,27 @@ async def upload_syllabus_pdf(
                 total_pages = 1
                 pages_dict = {1: cleaned_text}
 
-        # Upload raw PDF/txt to Supabase Storage if configured (skipping duplicate upload if already stored)
         storage_path: Optional[str] = None
         uploaded_new_cloud_key: Optional[str] = None
         if storage_service.is_configured():
             existing_path = None
             if db_service:
                 existing_path = await run_in_threadpool(
-                    db_service.get_existing_document_storage_path, subject, file_hash
+                    db_service.get_existing_document_storage_path,
+                    subject,
+                    file_hash,
+                    is_private,
+                    actor.id if is_private else None,
                 )
             if storage_service.is_cloud_path(existing_path):
                 storage_path = existing_path
             else:
-                candidate_key = storage_service.build_object_key(subject, file_hash, file.filename)
+                candidate_key = storage_service.build_object_key(
+                    subject,
+                    file_hash,
+                    file.filename,
+                    owner_user_id=actor.id if is_private else None,
+                )
                 uploaded_key = await run_in_threadpool(
                     storage_service.upload_bytes,
                     candidate_key,
@@ -181,7 +188,6 @@ async def upload_syllabus_pdf(
         gc.collect()
 
         if not cleaned_text.strip():
-            # Fallback text if empty
             cleaned_text = f"Syllabus for {subject} covering foundational concepts."
             pages_dict = {1: cleaned_text}
 
@@ -192,7 +198,6 @@ async def upload_syllabus_pdf(
                 await run_in_threadpool(storage_service.delete_object, uploaded_new_cloud_key)
             raise
 
-        # Persist syllabus document, deduplicated text chunks, and extracted topics to PostgreSQL
         document_id = None
         if db_service:
             try:
@@ -207,8 +212,9 @@ async def upload_syllabus_pdf(
                     pages_dict=pages_dict,
                     file_size_bytes=file_size,
                     file_hash=file_hash,
-                    uploaded_by_user_id=current_admin.id,
+                    uploaded_by_user_id=actor.id,
                     content_type=content_type,
+                    is_private=is_private,
                 )
             except Exception as e:
                 logger.exception("Failed to persist syllabus to database: %s", e)
@@ -216,16 +222,15 @@ async def upload_syllabus_pdf(
         if db_service and not document_id and uploaded_new_cloud_key:
             await run_in_threadpool(storage_service.delete_object, uploaded_new_cloud_key)
 
-        # Audit log the syllabus upload
         if db_service and document_id:
             try:
                 db = db_service.SessionLocal()
-                audit = AuditLog(
-                    actor_id=current_admin.id,
+                db.add(AuditLog(
+                    actor_id=actor.id,
                     action=AuditAction.SYLLABUS_UPLOAD,
                     target_id=document_id,
                     old_value=None,
-                    new_value=f"subject={subject}, topics={len(topics)}, pages={total_pages}",
+                    new_value=f"subject={subject}, private={is_private}, topics={len(topics)}, pages={total_pages}",
                     ip_address=request.client.host if request.client else None,
                     user_agent=request.headers.get("user-agent"),
                     metadata_json=json.dumps({
@@ -233,9 +238,9 @@ async def upload_syllabus_pdf(
                         "size_bytes": file_size,
                         "file_hash": file_hash,
                         "storage_path": storage_path,
+                        "is_private": is_private,
                     }),
-                )
-                db.add(audit)
+                ))
                 db.commit()
                 db.close()
             except Exception as e:
@@ -248,6 +253,7 @@ async def upload_syllabus_pdf(
             extracted_topics=topics,
             document_id=document_id,
             storage_path=storage_path,
+            is_private=is_private,
         )
     except HTTPException:
         raise
@@ -255,8 +261,79 @@ async def upload_syllabus_pdf(
         logger.exception("Failed to process syllabus upload: %s", e)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to process syllabus upload"
+            detail="Failed to process syllabus upload",
         )
+
+
+@router.post("/upload-pdf", response_model=SyllabusUploadResponse)
+async def upload_syllabus_pdf(
+    request: Request,
+    subject: str = Form(..., description="Subject name, e.g. 'Computer Science'"),
+    file: UploadFile = File(..., description="Syllabus PDF file"),
+    current_admin: User = Depends(get_current_admin),
+):
+    """Upload a public curriculum syllabus PDF (Admin Only)."""
+    return await _process_and_store_syllabus_upload(
+        request=request,
+        subject=subject,
+        file=file,
+        actor=current_admin,
+        is_private=False,
+    )
+
+
+@router.get("/upload-quota", response_model=StudentUploadQuotaResponse)
+def get_my_upload_quota(
+    current_user: User = Depends(get_current_user),
+):
+    """Check whether the logged-in user can claim their 1 free personal PDF upload."""
+    if not db_service:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database service unavailable.",
+        )
+    return db_service.get_student_upload_quota(current_user.id)
+
+
+@router.post("/upload-my-pdf", response_model=SyllabusUploadResponse)
+async def upload_student_private_pdf(
+    request: Request,
+    subject: str = Form(..., description="Your private subject name"),
+    file: UploadFile = File(..., description="Your notes/syllabus PDF file"),
+    phone: Optional[str] = Form(None, description="10-digit mobile number for 1-free-PDF claim"),
+    current_user: User = Depends(get_current_user),
+):
+    """Upload a private per-user notes PDF (1st PDF free per mobile number + canonical email)."""
+    if not db_service:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database service unavailable.",
+        )
+
+    trial_hashes = await run_in_threadpool(
+        db_service.check_and_prepare_free_upload,
+        current_user.id,
+        phone,
+    )
+
+    response = await _process_and_store_syllabus_upload(
+        request=request,
+        subject=subject,
+        file=file,
+        actor=current_user,
+        is_private=True,
+    )
+
+    if trial_hashes and response.document_id:
+        await run_in_threadpool(
+            db_service.record_free_upload_claim,
+            current_user.id,
+            trial_hashes["phone_hash"],
+            trial_hashes["canonical_email_hash"],
+            response.document_id,
+        )
+
+    return response
 
 
 @router.get("/storage-stats")
@@ -275,6 +352,18 @@ def get_syllabus_storage_stats(
     return db_service.get_storage_stats()
 
 
+def _require_document_access(doc: dict, current_user: User) -> None:
+    """Allow Admins on any doc, or the owner on their own private personal upload."""
+    is_owner_private = (
+        doc.get("uploaded_by") == current_user.id and bool(doc.get("subject_is_private"))
+    )
+    if current_user.role != "admin" and not is_owner_private:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to access or delete this document.",
+        )
+
+
 @router.get("/documents")
 def list_syllabus_documents(
     subject: Optional[str] = Query(default=None, description="Optional subject name filter"),
@@ -286,13 +375,24 @@ def list_syllabus_documents(
     return db_service.list_documents(subject_name=subject)
 
 
+@router.get("/my-documents")
+def list_my_uploaded_documents(
+    subject: Optional[str] = Query(default=None, description="Optional subject name filter"),
+    current_user: User = Depends(get_current_user),
+):
+    """List personal documents uploaded by the authenticated user."""
+    if not db_service:
+        return []
+    return db_service.list_documents(subject_name=subject, uploaded_by=current_user.id)
+
+
 @router.get("/documents/{document_id}/download-url")
 def get_document_download_url(
     document_id: str,
     expires_in: int = Query(default=300, ge=60, le=3600),
-    current_admin: User = Depends(get_current_admin),
+    current_user: User = Depends(get_current_user),
 ):
-    """Generate a short-lived signed download URL for a document stored in Supabase Storage (Admin Only)."""
+    """Generate a short-lived signed download URL for an accessible document in Supabase Storage."""
     if not db_service:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -305,6 +405,7 @@ def get_document_download_url(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Document '{document_id}' not found.",
         )
+    _require_document_access(doc, current_user)
 
     storage_path = doc.get("storage_path")
     if not storage_service.is_cloud_path(storage_path):
@@ -339,14 +440,22 @@ def get_document_download_url(
 def delete_syllabus_document(
     document_id: str,
     request: Request,
-    current_admin: User = Depends(get_current_admin),
+    current_user: User = Depends(get_current_user),
 ):
-    """Delete a syllabus document, purge its DB chunks, and delete its cloud PDF object if present (Admin Only)."""
+    """Delete a document (Admin or private-doc owner), purge DB chunks, and remove its cloud object."""
     if not db_service:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Database service unavailable.",
         )
+
+    doc = db_service.get_document_by_id(document_id)
+    if not doc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Document '{document_id}' not found.",
+        )
+    _require_document_access(doc, current_user)
 
     deleted = db_service.delete_document(document_id)
     if not deleted:
@@ -363,7 +472,7 @@ def delete_syllabus_document(
     try:
         db = db_service.SessionLocal()
         db.add(AuditLog(
-            actor_id=current_admin.id,
+            actor_id=current_user.id,
             action=AuditAction.SYLLABUS_DELETE,
             target_id=document_id,
             old_value=json.dumps({**deleted, "cloud_object_deleted": cloud_object_deleted}),

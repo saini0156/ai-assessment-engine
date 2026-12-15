@@ -158,6 +158,36 @@ def _ensure_performance_indexes(engine) -> None:
             conn.execute(text(stmt))
 
 
+def _ensure_private_upload_schema(engine) -> None:
+    """Idempotently add is_private column + scoped subject uniqueness for student private uploads."""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    if "subjects" not in tables:
+        return
+
+    existing = {col["name"] for col in inspector.get_columns("subjects")}
+    with engine.begin() as conn:
+        if "is_private" not in existing:
+            conn.execute(text("ALTER TABLE subjects ADD COLUMN is_private BOOLEAN NOT NULL DEFAULT FALSE"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_subjects_is_private ON subjects (is_private)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_subjects_owner_private ON subjects (created_by, is_private)"))
+
+        if engine.dialect.name == "postgresql":
+            conn.execute(text("ALTER TABLE subjects DROP CONSTRAINT IF EXISTS subjects_name_key"))
+            conn.execute(text("DROP INDEX IF EXISTS ix_subjects_name"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_subjects_name ON subjects (name)"))
+            conn.execute(text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_subjects_public_name "
+                "ON subjects (lower(name)) WHERE is_private = FALSE"
+            ))
+            conn.execute(text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_subjects_private_owner_name "
+                "ON subjects (created_by, lower(name)) WHERE is_private = TRUE"
+            ))
+
+
 def _bootstrap_db_background() -> None:
     """Initialize schema and seed defaults without blocking server port binding on cold starts."""
     from app.database import Base, engine, SessionLocal
@@ -168,6 +198,7 @@ def _bootstrap_db_background() -> None:
         _ensure_user_columns(engine)
         _ensure_document_columns(engine)
         _ensure_performance_indexes(engine)
+        _ensure_private_upload_schema(engine)
         db = SessionLocal()
         seed_default_users(db)
     except Exception as e:

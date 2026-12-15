@@ -1324,7 +1324,7 @@ class LLMService:
         # ---------------------------------------------------------
         is_full = is_full_syllabus or (topic or "").strip().lower() in ["all topics", "full syllabus", "all", "entire syllabus"]
         if is_full and db_service:
-            all_topics = db_service.get_all_topics_for_subject(subject)
+            all_topics = db_service.get_all_topics_for_subject(subject, user_id=user_id)
             if len(all_topics) >= 1:
                 logger.info(
                     "Generating Full Syllabus test across %d topics for '%s' (count=%d, bank_budget=%d, mode=%s, lang=%s).",
@@ -1426,7 +1426,7 @@ class LLMService:
                     with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(work_chunks))) as executor:
                         future_meta = {}
                         for t_name, c_sz, c_idx, c_tot in work_chunks:
-                            t_context = db_service.get_notes_for_topic(subject, t_name) if mode_clean != "ai" else None
+                            t_context = db_service.get_notes_for_topic(subject, t_name, user_id=user_id) if mode_clean != "ai" else None
                             fut = executor.submit(
                                 self._generate_chunk,
                                 subject=subject,
@@ -1571,7 +1571,7 @@ class LLMService:
         if needed > 0:
             if not notes_context and mode_clean != "ai" and db_service:
                 try:
-                    notes_context = db_service.get_notes_for_topic(subject, topic)
+                    notes_context = db_service.get_notes_for_topic(subject, topic, user_id=user_id)
                     if notes_context:
                         logger.info("Retrieved %d characters of notes context for '%s' -> '%s'.", len(notes_context), subject, topic)
                 except Exception as e_notes:
@@ -1580,7 +1580,7 @@ class LLMService:
             # Avoid both recently asked DB questions and any questions already picked from bank
             if db_service:
                 try:
-                    recent_questions = db_service.get_recent_question_texts(subject, topic, limit=12)
+                    recent_questions = db_service.get_recent_question_texts(subject, topic, limit=12, user_id=user_id)
                 except Exception as e_rec:
                     logger.warning("Could not fetch recent questions: %s", e_rec)
             bank_texts = [q.question for q in (cached_target_questions + all_questions) if q.question]

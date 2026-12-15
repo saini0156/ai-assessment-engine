@@ -105,22 +105,27 @@ class LeaderboardService:
         cutoff = self._get_cutoff_date(period_clean)
         db = SessionLocal()
         try:
-            # Query only lightweight columns needed for ranking (eliminates heavy ORM hydration)
-            query = db.query(
-                QuizSession.id,
-                QuizSession.user_id,
-                QuizSession.subject_id,
-                QuizSession.topic_id,
-                QuizSession.difficulty,
-                QuizSession.total_questions,
-                QuizSession.score_percentage,
-                QuizSession.submitted_at,
-                QuizSession.started_at,
-            ).filter(
-                QuizSession.status == "submitted",
-                QuizSession.total_questions >= 10,
-                QuizSession.user_id.isnot(None),
-                QuizSession.user_id != DEMO_USER_ID,
+            # Query only lightweight columns needed for ranking on public subjects only
+            query = (
+                db.query(
+                    QuizSession.id,
+                    QuizSession.user_id,
+                    QuizSession.subject_id,
+                    QuizSession.topic_id,
+                    QuizSession.difficulty,
+                    QuizSession.total_questions,
+                    QuizSession.score_percentage,
+                    QuizSession.submitted_at,
+                    QuizSession.started_at,
+                )
+                .join(Subject, QuizSession.subject_id == Subject.id)
+                .filter(
+                    Subject.is_private == False,
+                    QuizSession.status == "submitted",
+                    QuizSession.total_questions >= 10,
+                    QuizSession.user_id.isnot(None),
+                    QuizSession.user_id != DEMO_USER_ID,
+                )
             )
 
             if cutoff:
@@ -277,8 +282,15 @@ class LeaderboardService:
         cutoff = self._get_cutoff_date(period_clean)
         db = SessionLocal()
         try:
-            # Resolve subject and topic IDs
-            subj_row = db.query(Subject.id).filter(func.lower(Subject.name) == subject_name.strip().lower()).first()
+            # Resolve public subject and topic IDs (private personal PDFs are excluded from public leaderboards)
+            subj_row = (
+                db.query(Subject.id)
+                .filter(
+                    Subject.is_private == False,
+                    func.lower(Subject.name) == subject_name.strip().lower(),
+                )
+                .first()
+            )
             if not subj_row:
                 _TOPIC_LB_CACHE.set(cache_key, [])
                 return TopicLeaderboardResponse(

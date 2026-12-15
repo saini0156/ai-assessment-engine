@@ -17,3 +17,4 @@ from app.models.quiz_answer import QuizAnswer
 from app.models.feedback import Feedback
 from app.models.audit_log import AuditLog, AuditAction
 from app.models.curriculum_translation import CurriculumTranslation
+from app.models.free_trial_claim import FreeTrialClaim
