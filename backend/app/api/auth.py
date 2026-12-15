@@ -1,11 +1,14 @@
+import json
 import re
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 
 from app.config import settings
 from app.database import get_db
+from app.models.audit_log import AuditLog, AuditAction
 from app.services.rate_limiter import SlidingWindowRateLimiter
 from app.models.schemas import (
     UserRegisterRequest,
@@ -14,6 +17,7 @@ from app.models.schemas import (
     AuthTokenResponse,
     UserProfileResponse,
     UserProfileUpdateRequest,
+    DeleteAccountRequest,
     ChangePasswordRequest,
     EmailChangeRequest,
     EmailChangeConfirmRequest,
@@ -25,6 +29,7 @@ from app.services.auth_service import (
     get_user_by_email,
     create_user,
     authenticate_user,
+    verify_password,
     create_access_token,
     get_current_user,
     verify_google_id_token,
@@ -337,6 +342,85 @@ def complete_email_change(
         status="success",
         user=_user_to_response(updated),
     )
+
+
+@router.get(
+    "/me/export",
+    summary="Export all personal data for the authenticated user (GDPR)"
+)
+def export_my_data(
+    download: bool = Query(default=False, description="Set true to include JSON file download header"),
+    current_user: User = Depends(get_current_user),
+):
+    """GDPR Right of Access / Portability: return profile, insights, quiz history, and feedback without secrets."""
+    from app.services.db_service import db_service
+
+    payload = db_service.export_user_data(current_user.id)
+    if not payload:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User account not found.",
+        )
+    if download:
+        return JSONResponse(
+            content=payload,
+            headers={"Content-Disposition": 'attachment; filename="kpnexora-my-data.json"'},
+        )
+    return payload
+
+
+@router.delete(
+    "/me",
+    summary="Permanently delete the authenticated user's account and personal data (GDPR)"
+)
+def delete_my_account(
+    request: Request,
+    payload: Optional[DeleteAccountRequest] = Body(default=None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """GDPR Right to Erasure: verify optional confirmation/password, erase personal records, and revoke token."""
+    from app.services.db_service import db_service
+
+    if payload is not None:
+        if payload.confirm_text is not None and payload.confirm_text.strip().upper() != "DELETE":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="confirm_text must be 'DELETE'.",
+            )
+        if payload.password is not None:
+            if not verify_password(payload.password, current_user.hashed_password):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Incorrect password.",
+                )
+
+    deleted_user_id = str(current_user.id)
+    deleted_info = db_service.delete_user_self(deleted_user_id)
+
+    auth_header = request.headers.get("Authorization")
+    if auth_header and auth_header.startswith("Bearer "):
+        revoke_token(auth_header[7:])
+
+    try:
+        db.add(AuditLog(
+            actor_id=deleted_user_id,
+            action=AuditAction.USER_DELETE,
+            target_id=deleted_user_id,
+            old_value=json.dumps({"role": deleted_info.get("role")}),
+            new_value="self_deleted",
+            ip_address=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent"),
+        ))
+        db.commit()
+    except Exception:
+        db.rollback()
+
+    return {
+        "status": "success",
+        "message": "Your account and personal data have been permanently deleted.",
+        "deleted_user_id": deleted_user_id,
+    }
 
 
 @router.post(

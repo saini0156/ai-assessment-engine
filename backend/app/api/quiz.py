@@ -22,6 +22,9 @@ from app.models.schemas import (
     TopicScoreItem,
     QuizFeedbackCreate,
     TutorLanguagesResponse,
+    FixMistakesRequest,
+    StudentInsightsResponse,
+    InternalQuizSession,
 )
 
 from app.models.user import User
@@ -312,6 +315,101 @@ def get_my_quiz_history(
     if not db_service:
         return []
     return db_service.get_user_quiz_history(user_id=current_user.id)
+
+
+@router.get("/insights", response_model=StudentInsightsResponse)
+def get_my_quiz_insights(
+    current_user: User = Depends(get_current_user),
+):
+    """Return student study streak, XP, tier, weak/strong topics, and pending mistake bank count."""
+    if not db_service:
+        return StudentInsightsResponse(
+            current_streak_days=0,
+            longest_streak_days=0,
+            total_xp=0,
+            tier="Starter",
+            total_quizzes=0,
+            total_questions_answered=0,
+            overall_accuracy_pct=0.0,
+            mistake_bank_count=0,
+            weak_topics=[],
+            strong_topics=[],
+        )
+    return db_service.get_student_insights(current_user.id)
+
+
+@router.post("/fix-mistakes", response_model=QuizGenerateResponse)
+def generate_fix_mistakes_quiz(
+    request: FixMistakesRequest,
+    http_request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    """Build an instant revision quiz from questions the student previously missed (zero LLM calls)."""
+    if not db_service:
+        raise HTTPException(
+            status_code=503,
+            detail="Database service unavailable.",
+        )
+
+    rate_limit_key = quiz_rate_limiter.get_client_key(http_request, current_user.id)
+    quiz_rate_limiter.check(
+        f"{rate_limit_key}:std",
+        settings.QUIZ_RATE_LIMIT_PER_MIN,
+        "Too many quiz generation requests. Please wait a minute and try again.",
+    )
+
+    questions_list, resolved_subject, resolved_topic = db_service.get_student_mistake_questions(
+        user_id=current_user.id,
+        subject_name=request.subject,
+        topic_name=request.topic,
+        limit=request.count,
+        language=request.language or "Auto",
+    )
+    if not questions_list:
+        raise HTTPException(
+            status_code=404,
+            detail="Great job! You have no pending mistakes to revise right now.",
+        )
+
+    internal_session = InternalQuizSession(
+        quiz_session_id=f"qs_{uuid.uuid4().hex[:12]}",
+        subject=resolved_subject,
+        topic=resolved_topic,
+        difficulty="Mixed",
+        language=request.language or "Auto",
+        is_full_syllabus=False,
+        questions={q.id: q for q in questions_list},
+    )
+
+    session_store.save_session(internal_session)
+    try:
+        db_service.persist_quiz_session(
+            internal_session,
+            difficulty="Mixed",
+            user_id=current_user.id,
+            preparation_mode="weak_topic",
+        )
+    except Exception as e:
+        logger.exception("Failed to persist fix-mistakes session snapshot: %s", e)
+
+    public_questions = [
+        PublicQuestion(
+            id=q.id,
+            question=q.question,
+            options=q.options,
+        )
+        for q in internal_session.questions.values()
+    ]
+    return QuizGenerateResponse(
+        quiz_session_id=internal_session.quiz_session_id,
+        subject=internal_session.subject,
+        topic=internal_session.topic,
+        language=internal_session.language,
+        is_full_syllabus=False,
+        ai_question_count=0,
+        total_questions=len(public_questions),
+        questions=public_questions,
+    )
 
 @router.get("/{quiz_session_id}", response_model=QuizGenerateResponse)
 def get_quiz_by_id(quiz_session_id: str):

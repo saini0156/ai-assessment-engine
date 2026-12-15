@@ -4,9 +4,9 @@ import os
 import threading
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
-from sqlalchemy import func, or_
+from sqlalchemy import case, func, or_
 import app.database as database
 
 def SessionLocal():
@@ -82,6 +82,10 @@ class _TTLCache:
         with self._lock:
             self._data[key] = (time.monotonic() + self._ttl, val)
 
+    def delete(self, key: Any) -> None:
+        with self._lock:
+            self._data.pop(key, None)
+
     def clear(self) -> None:
         with self._lock:
             self._data.clear()
@@ -90,6 +94,15 @@ class _TTLCache:
 _SUBJECTS_CACHE = _TTLCache(ttl_seconds=60.0)
 _TRANSLATED_SUBJECTS_CACHE = _TTLCache(ttl_seconds=120.0)
 _NOTES_CACHE = _TTLCache(ttl_seconds=60.0)
+_USER_INSIGHTS_CACHE = _TTLCache(ttl_seconds=60.0)
+
+
+def invalidate_user_insights_cache(user_id: Optional[str] = None) -> None:
+    """Evict cached insights for one user or all users after a quiz submission."""
+    if user_id:
+        _USER_INSIGHTS_CACHE.delete(user_id)
+    else:
+        _USER_INSIGHTS_CACHE.clear()
 _TRANSLATION_LOCKS_GUARD = threading.Lock()
 _TRANSLATION_LOCKS: Dict[str, threading.Lock] = {}
 _SYNTHETIC_FULL_SYLLABUS_TOPICS = {"full syllabus", "all topics", "all", "entire syllabus"}
@@ -655,7 +668,8 @@ class DatabaseService:
         self,
         internal_session: InternalQuizSession,
         difficulty: str,
-        user_id: Optional[str] = None
+        user_id: Optional[str] = None,
+        preparation_mode: Optional[str] = None,
     ) -> Optional[str]:
         """
         Saves full quiz session and question snapshots to PostgreSQL using bulk inserts.
@@ -697,12 +711,18 @@ class DatabaseService:
                 diff = "medium"
 
             # 2. Insert QuizSession record (Full Syllabus sets topic_id=None and preparation_mode='full_syllabus')
+            allowed_modes = {"topic_wise", "full_syllabus", "custom", "weak_topic", "revision", "notes_based"}
+            resolved_mode = (
+                preparation_mode
+                if preparation_mode in allowed_modes
+                else ("full_syllabus" if is_full else "topic_wise")
+            )
             quiz_session = QuizSession(
                 id=internal_session.quiz_session_id,
                 user_id=user.id,
                 subject_id=subject.id,
                 topic_id=topic.id if topic else None,
-                preparation_mode="full_syllabus" if is_full else "topic_wise",
+                preparation_mode=resolved_mode,
                 difficulty=diff,
                 total_questions=len(internal_session.questions),
                 timer_minutes=15,
@@ -885,6 +905,12 @@ class DatabaseService:
                 db.add_all(ans_rows)
 
             db.commit()
+            invalidate_user_insights_cache(session.user_id)
+            try:
+                from app.services.leaderboard_service import invalidate_leaderboard_cache
+                invalidate_leaderboard_cache()
+            except Exception:
+                pass
             logger.info(f"Submission for session '{quiz_session_id}' successfully recorded in PostgreSQL.")
             return True
         except Exception as e:
@@ -1526,11 +1552,61 @@ class DatabaseService:
         finally:
             db.close()
 
+    def _purge_user_records(self, db, target: User, reassign_owner_id: str) -> Dict[str, str]:
+        """Reassign content ownership, unlink feedback, and purge all quiz session records for a deleted user."""
+        from app.models.quiz_session_topic import QuizSessionTopic
+        from app.models.quiz_session_document import QuizSessionDocument
+
+        deleted_info = {
+            "id": str(target.id),
+            "email": target.email,
+            "role": target.role,
+        }
+
+        # Preserve uploaded subjects & documents by reassigning ownership
+        db.query(Subject).filter(Subject.created_by == target.id).update(
+            {Subject.created_by: reassign_owner_id},
+            synchronize_session=False,
+        )
+        db.query(Document).filter(Document.uploaded_by == target.id).update(
+            {Document.uploaded_by: reassign_owner_id},
+            synchronize_session=False,
+        )
+        db.query(Feedback).filter(Feedback.user_id == target.id).update(
+            {Feedback.user_id: None},
+            synchronize_session=False,
+        )
+
+        session_ids = [
+            row[0]
+            for row in db.query(QuizSession.id).filter(QuizSession.user_id == target.id).all()
+        ]
+        if session_ids:
+            sq_ids = [
+                row[0]
+                for row in db.query(QuizSessionQuestion.id)
+                .filter(QuizSessionQuestion.session_id.in_(session_ids))
+                .all()
+            ]
+            for i in range(0, len(sq_ids), 500):
+                db.query(QuizAnswer).filter(
+                    QuizAnswer.session_question_id.in_(sq_ids[i : i + 500])
+                ).delete(synchronize_session=False)
+
+            for model_cls in (QuizSessionQuestion, QuizSessionTopic, QuizSessionDocument):
+                db.query(model_cls).filter(model_cls.session_id.in_(session_ids)).delete(
+                    synchronize_session=False
+                )
+            db.query(QuizSession).filter(QuizSession.id.in_(session_ids)).delete(
+                synchronize_session=False
+            )
+
+        db.delete(target)
+        return deleted_info
+
     def delete_user_admin(self, target_user_id: str, current_admin_id: str) -> Dict[str, str]:
         """Safely delete a user after cleaning up or reassigning foreign-key dependencies."""
         from fastapi import HTTPException, status
-        from app.models.quiz_session_topic import QuizSessionTopic
-        from app.models.quiz_session_document import QuizSessionDocument
 
         db = SessionLocal()
         try:
@@ -1555,41 +1631,14 @@ class DatabaseService:
                         detail="Cannot delete the last remaining active admin.",
                     )
 
-            deleted_info = {
-                "id": str(target.id),
-                "email": target.email,
-                "role": target.role,
-            }
-
-            # Preserve uploaded subjects & documents by reassigning ownership to acting admin
-            db.query(Subject).filter(Subject.created_by == target.id).update(
-                {Subject.created_by: current_admin_id},
-                synchronize_session=False,
-            )
-            db.query(Document).filter(Document.uploaded_by == target.id).update(
-                {Document.uploaded_by: current_admin_id},
-                synchronize_session=False,
-            )
-            db.query(Feedback).filter(Feedback.user_id == target.id).update(
-                {Feedback.user_id: None},
-                synchronize_session=False,
-            )
-
-            session_ids = [
-                row[0]
-                for row in db.query(QuizSession.id).filter(QuizSession.user_id == target.id).all()
-            ]
-            if session_ids:
-                for model_cls in (QuizAnswer, QuizSessionQuestion, QuizSessionTopic, QuizSessionDocument):
-                    db.query(model_cls).filter(model_cls.quiz_session_id.in_(session_ids)).delete(
-                        synchronize_session=False
-                    )
-                db.query(QuizSession).filter(QuizSession.id.in_(session_ids)).delete(
-                    synchronize_session=False
-                )
-
-            db.delete(target)
+            deleted_info = self._purge_user_records(db, target, current_admin_id)
             db.commit()
+            invalidate_user_insights_cache(target_user_id)
+            try:
+                from app.services.leaderboard_service import invalidate_leaderboard_cache
+                invalidate_leaderboard_cache()
+            except Exception:
+                pass
             return deleted_info
         except HTTPException:
             db.rollback()
@@ -1603,6 +1652,110 @@ class DatabaseService:
             )
         finally:
             db.close()
+
+    def delete_user_self(self, target_user_id: str) -> Dict[str, str]:
+        """GDPR self-service account deletion: erases PII & quiz history while preserving shared curriculum."""
+        from fastapi import HTTPException, status
+
+        db = SessionLocal()
+        try:
+            target = db.query(User).filter_by(id=target_user_id).first()
+            if not target:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Account not found.",
+                )
+
+            if target.role == "admin" and target.is_active:
+                active_admins = db.query(User).filter(User.role == "admin", User.is_active == True).count()
+                if active_admins <= 1:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Cannot delete the last remaining active admin account.",
+                    )
+
+            other_admin = (
+                db.query(User.id)
+                .filter(User.role == "admin", User.is_active == True, User.id != target.id)
+                .first()
+            )
+            reassign_owner_id = str(other_admin[0]) if other_admin else self.get_or_create_demo_user(db).id
+
+            deleted_info = self._purge_user_records(db, target, reassign_owner_id)
+            db.commit()
+            invalidate_user_insights_cache(target_user_id)
+            try:
+                from app.services.leaderboard_service import invalidate_leaderboard_cache
+                invalidate_leaderboard_cache()
+            except Exception:
+                pass
+            return deleted_info
+        except HTTPException:
+            db.rollback()
+            raise
+        except Exception as e:
+            db.rollback()
+            logger.error("Failed to self-delete user '%s': %s", target_user_id, e, exc_info=True)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Database error while deleting your account.",
+            )
+        finally:
+            db.close()
+
+    def export_user_data(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """GDPR Article 15/20 data export: safe profile, insights, quiz history, and own feedback."""
+        db = SessionLocal()
+        try:
+            user = db.query(User).filter_by(id=user_id).first()
+            if not user:
+                return None
+
+            profile = {
+                "id": str(user.id),
+                "full_name": user.full_name,
+                "email": user.email,
+                "role": user.role,
+                "is_active": bool(user.is_active),
+                "avatar_url": user.avatar_url,
+                "phone": user.phone,
+                "bio": user.bio,
+                "preferred_language": user.preferred_language,
+                "created_at": user.created_at.isoformat() if user.created_at else None,
+                "updated_at": user.updated_at.isoformat() if user.updated_at else None,
+            }
+
+            feedback_rows = (
+                db.query(Feedback)
+                .filter(Feedback.user_id == user_id)
+                .order_by(Feedback.created_at.desc())
+                .limit(200)
+                .all()
+            )
+            feedback_list = [
+                {
+                    "id": str(fb.id),
+                    "quiz_session_id": fb.quiz_session_id,
+                    "question_id": fb.question_id,
+                    "review_text": fb.review_text,
+                    "created_at": fb.created_at.isoformat() if fb.created_at else None,
+                }
+                for fb in feedback_rows
+            ]
+        finally:
+            db.close()
+
+        return {
+            "exported_at": datetime.now(timezone.utc).isoformat(),
+            "gdpr_notice": (
+                "Personal account data, learning insights, quiz history, and question feedback "
+                "stored for your KPNexora account."
+            ),
+            "profile": profile,
+            "insights": self.get_student_insights(user_id),
+            "quiz_history": self.get_user_quiz_history(user_id=user_id),
+            "feedback_submitted": feedback_list,
+        }
 
     # Feedback handling methods
     def insert_feedback(self, record: dict) -> None:
@@ -1833,6 +1986,318 @@ class DatabaseService:
             db.rollback()
             logger.error("Failed to delete document '%s': %s", document_id, e, exc_info=True)
             return None
+        finally:
+            db.close()
+
+    @staticmethod
+    def _compute_tier(total_xp: int) -> str:
+        if total_xp >= 3000:
+            return "Legend"
+        if total_xp >= 1500:
+            return "Gold Topper"
+        if total_xp >= 500:
+            return "Silver Scholar"
+        if total_xp >= 100:
+            return "Bronze Learner"
+        return "Starter"
+
+    def get_student_insights(self, user_id: str) -> Dict[str, Any]:
+        """Compute lightweight student streak, XP, accuracy, topic mastery, and mistake count (60s TTL cached)."""
+        cached = _USER_INSIGHTS_CACHE.get(user_id)
+        if cached is not None:
+            return cached
+
+        empty_payload = {
+            "current_streak_days": 0,
+            "longest_streak_days": 0,
+            "total_xp": 0,
+            "tier": "Starter",
+            "total_quizzes": 0,
+            "total_questions_answered": 0,
+            "overall_accuracy_pct": 0.0,
+            "mistake_bank_count": 0,
+            "weak_topics": [],
+            "strong_topics": [],
+        }
+        if not user_id:
+            return empty_payload
+
+        db = SessionLocal()
+        try:
+            session_rows = (
+                db.query(
+                    QuizSession.total_questions,
+                    QuizSession.score_percentage,
+                    QuizSession.difficulty,
+                    QuizSession.submitted_at,
+                    QuizSession.started_at,
+                )
+                .filter(
+                    QuizSession.user_id == user_id,
+                    QuizSession.status == "submitted",
+                )
+                .order_by(func.coalesce(QuizSession.submitted_at, QuizSession.started_at).desc())
+                .limit(200)
+                .all()
+            )
+            if not session_rows:
+                _USER_INSIGHTS_CACHE.set(user_id, empty_payload)
+                return empty_payload
+
+            total_quizzes = int(
+                db.query(func.count(QuizSession.id))
+                .filter(QuizSession.user_id == user_id, QuizSession.status == "submitted")
+                .scalar()
+                or len(session_rows)
+            )
+
+            diff_weights = {"easy": 1, "medium": 2, "hard": 3}
+            total_xp = 0
+            total_q_answered = 0
+            total_correct_est = 0
+            active_dates = set()
+
+            for total_q, score_pct, diff_val, sub_at, start_at in session_rows:
+                tq = int(total_q or 0)
+                sp = float(score_pct or 0.0)
+                corr_est = round((sp / 100.0) * tq) if tq > 0 else 0
+                weight = diff_weights.get((diff_val or "medium").lower(), 2)
+                total_xp += max(5, corr_est * weight * 5)
+                total_q_answered += tq
+                total_correct_est += corr_est
+                ts = sub_at or start_at
+                if ts is not None:
+                    ts_utc = ts.astimezone(timezone.utc) if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+                    active_dates.add(ts_utc.date())
+
+            # Daily streak calculation in UTC
+            current_streak = 0
+            longest_streak = 0
+            if active_dates:
+                sorted_asc = sorted(active_dates)
+                run = 1
+                longest_streak = 1
+                for i in range(1, len(sorted_asc)):
+                    if (sorted_asc[i] - sorted_asc[i - 1]).days == 1:
+                        run += 1
+                        if run > longest_streak:
+                            longest_streak = run
+                    else:
+                        run = 1
+
+                today_utc = datetime.now(timezone.utc).date()
+                latest_day = sorted_asc[-1]
+                if (today_utc - latest_day).days <= 1:
+                    expected = latest_day
+                    for d in reversed(sorted_asc):
+                        if d == expected:
+                            current_streak += 1
+                            expected = expected - timedelta(days=1)
+                        elif d < expected:
+                            break
+
+            # DB-side topic mastery aggregation
+            topic_rows = (
+                db.query(
+                    Subject.name,
+                    Topic.name,
+                    func.count(QuizAnswer.id),
+                    func.sum(case((QuizAnswer.is_correct == True, 1), else_=0)),
+                )
+                .join(QuizSessionQuestion, QuizAnswer.session_question_id == QuizSessionQuestion.id)
+                .join(QuizSession, QuizSessionQuestion.session_id == QuizSession.id)
+                .outerjoin(Question, QuizSessionQuestion.question_id == Question.id)
+                .outerjoin(Topic, func.coalesce(Question.topic_id, QuizSession.topic_id) == Topic.id)
+                .outerjoin(Subject, func.coalesce(Question.subject_id, QuizSession.subject_id) == Subject.id)
+                .filter(
+                    QuizSession.user_id == user_id,
+                    QuizSession.status == "submitted",
+                )
+                .group_by(Subject.name, Topic.name)
+                .all()
+            )
+
+            topic_items: List[Dict[str, Any]] = []
+            exact_ans_total = 0
+            exact_ans_correct = 0
+            for subj_name, top_name, attempts, correct_sum in topic_rows:
+                att = int(attempts or 0)
+                corr = int(correct_sum or 0)
+                exact_ans_total += att
+                exact_ans_correct += corr
+                if att <= 0 or not top_name or _is_synthetic_topic_name(top_name):
+                    continue
+                acc = round((corr / att) * 100.0, 1)
+                topic_items.append({
+                    "subject": subj_name or "General",
+                    "topic": top_name,
+                    "attempts": att,
+                    "correct_count": corr,
+                    "wrong_count": max(0, att - corr),
+                    "accuracy_pct": acc,
+                })
+
+            weak_topics = sorted(
+                [t for t in topic_items if t["accuracy_pct"] < 75.0 or t["wrong_count"] > 0],
+                key=lambda x: (x["accuracy_pct"], -x["wrong_count"]),
+            )[:5]
+            strong_topics = sorted(
+                [t for t in topic_items if t["accuracy_pct"] >= 75.0],
+                key=lambda x: (-x["accuracy_pct"], -x["attempts"]),
+            )[:5]
+
+            # Latest-outcome mistake bank count (bounded to 500 lightweight tuples)
+            recent_outcomes = (
+                db.query(QuizSessionQuestion.question_id, QuizAnswer.is_correct)
+                .join(QuizSessionQuestion, QuizAnswer.session_question_id == QuizSessionQuestion.id)
+                .join(QuizSession, QuizSessionQuestion.session_id == QuizSession.id)
+                .filter(
+                    QuizSession.user_id == user_id,
+                    QuizSession.status == "submitted",
+                )
+                .order_by(
+                    func.coalesce(QuizAnswer.answered_at, QuizSession.submitted_at, QuizSession.started_at).desc(),
+                    QuizSessionQuestion.question_order.desc(),
+                )
+                .limit(500)
+                .all()
+            )
+            latest_by_qid: Dict[str, bool] = {}
+            for qid, is_corr in recent_outcomes:
+                if qid not in latest_by_qid:
+                    latest_by_qid[qid] = bool(is_corr)
+            mistake_bank_count = sum(1 for ok in latest_by_qid.values() if not ok)
+
+            overall_acc = (
+                round((exact_ans_correct / exact_ans_total) * 100.0, 1)
+                if exact_ans_total > 0
+                else (round((total_correct_est / total_q_answered) * 100.0, 1) if total_q_answered > 0 else 0.0)
+            )
+
+            result = {
+                "current_streak_days": current_streak,
+                "longest_streak_days": longest_streak,
+                "total_xp": total_xp,
+                "tier": self._compute_tier(total_xp),
+                "total_quizzes": total_quizzes,
+                "total_questions_answered": exact_ans_total or total_q_answered,
+                "overall_accuracy_pct": overall_acc,
+                "mistake_bank_count": mistake_bank_count,
+                "weak_topics": weak_topics,
+                "strong_topics": strong_topics,
+            }
+            _USER_INSIGHTS_CACHE.set(user_id, result)
+            return result
+        except Exception as e:
+            logger.error("Failed to compute student insights for user '%s': %s", user_id, e, exc_info=True)
+            return empty_payload
+        finally:
+            db.close()
+
+    def get_student_mistake_questions(
+        self,
+        user_id: str,
+        subject_name: Optional[str] = None,
+        topic_name: Optional[str] = None,
+        limit: int = 10,
+        language: str = "Auto",
+    ) -> Tuple[List[InternalQuestion], str, str]:
+        """
+        Return up to `limit` unique questions where the student's latest recorded attempt was incorrect.
+        Zero LLM calls; reconstructs directly from persisted QuizSessionQuestion snapshots.
+        """
+        if not user_id:
+            return [], subject_name or "Revision", topic_name or "Mistake Bank"
+
+        db = SessionLocal()
+        try:
+            query = (
+                db.query(
+                    QuizSessionQuestion,
+                    QuizAnswer.is_correct,
+                    Subject.name,
+                    Topic.name,
+                    Question.language,
+                )
+                .join(QuizSessionQuestion, QuizAnswer.session_question_id == QuizSessionQuestion.id)
+                .join(QuizSession, QuizSessionQuestion.session_id == QuizSession.id)
+                .outerjoin(Question, QuizSessionQuestion.question_id == Question.id)
+                .outerjoin(Topic, func.coalesce(Question.topic_id, QuizSession.topic_id) == Topic.id)
+                .outerjoin(Subject, func.coalesce(Question.subject_id, QuizSession.subject_id) == Subject.id)
+                .filter(
+                    QuizSession.user_id == user_id,
+                    QuizSession.status == "submitted",
+                )
+            )
+            if subject_name and subject_name.strip():
+                query = query.filter(func.lower(Subject.name) == subject_name.strip().lower())
+            if topic_name and topic_name.strip() and not _is_synthetic_topic_name(topic_name):
+                query = query.filter(func.lower(Topic.name) == topic_name.strip().lower())
+
+            rows = (
+                query.order_by(
+                    func.coalesce(QuizAnswer.answered_at, QuizSession.submitted_at, QuizSession.started_at).desc(),
+                    QuizSessionQuestion.question_order.desc(),
+                )
+                .limit(300)
+                .all()
+            )
+
+            lang_clean = (language or "Auto").strip().lower()
+            seen_qids = set()
+            seen_texts = set()
+            selected: List[InternalQuestion] = []
+            resolved_subjects: List[str] = []
+            resolved_topics: List[str] = []
+
+            for sq, is_corr, s_name, t_name, q_lang in rows:
+                qid = sq.question_id
+                if qid in seen_qids:
+                    continue
+                seen_qids.add(qid)
+                # Skip if latest recorded attempt for this question was already correct
+                if bool(is_corr):
+                    continue
+
+                if lang_clean != "auto" and q_lang and q_lang.strip().lower() != lang_clean:
+                    continue
+
+                norm_text = " ".join((sq.question_text_snapshot or "").strip().lower().split())
+                if not norm_text or norm_text in seen_texts:
+                    continue
+                seen_texts.add(norm_text)
+
+                raw_opts = sq.options_snapshot if isinstance(sq.options_snapshot, dict) else {}
+                opts = {str(k).strip().upper(): str(v) for k, v in raw_opts.items()}
+                idx = len(selected) + 1
+                selected.append(
+                    InternalQuestion(
+                        id=f"q_{idx}",
+                        question=sq.question_text_snapshot,
+                        options=opts,
+                        correct_option=(sq.correct_option_snapshot or "A").strip().upper(),
+                        explanation=sq.explanation_snapshot or f"Option {sq.correct_option_snapshot} is the verified answer.",
+                        source_question_id=qid,
+                        source_topic_name=t_name or topic_name,
+                    )
+                )
+                if s_name and s_name not in resolved_subjects:
+                    resolved_subjects.append(s_name)
+                if t_name and t_name not in resolved_topics:
+                    resolved_topics.append(t_name)
+                if len(selected) >= limit:
+                    break
+
+            final_subj = subject_name.strip() if (subject_name and subject_name.strip()) else (resolved_subjects[0] if resolved_subjects else "General Revision")
+            final_topic = (
+                topic_name.strip()
+                if (topic_name and topic_name.strip())
+                else (resolved_topics[0] if len(resolved_topics) == 1 else "Fix My Mistakes")
+            )
+            return selected, final_subj, final_topic
+        except Exception as e:
+            logger.error("Failed to fetch mistake questions for user '%s': %s", user_id, e, exc_info=True)
+            return [], subject_name or "General Revision", topic_name or "Fix My Mistakes"
         finally:
             db.close()
 

@@ -489,3 +489,94 @@ def test_ai_question_count_splits_bank_and_fresh_ai(client, db, monkeypatch):
     assert ai_calls == [2]
 
 
+def test_student_insights_streak_and_fix_my_mistakes_flow(client, db):
+    """GET /quiz/insights tracks streak/XP/weak topics; POST /quiz/fix-mistakes builds zero-AI revision quizzes."""
+    student = _make_user(db, "Mistake Reviser")
+    headers = _auth_header(student)
+
+    # 1. Auth required
+    assert client.get("/api/v1/quiz/insights").status_code == 401
+    assert client.post("/api/v1/quiz/fix-mistakes", json={}).status_code == 401
+
+    # 2. Fresh user starts clean with 0 mistakes
+    init_insights = client.get("/api/v1/quiz/insights", headers=headers)
+    assert init_insights.status_code == 200
+    assert init_insights.json()["total_quizzes"] == 0
+    assert init_insights.json()["mistake_bank_count"] == 0
+    assert init_insights.json()["tier"] == "Starter"
+    assert client.post("/api/v1/quiz/fix-mistakes", headers=headers, json={}).status_code == 404
+
+    # 3. Take a 4-question quiz and intentionally answer 2 right and 2 wrong
+    from app.services.session_store import session_store
+
+    subj_name = f"MistakeSubj_{uuid.uuid4().hex[:6]}"
+    _seed_bank_questions(db, student.id, subj_name, "Thermodynamics", count=4)
+    gen_res = client.post(
+        "/api/v1/quiz/generate",
+        headers=headers,
+        json={"subject": subj_name, "topic": "Thermodynamics", "count": 4, "difficulty": "Medium"},
+    )
+    assert gen_res.status_code == 200
+    gen_id = gen_res.json()["quiz_session_id"]
+    sess = session_store.get_session(gen_id)
+    qs = gen_res.json()["questions"]
+    answers = {}
+    for idx, q in enumerate(qs):
+        corr = sess.questions[q["id"]].correct_option
+        answers[q["id"]] = corr if idx < 2 else ("B" if corr != "B" else "C")
+
+    sub_res = client.post(
+        "/api/v1/quiz/submit",
+        headers=headers,
+        json={"quiz_session_id": gen_id, "answers": answers},
+    )
+    assert sub_res.status_code == 200
+
+    # 4. Insights reflects streak, XP, accuracy, weak topic, and 2 mistakes
+    ins_res = client.get("/api/v1/quiz/insights", headers=headers)
+    assert ins_res.status_code == 200
+    ins = ins_res.json()
+    assert ins["current_streak_days"] == 1
+    assert ins["longest_streak_days"] == 1
+    assert ins["total_quizzes"] == 1
+    assert ins["overall_accuracy_pct"] == 50.0
+    assert ins["mistake_bank_count"] == 2
+    assert ins["total_xp"] >= 20
+    assert len(ins["weak_topics"]) == 1
+    assert ins["weak_topics"][0]["topic"] == "Thermodynamics"
+    assert ins["weak_topics"][0]["wrong_count"] == 2
+
+    # 5. Fix My Mistakes creates a 2-question zero-AI revision quiz containing only the missed questions
+    with patch.object(llm_service, "_generate_chunk", side_effect=AssertionError("AI must not run!")):
+        fix_res = client.post(
+            "/api/v1/quiz/fix-mistakes",
+            headers=headers,
+            json={"subject": subj_name, "count": 10},
+        )
+    assert fix_res.status_code == 200
+    fix_body = fix_res.json()
+    assert fix_body["total_questions"] == 2
+    for q in fix_body["questions"]:
+        assert "correct_option" not in q
+        assert "explanation" not in q
+    fix_session_row = db.query(QuizSession).filter_by(id=fix_body["quiz_session_id"]).first()
+    assert fix_session_row is not None
+    assert fix_session_row.preparation_mode == "weak_topic"
+
+    # 6. Answering the revision quiz correctly clears the Mistake Bank completely
+    fix_sess = session_store.get_session(fix_body["quiz_session_id"])
+    fix_answers = {q["id"]: fix_sess.questions[q["id"]].correct_option for q in fix_body["questions"]}
+    fix_sub = client.post(
+        "/api/v1/quiz/submit",
+        headers=headers,
+        json={"quiz_session_id": fix_body["quiz_session_id"], "answers": fix_answers},
+    )
+    assert fix_sub.status_code == 200
+    assert fix_sub.json()["score_percentage"] == 100.0
+
+    cleared_ins = client.get("/api/v1/quiz/insights", headers=headers).json()
+    assert cleared_ins["mistake_bank_count"] == 0
+    assert cleared_ins["total_quizzes"] == 2
+    assert client.post("/api/v1/quiz/fix-mistakes", headers=headers, json={"subject": subj_name}).status_code == 404
+
+

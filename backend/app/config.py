@@ -20,7 +20,8 @@ ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development").strip().lower()
 
 
 class Settings:
-    PROJECT_NAME: str = "AI-Powered Smart Assessment & Quiz Engine"
+    APP_NAME: str = os.getenv("APP_NAME", "KPNexora").strip() or "KPNexora"
+    PROJECT_NAME: str = f"{APP_NAME} - AI Smart Assessment & Quiz Engine"
     VERSION: str = "1.0.0"
     API_V1_PREFIX: str = "/api/v1"
     ENVIRONMENT: str = ENVIRONMENT

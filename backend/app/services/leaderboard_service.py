@@ -14,13 +14,22 @@ from app.models.schemas import (
     TopicLeaderboardEntry,
     TopicLeaderboardResponse,
 )
-from app.services.db_service import get_correct_answer_counts
+from app.services.db_service import _TTLCache, get_correct_answer_counts
 
 
 def SessionLocal():
     return database.SessionLocal()
 
 logger = logging.getLogger(__name__)
+
+_GLOBAL_LB_CACHE = _TTLCache(ttl_seconds=60.0)
+_TOPIC_LB_CACHE = _TTLCache(ttl_seconds=60.0)
+
+
+def invalidate_leaderboard_cache() -> None:
+    """Clear global and topic leaderboard caches after new quiz submissions."""
+    _GLOBAL_LB_CACHE.clear()
+    _TOPIC_LB_CACHE.clear()
 
 DIFFICULTY_WEIGHTS = {
     "easy": 1,
@@ -72,11 +81,42 @@ class LeaderboardService:
         if period_clean not in ["week", "month", "all"]:
             period_clean = "week"
 
+        cached_entries = _GLOBAL_LB_CACHE.get(period_clean)
+        if cached_entries is not None:
+            me_entry = None
+            if current_user:
+                me_entry = next((e for e in cached_entries if e.user_id == current_user.id), None)
+                if not me_entry:
+                    me_entry = LeaderboardEntry(
+                        rank=len(cached_entries) + 1,
+                        user_id=current_user.id,
+                        display_name=format_display_name(current_user.full_name),
+                        points=0,
+                        quizzes_taken=0,
+                        avg_score=0.0,
+                    )
+            return LeaderboardResponse(
+                period=period_clean,
+                total_participants=len(cached_entries),
+                entries=cached_entries[:50],
+                me=me_entry if current_user else None,
+            )
+
         cutoff = self._get_cutoff_date(period_clean)
         db = SessionLocal()
         try:
-            # Query all submitted sessions with at least 10 questions (excluding internal demo user)
-            query = db.query(QuizSession).filter(
+            # Query only lightweight columns needed for ranking (eliminates heavy ORM hydration)
+            query = db.query(
+                QuizSession.id,
+                QuizSession.user_id,
+                QuizSession.subject_id,
+                QuizSession.topic_id,
+                QuizSession.difficulty,
+                QuizSession.total_questions,
+                QuizSession.score_percentage,
+                QuizSession.submitted_at,
+                QuizSession.started_at,
+            ).filter(
                 QuizSession.status == "submitted",
                 QuizSession.total_questions >= 10,
                 QuizSession.user_id.isnot(None),
@@ -88,34 +128,37 @@ class LeaderboardService:
                     func.coalesce(QuizSession.submitted_at, QuizSession.started_at) >= cutoff
                 )
 
-            sessions = query.all()
+            session_rows = query.all()
 
-            # Pre-load users and batched correct counts (eliminates N+1 queries)
-            user_ids = {s.user_id for s in sessions if s.user_id}
-            users_map = {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()} if user_ids else {}
-            correct_counts_map = get_correct_answer_counts(db, [s.id for s in sessions])
+            # Pre-load display names and batched correct counts (eliminates N+1 queries)
+            user_ids = {row[1] for row in session_rows if row[1]}
+            user_names_map = (
+                dict(db.query(User.id, User.full_name).filter(User.id.in_(user_ids)).all())
+                if user_ids
+                else {}
+            )
+            correct_counts_map = get_correct_answer_counts(db, [row[0] for row in session_rows])
 
             # Calculate correct count and points for each session
             # Anti-farming: student best attempt per (subject_id, topic_id, difficulty)
             student_attempts: Dict[str, Dict[Tuple[str, str, str], Dict[str, Any]]] = {}
 
-            for s in sessions:
-                uid = s.user_id
+            for sid, uid, subject_id, topic_id, diff_val, total_q, score_pct_val, sub_at, start_at in session_rows:
                 if not uid:
                     continue
 
-                diff = (s.difficulty or "medium").lower().strip()
+                diff = (diff_val or "medium").lower().strip()
                 weight = DIFFICULTY_WEIGHTS.get(diff, 2)
 
-                correct_count = correct_counts_map.get(s.id, 0)
+                correct_count = correct_counts_map.get(sid, 0)
 
-                if correct_count == 0 and s.total_questions > 0 and s.score_percentage is not None:
-                    correct_count = round((s.score_percentage / 100.0) * s.total_questions)
+                if correct_count == 0 and total_q > 0 and score_pct_val is not None:
+                    correct_count = round((score_pct_val / 100.0) * total_q)
 
                 points = int(correct_count * weight)
-                score_pct = float(s.score_percentage or 0.0)
+                score_pct = float(score_pct_val or 0.0)
 
-                key = (s.subject_id or "", s.topic_id or "", diff)
+                key = (subject_id or "", topic_id or "", diff)
                 student_dict = student_attempts.setdefault(uid, {})
 
                 existing = student_dict.get(key)
@@ -123,16 +166,15 @@ class LeaderboardService:
                     student_dict[key] = {
                         "points": points,
                         "score_pct": score_pct,
-                        "session_id": s.id,
-                        "submitted_at": s.submitted_at or s.started_at,
+                        "session_id": sid,
+                        "submitted_at": sub_at or start_at,
                     }
 
             # Now aggregate points, quizzes_taken, and avg_score per student
             leaderboard_rows: List[Dict[str, Any]] = []
 
             for uid, best_map in student_attempts.items():
-                u = users_map.get(uid)
-                disp_name = format_display_name(u.full_name if u else "Student")
+                disp_name = format_display_name(user_names_map.get(uid) or "Student")
                 total_pts = sum(item["points"] for item in best_map.values())
                 quizzes_count = len(best_map)
                 avg_sc = round(sum(item["score_pct"] for item in best_map.values()) / max(1, quizzes_count), 1)
@@ -164,6 +206,9 @@ class LeaderboardService:
                 all_entries.append(entry)
                 if current_user and row["user_id"] == current_user.id:
                     me_entry = entry
+
+            # Cache full ranked list so subsequent users/requests avoid hitting DB
+            _GLOBAL_LB_CACHE.set(period_clean, all_entries)
 
             # If current_user has no qualifying attempts yet
             if current_user and not me_entry:
@@ -212,12 +257,30 @@ class LeaderboardService:
         if period_clean not in ["week", "month", "all"]:
             period_clean = "all"
 
+        cache_key = (subject_name.strip().lower(), topic_name.strip().lower(), period_clean)
+        cached_entries = _TOPIC_LB_CACHE.get(cache_key)
+        if cached_entries is not None:
+            me_entry = (
+                next((e for e in cached_entries if e.user_id == current_user.id), None)
+                if current_user
+                else None
+            )
+            return TopicLeaderboardResponse(
+                subject=subject_name,
+                topic=topic_name,
+                period=period_clean,
+                total_participants=len(cached_entries),
+                entries=cached_entries[:50],
+                me=me_entry,
+            )
+
         cutoff = self._get_cutoff_date(period_clean)
         db = SessionLocal()
         try:
             # Resolve subject and topic IDs
-            subj = db.query(Subject).filter(func.lower(Subject.name) == subject_name.strip().lower()).first()
-            if not subj:
+            subj_row = db.query(Subject.id).filter(func.lower(Subject.name) == subject_name.strip().lower()).first()
+            if not subj_row:
+                _TOPIC_LB_CACHE.set(cache_key, [])
                 return TopicLeaderboardResponse(
                     subject=subject_name,
                     topic=topic_name,
@@ -226,62 +289,74 @@ class LeaderboardService:
                     entries=[],
                     me=None,
                 )
+            subj_id = subj_row[0]
 
-            top = db.query(Topic).filter(
-                Topic.subject_id == subj.id,
+            top_row = db.query(Topic.id).filter(
+                Topic.subject_id == subj_id,
                 func.lower(Topic.name) == topic_name.strip().lower()
             ).first()
 
-            query = db.query(QuizSession).filter(
-                QuizSession.subject_id == subj.id,
+            query = db.query(
+                QuizSession.id,
+                QuizSession.user_id,
+                QuizSession.difficulty,
+                QuizSession.total_questions,
+                QuizSession.score_percentage,
+                QuizSession.submitted_at,
+                QuizSession.started_at,
+            ).filter(
+                QuizSession.subject_id == subj_id,
                 QuizSession.status == "submitted",
                 QuizSession.total_questions >= 10,
                 QuizSession.user_id.isnot(None),
                 QuizSession.user_id != DEMO_USER_ID,
             )
 
-            if top:
-                query = query.filter(QuizSession.topic_id == top.id)
+            if top_row:
+                query = query.filter(QuizSession.topic_id == top_row[0])
 
             if cutoff:
                 query = query.filter(
                     func.coalesce(QuizSession.submitted_at, QuizSession.started_at) >= cutoff
                 )
 
-            sessions = query.all()
+            session_rows = query.all()
 
-            user_ids = {s.user_id for s in sessions if s.user_id}
-            users_map = {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()} if user_ids else {}
-            correct_counts_map = get_correct_answer_counts(db, [s.id for s in sessions])
+            user_ids = {row[1] for row in session_rows if row[1]}
+            user_names_map = (
+                dict(db.query(User.id, User.full_name).filter(User.id.in_(user_ids)).all())
+                if user_ids
+                else {}
+            )
+            correct_counts_map = get_correct_answer_counts(db, [row[0] for row in session_rows])
 
             # Best attempt per student on this topic
             best_by_student: Dict[str, Dict[str, Any]] = {}
 
-            for s in sessions:
-                uid = s.user_id
+            for sid, uid, diff_val, total_q, score_pct_val, sub_at, start_at in session_rows:
                 if not uid:
                     continue
 
-                diff = (s.difficulty or "medium").lower().strip()
+                diff = (diff_val or "medium").lower().strip()
                 weight = DIFFICULTY_WEIGHTS.get(diff, 2)
 
-                correct_count = correct_counts_map.get(s.id, 0)
+                correct_count = correct_counts_map.get(sid, 0)
 
-                if correct_count == 0 and s.total_questions > 0 and s.score_percentage is not None:
-                    correct_count = round((s.score_percentage / 100.0) * s.total_questions)
+                if correct_count == 0 and total_q > 0 and score_pct_val is not None:
+                    correct_count = round((score_pct_val / 100.0) * total_q)
 
                 points = int(correct_count * weight)
-                score_pct = float(s.score_percentage or 0.0)
-                achieved = s.submitted_at or s.started_at
+                score_pct = float(score_pct_val or 0.0)
+                achieved = sub_at or start_at
 
                 cand = {
                     "points": points,
                     "score_percentage": score_pct,
-                    "difficulty": (s.difficulty or "Medium").capitalize(),
+                    "difficulty": (diff_val or "Medium").capitalize(),
                     "correct_count": int(correct_count),
-                    "total_questions": int(s.total_questions),
+                    "total_questions": int(total_q),
                     "achieved_at": achieved,
-                    "session_id": s.id,
+                    "session_id": sid,
                 }
 
                 existing = best_by_student.get(uid)
@@ -301,8 +376,7 @@ class LeaderboardService:
             # Format and rank
             ranked_rows = []
             for uid, cand in best_by_student.items():
-                u = users_map.get(uid)
-                disp_name = format_display_name(u.full_name if u else "Student")
+                disp_name = format_display_name(user_names_map.get(uid) or "Student")
                 ranked_rows.append({
                     "user_id": uid,
                     "display_name": disp_name,
@@ -340,6 +414,8 @@ class LeaderboardService:
                 all_entries.append(entry)
                 if current_user and row["user_id"] == current_user.id:
                     me_entry = entry
+
+            _TOPIC_LB_CACHE.set(cache_key, all_entries)
 
             return TopicLeaderboardResponse(
                 subject=subject_name,
