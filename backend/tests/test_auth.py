@@ -650,3 +650,79 @@ def test_verified_email_change_flow(client, monkeypatch):
     assert ok_confirm.status_code == 200
     assert ok_confirm.json()["user"]["email"] == new_email
     assert client.post("/api/v1/auth/login", json={"email": new_email, "password": pw}).status_code == 200
+
+
+def test_gdpr_export_and_self_delete_flow(client, db):
+    """GDPR GET /auth/me/export returns safe personal data; DELETE /auth/me erases PII & revokes JWT."""
+    from app.models.feedback import Feedback
+    from app.models.quiz_session import QuizSession
+    from app.models.user import User
+
+    assert client.get("/api/v1/auth/me/export").status_code == 401
+    assert client.delete("/api/v1/auth/me").status_code == 401
+
+    email = f"gdpr_{uuid.uuid4().hex[:8]}@gmail.com"
+    pw = "GdprStrongPass2026!"
+    signup = client.post(
+        "/api/v1/auth/signup",
+        json={"full_name": "GDPR Student", "email": email, "password": pw},
+    )
+    assert signup.status_code == 201
+    user_id = signup.json()["user"]["id"]
+    headers = {"Authorization": f"Bearer {signup.json()['access_token']}"}
+
+    # Take & submit a small quiz + submit feedback so FK cleanup is exercised
+    gen_res = client.post(
+        "/api/v1/quiz/generate",
+        headers=headers,
+        json={"subject": "Physics", "topic": "Optics", "count": 2, "difficulty": "Easy"},
+    )
+    assert gen_res.status_code == 200
+    qs_id = gen_res.json()["quiz_session_id"]
+    q_first = gen_res.json()["questions"][0]["id"]
+    assert client.post(
+        "/api/v1/quiz/submit",
+        headers=headers,
+        json={"quiz_session_id": qs_id, "answers": {q_first: "A"}},
+    ).status_code == 200
+    db.add(Feedback(quiz_session_id=qs_id, question_id=q_first, review_text="Clear question", user_id=user_id))
+    db.commit()
+
+    # 1. Export JSON contains profile/insights/history/feedback and never leaks password hash
+    exp = client.get("/api/v1/auth/me/export?download=true", headers=headers)
+    assert exp.status_code == 200
+    assert "kpnexora-my-data.json" in exp.headers.get("content-disposition", "")
+    exp_body = exp.json()
+    assert exp_body["profile"]["email"] == email
+    assert "hashed_password" not in exp_body["profile"]
+    assert len(exp_body["quiz_history"]) == 1
+    assert len(exp_body["feedback_submitted"]) == 1
+
+    # 2. Wrong password or wrong confirm_text blocks deletion
+    assert client.request(
+        "DELETE",
+        "/api/v1/auth/me",
+        headers=headers,
+        json={"password": "WrongPassword2026!"},
+    ).status_code == 401
+    assert client.request(
+        "DELETE",
+        "/api/v1/auth/me",
+        headers=headers,
+        json={"confirm_text": "NOPE"},
+    ).status_code == 400
+
+    # 3. Valid self-delete removes user + quiz sessions, anonymizes feedback, and revokes token
+    del_res = client.request(
+        "DELETE",
+        "/api/v1/auth/me",
+        headers=headers,
+        json={"password": pw, "confirm_text": "DELETE"},
+    )
+    assert del_res.status_code == 200
+    assert del_res.json()["deleted_user_id"] == user_id
+    assert db.query(User).filter(User.id == user_id).first() is None
+    assert db.query(QuizSession).filter(QuizSession.user_id == user_id).count() == 0
+    fb_row = db.query(Feedback).filter(Feedback.quiz_session_id == qs_id).first()
+    assert fb_row is not None and fb_row.user_id is None
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 401

@@ -639,6 +639,11 @@ class UserProfileUpdateRequest(BaseModel):
         return _validate_preferred_language(v)
 
 
+class DeleteAccountRequest(BaseModel):
+    password: Optional[str] = Field(None, min_length=1, max_length=128, description="Optional password verification before self-deletion")
+    confirm_text: Optional[str] = Field(None, max_length=32, description="Optional confirmation string; if provided must be 'DELETE'")
+
+
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(..., min_length=1, max_length=128)
     new_password: str = Field(..., min_length=12, max_length=128)
@@ -739,6 +744,11 @@ class AdminUserUpdateRequest(BaseModel):
     @classmethod
     def check_lang(cls, v: Optional[str]) -> Optional[str]:
         return _validate_preferred_language(v)
+
+
+class DeleteAccountRequest(BaseModel):
+    password: Optional[str] = Field(None, min_length=1, max_length=128, description="Optional password verification before self-deletion")
+    confirm_text: Optional[str] = Field(None, max_length=32, description="Optional confirmation string; if provided must be 'DELETE'")
 
 
 class AdminUserStatusUpdateRequest(BaseModel):

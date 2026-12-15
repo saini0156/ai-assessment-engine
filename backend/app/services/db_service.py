@@ -1552,11 +1552,61 @@ class DatabaseService:
         finally:
             db.close()
 
+    def _purge_user_records(self, db, target: User, reassign_owner_id: str) -> Dict[str, str]:
+        """Reassign content ownership, unlink feedback, and purge all quiz session records for a deleted user."""
+        from app.models.quiz_session_topic import QuizSessionTopic
+        from app.models.quiz_session_document import QuizSessionDocument
+
+        deleted_info = {
+            "id": str(target.id),
+            "email": target.email,
+            "role": target.role,
+        }
+
+        # Preserve uploaded subjects & documents by reassigning ownership
+        db.query(Subject).filter(Subject.created_by == target.id).update(
+            {Subject.created_by: reassign_owner_id},
+            synchronize_session=False,
+        )
+        db.query(Document).filter(Document.uploaded_by == target.id).update(
+            {Document.uploaded_by: reassign_owner_id},
+            synchronize_session=False,
+        )
+        db.query(Feedback).filter(Feedback.user_id == target.id).update(
+            {Feedback.user_id: None},
+            synchronize_session=False,
+        )
+
+        session_ids = [
+            row[0]
+            for row in db.query(QuizSession.id).filter(QuizSession.user_id == target.id).all()
+        ]
+        if session_ids:
+            sq_ids = [
+                row[0]
+                for row in db.query(QuizSessionQuestion.id)
+                .filter(QuizSessionQuestion.session_id.in_(session_ids))
+                .all()
+            ]
+            for i in range(0, len(sq_ids), 500):
+                db.query(QuizAnswer).filter(
+                    QuizAnswer.session_question_id.in_(sq_ids[i : i + 500])
+                ).delete(synchronize_session=False)
+
+            for model_cls in (QuizSessionQuestion, QuizSessionTopic, QuizSessionDocument):
+                db.query(model_cls).filter(model_cls.session_id.in_(session_ids)).delete(
+                    synchronize_session=False
+                )
+            db.query(QuizSession).filter(QuizSession.id.in_(session_ids)).delete(
+                synchronize_session=False
+            )
+
+        db.delete(target)
+        return deleted_info
+
     def delete_user_admin(self, target_user_id: str, current_admin_id: str) -> Dict[str, str]:
         """Safely delete a user after cleaning up or reassigning foreign-key dependencies."""
         from fastapi import HTTPException, status
-        from app.models.quiz_session_topic import QuizSessionTopic
-        from app.models.quiz_session_document import QuizSessionDocument
 
         db = SessionLocal()
         try:
@@ -1581,41 +1631,14 @@ class DatabaseService:
                         detail="Cannot delete the last remaining active admin.",
                     )
 
-            deleted_info = {
-                "id": str(target.id),
-                "email": target.email,
-                "role": target.role,
-            }
-
-            # Preserve uploaded subjects & documents by reassigning ownership to acting admin
-            db.query(Subject).filter(Subject.created_by == target.id).update(
-                {Subject.created_by: current_admin_id},
-                synchronize_session=False,
-            )
-            db.query(Document).filter(Document.uploaded_by == target.id).update(
-                {Document.uploaded_by: current_admin_id},
-                synchronize_session=False,
-            )
-            db.query(Feedback).filter(Feedback.user_id == target.id).update(
-                {Feedback.user_id: None},
-                synchronize_session=False,
-            )
-
-            session_ids = [
-                row[0]
-                for row in db.query(QuizSession.id).filter(QuizSession.user_id == target.id).all()
-            ]
-            if session_ids:
-                for model_cls in (QuizAnswer, QuizSessionQuestion, QuizSessionTopic, QuizSessionDocument):
-                    db.query(model_cls).filter(model_cls.quiz_session_id.in_(session_ids)).delete(
-                        synchronize_session=False
-                    )
-                db.query(QuizSession).filter(QuizSession.id.in_(session_ids)).delete(
-                    synchronize_session=False
-                )
-
-            db.delete(target)
+            deleted_info = self._purge_user_records(db, target, current_admin_id)
             db.commit()
+            invalidate_user_insights_cache(target_user_id)
+            try:
+                from app.services.leaderboard_service import invalidate_leaderboard_cache
+                invalidate_leaderboard_cache()
+            except Exception:
+                pass
             return deleted_info
         except HTTPException:
             db.rollback()
@@ -1629,6 +1652,110 @@ class DatabaseService:
             )
         finally:
             db.close()
+
+    def delete_user_self(self, target_user_id: str) -> Dict[str, str]:
+        """GDPR self-service account deletion: erases PII & quiz history while preserving shared curriculum."""
+        from fastapi import HTTPException, status
+
+        db = SessionLocal()
+        try:
+            target = db.query(User).filter_by(id=target_user_id).first()
+            if not target:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Account not found.",
+                )
+
+            if target.role == "admin" and target.is_active:
+                active_admins = db.query(User).filter(User.role == "admin", User.is_active == True).count()
+                if active_admins <= 1:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Cannot delete the last remaining active admin account.",
+                    )
+
+            other_admin = (
+                db.query(User.id)
+                .filter(User.role == "admin", User.is_active == True, User.id != target.id)
+                .first()
+            )
+            reassign_owner_id = str(other_admin[0]) if other_admin else self.get_or_create_demo_user(db).id
+
+            deleted_info = self._purge_user_records(db, target, reassign_owner_id)
+            db.commit()
+            invalidate_user_insights_cache(target_user_id)
+            try:
+                from app.services.leaderboard_service import invalidate_leaderboard_cache
+                invalidate_leaderboard_cache()
+            except Exception:
+                pass
+            return deleted_info
+        except HTTPException:
+            db.rollback()
+            raise
+        except Exception as e:
+            db.rollback()
+            logger.error("Failed to self-delete user '%s': %s", target_user_id, e, exc_info=True)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Database error while deleting your account.",
+            )
+        finally:
+            db.close()
+
+    def export_user_data(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """GDPR Article 15/20 data export: safe profile, insights, quiz history, and own feedback."""
+        db = SessionLocal()
+        try:
+            user = db.query(User).filter_by(id=user_id).first()
+            if not user:
+                return None
+
+            profile = {
+                "id": str(user.id),
+                "full_name": user.full_name,
+                "email": user.email,
+                "role": user.role,
+                "is_active": bool(user.is_active),
+                "avatar_url": user.avatar_url,
+                "phone": user.phone,
+                "bio": user.bio,
+                "preferred_language": user.preferred_language,
+                "created_at": user.created_at.isoformat() if user.created_at else None,
+                "updated_at": user.updated_at.isoformat() if user.updated_at else None,
+            }
+
+            feedback_rows = (
+                db.query(Feedback)
+                .filter(Feedback.user_id == user_id)
+                .order_by(Feedback.created_at.desc())
+                .limit(200)
+                .all()
+            )
+            feedback_list = [
+                {
+                    "id": str(fb.id),
+                    "quiz_session_id": fb.quiz_session_id,
+                    "question_id": fb.question_id,
+                    "review_text": fb.review_text,
+                    "created_at": fb.created_at.isoformat() if fb.created_at else None,
+                }
+                for fb in feedback_rows
+            ]
+        finally:
+            db.close()
+
+        return {
+            "exported_at": datetime.now(timezone.utc).isoformat(),
+            "gdpr_notice": (
+                "Personal account data, learning insights, quiz history, and question feedback "
+                "stored for your KPNexora account."
+            ),
+            "profile": profile,
+            "insights": self.get_student_insights(user_id),
+            "quiz_history": self.get_user_quiz_history(user_id=user_id),
+            "feedback_submitted": feedback_list,
+        }
 
     # Feedback handling methods
     def insert_feedback(self, record: dict) -> None:
