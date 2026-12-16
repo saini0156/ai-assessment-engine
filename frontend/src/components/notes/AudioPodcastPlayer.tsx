@@ -310,7 +310,7 @@ export function AudioPodcastPlayer({
             <button
               type="button"
               onClick={cycleSpeed}
-              className="tap-btn rounded-full px-2.5 py-1 text-[11px] font-bold"
+              className="tap-btn inline-flex min-h-[36px] items-center rounded-full px-3 text-[11px] font-bold"
               style={{
                 backgroundColor: "var(--ob-soft)",
                 color: "var(--ob-text)",
@@ -383,7 +383,7 @@ export function AudioPodcastPlayer({
                     setLanguage(lang);
                   }
                 }}
-                className="tap-btn rounded-full px-2.5 py-1 transition-colors"
+                className="tap-btn inline-flex min-h-[34px] items-center rounded-full px-3 transition-colors"
                 style={
                   language === lang
                     ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
