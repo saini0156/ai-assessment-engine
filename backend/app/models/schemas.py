@@ -873,6 +873,7 @@ class PodcastEpisodeResponse(BaseModel):
     topic: Optional[str] = None
     document_id: Optional[str] = None
     is_private: bool = False
+    source_type: str = "admin"
     language: str
     status: str = "ready"
     summary: str
@@ -893,9 +894,18 @@ class PodcastEpisodeListItem(BaseModel):
     topic: Optional[str] = None
     document_id: Optional[str] = None
     is_private: bool = False
+    source_type: str = "admin"
     language: str
     status: str = "ready"
     summary: str
     audio_available: bool = False
     audio_duration_seconds: int = 0
     created_at: Optional[str] = None
+
+
+class PodcastLibraryResponse(BaseModel):
+    admin_podcasts: List[PodcastEpisodeListItem] = Field(default_factory=list)
+    my_private_podcast: Optional[PodcastEpisodeListItem] = None
+    private_podcast_limit: int = 1
+    private_podcasts_used: int = 0
+    can_create_private_podcast: bool = True

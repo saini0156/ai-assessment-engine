@@ -2823,12 +2823,17 @@ class DatabaseService:
                 "storage_path": doc.storage_path,
             }
             chunk_rows = (
-                db.query(DocumentChunk.content)
+                db.query(DocumentChunk.page_number, DocumentChunk.content)
                 .filter(DocumentChunk.document_id == doc.id)
                 .order_by(DocumentChunk.chunk_index)
                 .all()
             )
-            sampled = sample_representative_chunks([c[0] for c in chunk_rows], max_chars=max_chars)
+            labeled_chunks = [
+                f"[Page {pg}] {content}" if pg else content
+                for pg, content in chunk_rows
+                if content and content.strip()
+            ]
+            sampled = sample_representative_chunks(labeled_chunks, max_chars=max_chars)
             return meta, sampled
         except Exception as e:
             logger.error("Failed to load sampled notes for doc '%s': %s", document_id, e, exc_info=True)
@@ -2896,6 +2901,7 @@ class DatabaseService:
             "subject": ep.subject_name,
             "topic": ep.topic_name,
             "is_private": bool(ep.is_private),
+            "source_type": "student_private" if ep.is_private else "admin",
             "language": ep.language,
             "cache_key": ep.cache_key,
             "title": ep.title,
@@ -2978,20 +2984,63 @@ class DatabaseService:
         finally:
             db.close()
 
+    def get_student_podcast_quota(self, user_id: str) -> Dict[str, Any]:
+        """Return whether a student has used their 1 free personal private PDF podcast slot."""
+        db = SessionLocal()
+        try:
+            private_rows = (
+                db.query(PodcastEpisode.id)
+                .filter(PodcastEpisode.user_id == user_id, PodcastEpisode.is_private == True)
+                .order_by(PodcastEpisode.created_at.desc())
+                .all()
+            )
+            used = len(private_rows)
+            return {
+                "private_podcast_limit": 1,
+                "private_podcasts_used": used,
+                "can_create_private_podcast": used < 1,
+                "existing_episode_id": str(private_rows[0][0]) if private_rows else None,
+            }
+        except Exception as e:
+            logger.error("Failed to check podcast quota for '%s': %s", user_id, e, exc_info=True)
+            return {
+                "private_podcast_limit": 1,
+                "private_podcasts_used": 0,
+                "can_create_private_podcast": True,
+                "existing_episode_id": None,
+            }
+        finally:
+            db.close()
+
     def list_podcast_episodes(
         self,
         user_id: str,
         subject_name: Optional[str] = None,
         document_id: Optional[str] = None,
         is_admin: bool = False,
+        scope: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         db = SessionLocal()
         try:
             query = db.query(PodcastEpisode)
-            if not is_admin:
-                query = query.filter(
-                    or_(PodcastEpisode.is_private == False, PodcastEpisode.user_id == user_id)
-                )
+            eff_scope = (scope or "").strip().lower()
+            if not eff_scope:
+                eff_scope = "admin" if is_admin else "all"
+
+            if eff_scope == "admin":
+                query = query.filter(PodcastEpisode.is_private == False)
+            elif eff_scope == "mine":
+                query = query.filter(PodcastEpisode.is_private == True, PodcastEpisode.user_id == user_id)
+            else:
+                if is_admin:
+                    # Even with scope='all', show Admin catalog + Admin's own private tests
+                    query = query.filter(
+                        or_(PodcastEpisode.is_private == False, PodcastEpisode.user_id == user_id)
+                    )
+                else:
+                    query = query.filter(
+                        or_(PodcastEpisode.is_private == False, PodcastEpisode.user_id == user_id)
+                    )
             if subject_name and subject_name.strip():
                 query = query.filter(func.lower(PodcastEpisode.subject_name) == subject_name.strip().lower())
             if document_id and document_id.strip():
