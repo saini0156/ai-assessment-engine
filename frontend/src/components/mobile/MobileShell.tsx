@@ -208,17 +208,15 @@ export function MobileStudentHeader({
       }}
     >
       <Link href="/" className="flex min-w-0 items-center gap-2">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/icons/icon-192.png"
+          alt=""
+          aria-hidden="true"
+          className="h-7 w-7 shrink-0 rounded-lg object-cover ring-1 ring-white/15"
+        />
         <span
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-black"
-          style={{
-            backgroundColor: "var(--ob-pill)",
-            color: "var(--ob-pill-fg)",
-          }}
-        >
-          KP
-        </span>
-        <span
-          className="truncate text-sm font-extrabold tracking-tight"
+          className="truncate text-[15px] font-extrabold tracking-tight"
           style={{ color: "var(--ob-text)" }}
         >
           KP Nexora
@@ -329,16 +327,19 @@ export function MobileBottomNav({
   const pathname = usePathname();
 
   return (
-    <div
-      className="pointer-events-none sticky bottom-0 z-30 mt-auto"
-      style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
-    >
+    <>
+      <div
+        aria-hidden="true"
+        className="mt-auto h-[68px] shrink-0 sm:hidden"
+        style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+      />
       <nav
         aria-label="Mobile navigation"
-        className="pointer-events-auto grid grid-cols-5 gap-1 px-2 py-2 backdrop-blur-md"
+        className="fixed inset-x-0 bottom-0 z-40 mx-auto grid w-full max-w-md grid-cols-5 gap-1 px-2 pt-2 backdrop-blur-md sm:hidden"
         style={{
           backgroundColor: "var(--ob-dock)",
           borderTop: "1px solid var(--ob-border)",
+          paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom, 0px))",
         }}
       >
         {TABS.map((tab) => {
@@ -350,7 +351,7 @@ export function MobileBottomNav({
               key={tab.href}
               href={tab.href}
               aria-current={active ? "page" : undefined}
-              className={`tap-btn ${spotlight ? "dock-spotlight" : ""} flex min-h-[42px] flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-bold`}
+              className={`tap-btn ${spotlight ? "dock-spotlight" : ""} flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-bold`}
               style={
                 active
                   ? {
@@ -366,6 +367,6 @@ export function MobileBottomNav({
           );
         })}
       </nav>
-    </div>
+    </>
   );
 }

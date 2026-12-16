@@ -151,16 +151,29 @@ export function MobileDropdown({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => !disabled && options.length > 0 && setOpen((o) => !o)}
-        className={`flex w-full items-center gap-2 rounded-xl border border-slate-900/10 bg-[#f7f8fa] px-3 text-left text-xs font-medium text-slate-900 transition-colors focus:border-slate-700 focus:bg-white focus:outline-none disabled:opacity-50 ${triggerClassName}`}
+        className={`flex w-full items-center gap-2 rounded-2xl px-3.5 text-left text-xs font-semibold transition-colors focus:outline-none disabled:opacity-50 ${triggerClassName}`}
+        style={{
+          backgroundColor: "var(--ob-soft)",
+          border: "1px solid var(--ob-border)",
+          color: "var(--ob-text)",
+        }}
       >
-        {icon && <span className="shrink-0 text-slate-400">{icon}</span>}
-        <span className={`min-w-0 flex-1 truncate ${selected ? "" : "text-slate-400"}`}>
+        {icon && (
+          <span className="shrink-0" style={{ color: "var(--ob-muted)" }}>
+            {icon}
+          </span>
+        )}
+        <span
+          className="min-w-0 flex-1 truncate"
+          style={selected ? undefined : { color: "var(--ob-muted)" }}
+        >
           {selected ? selected.label : placeholder}
         </span>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+          className={`h-4 w-4 shrink-0 transition-transform ${
             open ? "rotate-180" : ""
           }`}
+          style={{ color: "var(--ob-muted)" }}
           strokeWidth={1.6}
         />
       </button>
@@ -187,8 +200,11 @@ export function MobileDropdown({
                 bottom: coords.bottom,
                 maxHeight: coords.maxHeight,
                 zIndex: 90,
+                backgroundColor: "var(--ob-card)",
+                border: "1px solid var(--ob-border)",
+                color: "var(--ob-text)",
               }}
-              className="overflow-y-auto overscroll-contain rounded-2xl border border-slate-900/10 bg-white py-1 shadow-[0_12px_32px_rgba(15,23,42,0.14)]"
+              className="overflow-y-auto overscroll-contain rounded-2xl py-1 shadow-2xl"
             >
               {options.map((opt) => {
                 const isSelected = opt.value === value;
@@ -202,20 +218,20 @@ export function MobileDropdown({
                       onChange(opt.value);
                       setOpen(false);
                     }}
-                    className={`flex cursor-pointer items-center justify-between gap-2.5 px-3.5 py-2.5 text-xs transition-colors active:bg-slate-100 ${
-                      isSelected
-                        ? "bg-slate-100/80 font-semibold text-slate-900"
-                        : "text-slate-700 hover:bg-slate-50"
+                    className={`flex cursor-pointer items-center justify-between gap-2.5 px-3.5 py-2.5 text-xs transition-colors ${
+                      isSelected ? "font-bold" : "font-medium"
                     }`}
+                    style={
+                      isSelected
+                        ? { backgroundColor: "var(--ob-soft)", color: "var(--ob-text)" }
+                        : { color: "var(--ob-text)" }
+                    }
                   >
                     <span className="min-w-0 flex-1 break-words leading-snug">
                       {opt.label}
                     </span>
                     {isSelected && (
-                      <Check
-                        className="h-3.5 w-3.5 shrink-0 text-slate-700"
-                        strokeWidth={2}
-                      />
+                      <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
                     )}
                   </li>
                 );
