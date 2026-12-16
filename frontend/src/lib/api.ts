@@ -2,6 +2,7 @@ import {
   SyllabusUploadResponse,
   SyllabusDocument,
   SyllabusStorageStats,
+  UploadQuotaResponse,
   QuizGenerateRequest,
   QuizGenerateResponse,
   QuizSubmitRequest,
@@ -510,6 +511,47 @@ function mockTopic(
 // API CLIENT
 // ---------------------------------------------------------------
 
+function mapSyllabusDocument(d: any): SyllabusDocument {
+  return {
+    id: String(d?.id ?? d?.document_id ?? ""),
+    subject: String(d?.subject ?? d?.subject_name ?? ""),
+    filename: String(
+      d?.filename ?? d?.file_name ?? d?.original_filename ?? d?.title ?? "Untitled PDF"
+    ),
+    storage_path: d?.storage_path ?? null,
+    file_size_bytes:
+      typeof d?.file_size_bytes === "number"
+        ? d.file_size_bytes
+        : typeof d?.size_bytes === "number"
+          ? d.size_bytes
+          : typeof d?.file_size === "number"
+            ? d.file_size
+            : null,
+    page_count:
+      typeof d?.page_count === "number"
+        ? d.page_count
+        : typeof d?.total_pages === "number"
+          ? d.total_pages
+          : null,
+    chunk_count:
+      typeof d?.chunk_count === "number"
+        ? d.chunk_count
+        : typeof d?.chunks_count === "number"
+          ? d.chunks_count
+          : typeof d?.total_chunks === "number"
+            ? d.total_chunks
+            : null,
+    text_kb:
+      typeof d?.text_kb === "number"
+        ? d.text_kb
+        : typeof d?.total_text_kb === "number"
+          ? d.total_text_kb
+          : null,
+    created_at: d?.created_at ?? d?.uploaded_at ?? null,
+    is_private: Boolean(d?.is_private ?? d?.private),
+  };
+}
+
 export const apiClient = {
   /** Health Check */
   checkHealth: async () => {
@@ -556,43 +598,51 @@ export const apiClient = {
       30_000
     );
     const list = Array.isArray(raw) ? raw : raw?.documents ?? raw?.items ?? [];
-    return (Array.isArray(list) ? list : []).map((d: any) => ({
-      id: String(d?.id ?? d?.document_id ?? ""),
-      subject: String(d?.subject ?? d?.subject_name ?? ""),
-      filename: String(
-        d?.filename ?? d?.file_name ?? d?.original_filename ?? d?.title ?? "Untitled PDF"
-      ),
-      storage_path: d?.storage_path ?? null,
-      file_size_bytes:
-        typeof d?.file_size_bytes === "number"
-          ? d.file_size_bytes
-          : typeof d?.size_bytes === "number"
-            ? d.size_bytes
-            : typeof d?.file_size === "number"
-              ? d.file_size
-              : null,
-      page_count:
-        typeof d?.page_count === "number"
-          ? d.page_count
-          : typeof d?.total_pages === "number"
-            ? d.total_pages
-            : null,
-      chunk_count:
-        typeof d?.chunk_count === "number"
-          ? d.chunk_count
-          : typeof d?.chunks_count === "number"
-            ? d.chunks_count
-            : typeof d?.total_chunks === "number"
-              ? d.total_chunks
-              : null,
-      text_kb:
-        typeof d?.text_kb === "number"
-          ? d.text_kb
-          : typeof d?.total_text_kb === "number"
-            ? d.total_text_kb
-            : null,
-      created_at: d?.created_at ?? d?.uploaded_at ?? null,
-    }));
+    return (Array.isArray(list) ? list : []).map(mapSyllabusDocument);
+  },
+
+  /** Student: Check private PDF free upload quota */
+  getUploadQuota: (): Promise<UploadQuotaResponse> =>
+    cachedRequest<UploadQuotaResponse>(
+      "/syllabus/upload-quota",
+      { auth: true },
+      "Failed to check upload quota",
+      30_000
+    ),
+
+  /** Student: Upload private study notes PDF (optional phone if not yet saved) */
+  uploadMyPdf: async (
+    subject: string,
+    file: File,
+    phone?: string
+  ): Promise<SyllabusUploadResponse> => {
+    const formData = new FormData();
+    formData.append("subject", subject);
+    formData.append("file", file);
+    if (phone && phone.trim()) {
+      formData.append("phone", phone.trim());
+    }
+
+    const res = await request<SyllabusUploadResponse>(
+      "/syllabus/upload-my-pdf",
+      { method: "POST", body: formData },
+      "Failed to upload private notes"
+    );
+    invalidateApiCache("/syllabus/");
+    if (phone && phone.trim()) invalidateApiCache(AUTH.me);
+    return res;
+  },
+
+  /** Student: List own uploaded private PDFs */
+  getMyDocuments: async (): Promise<SyllabusDocument[]> => {
+    const raw = await cachedRequest<any>(
+      "/syllabus/my-documents",
+      {},
+      "Failed to load your uploaded notes",
+      30_000
+    );
+    const list = Array.isArray(raw) ? raw : raw?.documents ?? raw?.items ?? [];
+    return (Array.isArray(list) ? list : []).map(mapSyllabusDocument);
   },
 
   /** Admin: Get signed download URL for an uploaded syllabus PDF */
@@ -902,6 +952,45 @@ export const apiClient = {
     );
     invalidateApiCache(AUTH.me);
     return normalizeUser(raw?.user ?? raw);
+  },
+
+  /** GDPR: Export all personal data as JSON */
+  exportMyData: async (): Promise<{ blob: Blob; filename: string }> => {
+    const res = await fetch(`${getEffectiveApiBase()}/auth/me/export?download=true`, {
+      method: "GET",
+      headers: authHeaders(),
+    });
+    if (!res.ok) {
+      if (res.status === 401) {
+        clearApiCache();
+        onUnauthorized?.();
+      }
+      throw new ApiError(await parseError(res, "Failed to export your data"), res.status);
+    }
+    const cd = res.headers.get("content-disposition") || "";
+    const match = cd.match(/filename="?([^";\n]+)"?/i);
+    const filename = match?.[1]?.trim() || "kpnexora-my-data.json";
+    const blob = await res.blob();
+    return { blob, filename };
+  },
+
+  /** GDPR: Permanently delete current user account */
+  deleteMyAccount: async (payload: {
+    password?: string;
+    confirm_text: "DELETE";
+  }): Promise<void> => {
+    await request<void>(
+      "/auth/me",
+      {
+        method: "DELETE",
+        json: {
+          ...(payload.password ? { password: payload.password } : {}),
+          confirm_text: payload.confirm_text,
+        },
+      },
+      "Failed to delete account"
+    );
+    clearApiCache();
   },
 
   /** Auth: Logout */

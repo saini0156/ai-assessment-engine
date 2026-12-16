@@ -1,5 +1,6 @@
 
 import Link from "next/link";
+import { MobileTopBar } from "@/components/mobile/MobileShell";
 
 const sections = [
   {
@@ -93,27 +94,30 @@ const sections = [
 
 export default function TermsPage() {
   return (
-    <main className="min-h-screen bg-white text-stone-900">
-      <section className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-12">
+    <div className="min-h-screen bg-white text-stone-900 dark:bg-[#0b111e] dark:text-white">
+      <div className="sm:hidden">
+        <MobileTopBar title="Terms & Conditions" backHref="/" />
+      </div>
+      <section className="mx-auto max-w-6xl px-5 py-6 sm:px-8 sm:py-12">
         <Link
           href="/"
-          className="mb-10 inline-flex text-sm font-medium text-stone-500 transition hover:text-black"
+          className="mb-10 hidden text-sm font-medium text-stone-500 transition hover:text-black dark:text-slate-400 dark:hover:text-white sm:inline-flex"
         >
           ← Back to home
         </Link>
 
-        <div className="mb-12 border-b border-stone-200 pb-10">
-          <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-stone-500">
+        <div className="mb-10 border-b border-stone-200 pb-8 dark:border-slate-800 sm:mb-12 sm:pb-10">
+          <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-stone-500 dark:text-slate-400">
             Legal
           </p>
-          <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
-            Terms & Conditions
+          <h1 className="text-3xl font-bold tracking-tight text-stone-900 dark:text-white sm:text-5xl">
+            Terms &amp; Conditions
           </h1>
-          <p className="mt-5 max-w-2xl text-base leading-7 text-stone-600">
+          <p className="mt-4 max-w-2xl text-base leading-7 text-stone-600 dark:text-slate-300 sm:mt-5">
             Please read these terms carefully before accessing or using
             KP Nexora.
           </p>
-          <p className="mt-5 text-sm text-stone-500">
+          <p className="mt-4 text-sm text-stone-500 dark:text-slate-400 sm:mt-5">
             Effective date: November 4, 2026
           </p>
         </div>
@@ -121,14 +125,14 @@ export default function TermsPage() {
         <div className="space-y-10">
           {sections.map((section) => (
             <section key={section.title}>
-              <h2 className="mb-4 text-xl font-semibold tracking-tight">
+              <h2 className="mb-4 text-xl font-semibold tracking-tight text-stone-900 dark:text-white">
                 {section.title}
               </h2>
               <div className="space-y-3">
                 {section.content.map((paragraph) => (
                   <p
                     key={paragraph}
-                    className="text-[15px] leading-7 text-stone-600"
+                    className="text-[15px] leading-7 text-stone-600 dark:text-slate-300"
                   >
                     {paragraph}
                   </p>
@@ -138,29 +142,29 @@ export default function TermsPage() {
           ))}
 
           <section>
-            <h2 className="mb-4 text-xl font-semibold tracking-tight">
+            <h2 className="mb-4 text-xl font-semibold tracking-tight text-stone-900 dark:text-white">
               13. Contact
             </h2>
-            <p className="text-[15px] leading-7 text-stone-600">
+            <p className="text-[15px] leading-7 text-stone-600 dark:text-slate-300">
               For questions about these terms, contact us at:
             </p>
-            <p className="mt-3 text-sm font-medium text-stone-900">
+            <p className="mt-3 text-sm font-medium text-stone-900 dark:text-white">
               Email:{" "}
-              <a href="mailto:support@kpnexora.com" className="underline underline-offset-4 hover:text-stone-600">
+              <a href="mailto:support@kpnexora.com" className="underline underline-offset-4 hover:text-stone-600 dark:text-amber-400 dark:hover:text-amber-300">
                 support@kpnexora.com
               </a>
             </p>
           </section>
         </div>
 
-        <div className="mt-16 border-t border-stone-200 pt-7">
-          <div className="flex flex-wrap gap-x-6 gap-y-3 text-sm text-stone-500">
-            <Link href="/privacy-policy" className="hover:text-black">Privacy Policy</Link>
-            <Link href="/cookie-policy" className="hover:text-black">Cookie Policy</Link>
-            <Link href="/" className="hover:text-black">Home</Link>
+        <div className="mt-12 border-t border-stone-200 pt-7 dark:border-slate-800 sm:mt-16">
+          <div className="flex flex-wrap gap-x-6 gap-y-3 text-sm text-stone-500 dark:text-slate-400">
+            <Link href="/privacy-policy" className="hover:text-black dark:hover:text-white">Privacy Policy</Link>
+            <Link href="/cookie-policy" className="hover:text-black dark:hover:text-white">Cookie Policy</Link>
+            <Link href="/" className="hover:text-black dark:hover:text-white">Home</Link>
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

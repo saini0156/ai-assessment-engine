@@ -132,15 +132,18 @@ export function GoogleButton({ text, onCredential, onError, disabled }: GoogleBu
   }
 
   return (
-    <div ref={wrapRef} className="relative w-full">
+    <div
+      ref={wrapRef}
+      className="relative w-full rounded-xl bg-white p-1 shadow-sm ring-1 ring-slate-200 dark:bg-white dark:ring-white/20"
+    >
       <div
         ref={btnRef}
-        className={`flex min-h-[44px] w-full justify-center rounded-md ${
-          ready ? "" : "animate-pulse bg-stone-100"
+        className={`flex min-h-[44px] w-full justify-center overflow-hidden rounded-lg bg-white dark:bg-white ${
+          ready ? "" : "animate-pulse bg-stone-100 dark:bg-stone-100"
         }`}
       />
       {disabled && (
-        <div className="absolute inset-0 z-10 cursor-not-allowed rounded-md bg-white/60" />
+        <div className="absolute inset-0 z-10 cursor-not-allowed rounded-xl bg-white/60" />
       )}
     </div>
   );

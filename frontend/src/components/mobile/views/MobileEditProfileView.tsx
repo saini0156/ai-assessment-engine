@@ -24,6 +24,7 @@ import {
   MobileBottomNav,
 } from "@/components/mobile/MobileShell";
 import { MobileDropdown } from "@/components/mobile/MobileDropdown";
+import { GdprPrivacySection } from "@/components/profile/GdprPrivacySection";
 import type { AuthUser, TutorLanguage } from "@/types";
 
 const FALLBACK_LANGUAGES: TutorLanguage[] = [
@@ -445,7 +446,7 @@ export function MobileEditProfileView() {
           <button
             type="submit"
             disabled={savingProfile}
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-700 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-60"
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 text-sm font-semibold text-white transition-colors hover:bg-black dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 disabled:opacity-60"
           >
             {savingProfile ? (
               <>
@@ -592,6 +593,8 @@ export function MobileEditProfileView() {
             </Link>
           </p>
         </form>
+
+        <GdprPrivacySection variant="mobile" />
       </div>
 
       <MobileBottomNav />

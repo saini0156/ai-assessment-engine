@@ -145,7 +145,7 @@ export function MobileLoginView() {
             <button
               type="submit"
               disabled={loading}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-700 text-sm font-semibold text-white transition-colors hover:bg-slate-800 active:scale-[0.99] disabled:opacity-60"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 text-sm font-semibold text-white transition-colors hover:bg-black active:scale-[0.99] dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 disabled:opacity-60"
             >
               {loading ? (
                 <>
@@ -185,18 +185,11 @@ export function MobileLoginView() {
               Create account
             </Link>
           </p>
-          <p className="flex items-center justify-center gap-1">
-            <Link
-              href="/admin/upload-pdf"
-              className="inline-flex min-h-[44px] items-center px-2.5 text-slate-500 hover:text-slate-900"
-            >
-              Teacher upload
-            </Link>
-            <span className="text-slate-300">·</span>
+          <p className="flex items-center justify-center">
             <Link
               href="/"
               onClick={() => sessionStorage.setItem("mm_mobile_onboarded", "1")}
-              className="inline-flex min-h-[44px] items-center px-2.5 text-slate-500 hover:text-slate-900"
+              className="inline-flex min-h-[44px] items-center px-3 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
             >
               Browse as guest
             </Link>

@@ -1,9 +1,34 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, BookOpen } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowRight, Upload } from "lucide-react";
 import { QuizPreviewCard } from "@/components/home/QuizPreviewCard";
+import { getSession } from "@/lib/session";
 
 export function HeroSection() {
+  const [uploadHref, setUploadHref] = useState("/login?redirect=/#private-notes");
+  const [uploadLabel, setUploadLabel] = useState("Upload My Notes");
+
+  useEffect(() => {
+    const sync = () => {
+      const session = getSession();
+      if (!session?.access_token) {
+        setUploadHref("/login?redirect=/#private-notes");
+        setUploadLabel("Upload My Notes");
+      } else if (session.user?.role === "admin") {
+        setUploadHref("/admin/upload-pdf");
+        setUploadLabel("Manage Syllabus");
+      } else {
+        setUploadHref("/#private-notes");
+        setUploadLabel("Upload My Notes");
+      }
+    };
+    sync();
+    window.addEventListener("mm-session-updated", sync);
+    return () => window.removeEventListener("mm-session-updated", sync);
+  }, []);
   return (
     <section className="relative -mx-4 -mt-6 min-h-[calc(100dvh-3.5rem)] overflow-hidden bg-[#e6e0da] sm:-mx-8 sm:min-h-screen lg:-mx-12">
       {/* Full background image */}
@@ -51,11 +76,11 @@ export function HeroSection() {
             </Link>
 
             <Link
-              href="/admin"
-              className="inline-flex items-center justify-center gap-3 rounded-full bg-white px-7 py-4 text-base font-semibold text-black transition-colors hover:bg-stone-50 active:scale-[0.99] sm:px-8 sm:py-5"
+              href={uploadHref}
+              className="inline-flex items-center justify-center gap-3 rounded-full bg-white px-7 py-4 text-base font-semibold text-black transition-colors hover:bg-stone-50 active:scale-[0.99] dark:bg-white dark:text-stone-900 dark:hover:bg-stone-100 sm:px-8 sm:py-5"
             >
-              <BookOpen className="h-4 w-4" />
-              I&apos;m a teacher
+              <Upload className="h-4 w-4" />
+              {uploadLabel}
             </Link>
           </div>
         </div>

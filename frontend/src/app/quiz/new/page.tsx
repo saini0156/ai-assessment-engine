@@ -673,14 +673,24 @@ function QuizConfigForm() {
           </div>
 
           <div>
-            <label htmlFor="subject" className="block text-sm font-bold text-black">
-              Subject
-            </label>
+            <div className="flex items-center justify-between">
+              <label htmlFor="subject" className="block text-sm font-bold text-black">
+                Subject
+              </label>
+              {entries.find((e) => e.name === subject)?.isPrivate && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                  🔒 My Private Notes
+                </span>
+              )}
+            </div>
             <Dropdown
               id="subject"
               icon={<BookOpen className="h-5 w-5" />}
               value={subject}
-              options={entries.map((e) => ({ value: e.name, label: e.displayName }))}
+              options={entries.map((e) => ({
+                value: e.name,
+                label: e.isPrivate ? `🔒 ${e.displayName} (My Private Notes)` : e.displayName,
+              }))}
               onChange={handleSubjectChange}
               disabled={loadingSubjects || entries.length === 0}
               placeholder={
@@ -808,7 +818,7 @@ function QuizConfigForm() {
           <button
             type="submit"
             disabled={loading || !subject || !topic || (useCustomLanguage && !customLanguage.trim())}
-            className="inline-flex w-full items-center justify-center gap-2.5 rounded-md bg-black py-3 lg:py-2.5 text-base font-semibold text-white transition hover:bg-stone-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2.5 rounded-md bg-black py-3 lg:py-2.5 text-base font-semibold text-white transition hover:bg-stone-800 active:scale-[0.99] dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? (
               <>
