@@ -306,20 +306,26 @@ export function MobileTutorSheet({
 
       <div
         onClick={(e) => e.stopPropagation()}
-        className="tm-modal flex max-h-[86dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-2xl"
+        className="tm-modal flex max-h-[86dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl shadow-2xl"
+        style={{
+          backgroundColor: "var(--ob-card)",
+          border: "1px solid var(--ob-border)",
+          color: "var(--ob-text)",
+        }}
       >
         {/* Header with QuizBot face */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-900/[0.08] px-4 py-3">
+        <div
+          className="flex items-center justify-between gap-3 px-4 py-3"
+          style={{ borderBottom: "1px solid var(--ob-border)" }}
+        >
           <div className="flex items-center gap-2.5">
-            <div className="text-slate-700">
-              <RobotFace thinking={thinking} />
-            </div>
+            <RobotFace thinking={thinking} />
             <div className="leading-tight">
-              <h2 id="mobile-tutor-title" className="text-sm font-bold text-slate-900">
-                QuizBot <span className="font-medium text-slate-500">· AI Tutor</span>
+              <h2 id="mobile-tutor-title" className="text-sm font-bold">
+                QuizBot <span className="font-medium" style={{ color: "var(--ob-muted)" }}>· AI Tutor</span>
               </h2>
-              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              <p className="mt-0.5 flex items-center gap-1.5 text-[11px]" style={{ color: "var(--ob-muted)" }}>
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "var(--ob-ok)" }} />
                 {translating ? "Translating..." : thinking ? "Thinking..." : "Online"}
               </p>
             </div>
@@ -329,14 +335,21 @@ export function MobileTutorSheet({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-xl p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-800"
+            className="tap-btn flex h-8 w-8 items-center justify-center rounded-full"
+            style={{ backgroundColor: "var(--ob-soft)", color: "var(--ob-text)" }}
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
 
         {/* Language bar */}
-        <div className="border-b border-slate-900/[0.06] bg-[#f7f8fa] px-4 py-2.5">
+        <div
+          className="px-4 py-2.5"
+          style={{
+            backgroundColor: "var(--ob-soft)",
+            borderBottom: "1px solid var(--ob-border)",
+          }}
+        >
           <div className="flex items-center gap-2">
             <Languages className="h-4 w-4 shrink-0 text-slate-500" strokeWidth={1.6} />
             <div className="min-w-0 flex-1">
@@ -514,19 +527,19 @@ export function MobileTutorSheet({
         <div
           className="space-y-2.5 p-3"
           style={{
-            backgroundColor: "var(--s8-surface)",
-            borderTop: "1px solid var(--s8-border)",
+            backgroundColor: "var(--ob-card)",
+            borderTop: "1px solid var(--ob-border)",
           }}
         >
           <div className="flex flex-wrap gap-1.5 text-xs">
             <button
               type="button"
               onClick={() => selectLanguage("Hinglish")}
-              className="tap-btn rounded-xl px-2.5 py-1.5 text-xs font-semibold"
+              className="tap-btn rounded-full px-3 py-1.5 text-xs font-semibold"
               style={{
-                backgroundColor: "var(--s8-elevated)",
-                color: "var(--s8-text)",
-                border: "1px solid var(--s8-border)",
+                backgroundColor: "var(--ob-soft)",
+                color: "var(--ob-text)",
+                border: "1px solid var(--ob-border)",
               }}
             >
               Explain simpler (Hinglish)
@@ -534,11 +547,11 @@ export function MobileTutorSheet({
             <button
               type="button"
               onClick={() => selectLanguage("Hindi")}
-              className="tap-btn rounded-xl px-2.5 py-1.5 text-xs font-semibold"
+              className="tap-btn rounded-full px-3 py-1.5 text-xs font-semibold"
               style={{
-                backgroundColor: "var(--s8-sage-soft)",
-                color: "var(--s8-sage)",
-                border: "1px solid var(--s8-sage-border)",
+                backgroundColor: "var(--ob-soft)",
+                color: "var(--ob-text)",
+                border: "1px solid var(--ob-border)",
               }}
             >
               Hindi analogy
@@ -547,10 +560,10 @@ export function MobileTutorSheet({
           <button
             type="button"
             onClick={onClose}
-            className="tap-btn h-11 w-full rounded-2xl text-xs font-bold"
+            className="tap-btn h-11 w-full rounded-full text-xs font-extrabold"
             style={{
-              backgroundColor: "var(--s8-primary)",
-              color: "var(--s8-primary-fg)",
+              backgroundColor: "var(--ob-pill)",
+              color: "var(--ob-pill-fg)",
             }}
           >
             Got it, thanks

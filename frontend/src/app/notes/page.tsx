@@ -167,38 +167,26 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
 
   const inner = (
     <div className="space-y-4">
-      <div
-        className="anim-enter rounded-[22px] p-4 space-y-1.5"
-        style={{
-          backgroundColor: "var(--s8-surface)",
-          border: "1px solid var(--s8-border)",
-        }}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <span
-            className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold"
-            style={{
-              backgroundColor: "var(--s8-sage-soft)",
-              color: "var(--s8-sage)",
-              border: "1px solid var(--s8-sage-border)",
-            }}
-          >
-            <Lock className="h-3 w-3" />
-            Private Study Notes
-          </span>
-          <span
-            className="text-xs font-semibold"
-            style={{ color: "var(--s8-muted)" }}
-          >
-            Max 10 MB · 150 pgs
-          </span>
+      {/* Obsidian Header Row */}
+      <div className="anim-enter flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight">
+            PDFs &amp; Audio Walkthrough
+          </h1>
+          <p className="text-xs" style={{ color: "var(--ob-muted)" }}>
+            Max 10 MB, 150 pages • Explains concepts step-by-step
+          </p>
         </div>
-        <h1 className="text-base font-extrabold tracking-tight">
-          Notes &amp; Audio Summaries
-        </h1>
-        <p className="text-xs leading-relaxed" style={{ color: "var(--s8-muted)" }}>
-          Upload private PDFs visible only to you, launch quizzes, or listen to topic audio summaries.
-        </p>
+        <Link
+          href="/plans"
+          className="tap-btn shrink-0 rounded-full px-3.5 py-2 text-xs font-extrabold"
+          style={{
+            backgroundColor: "var(--ob-pill)",
+            color: "var(--ob-pill-fg)",
+          }}
+        >
+          Upgrade Pro
+        </Link>
       </div>
 
       {!checked ? (
@@ -380,35 +368,32 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
           </div>
 
           <div
-            className="grid grid-cols-2 rounded-2xl p-1 text-[11px] font-bold"
-            style={{
-              backgroundColor: "var(--s8-elevated)",
-              border: "1px solid var(--s8-border)",
-            }}
+            className="grid grid-cols-2 rounded-full p-1 text-[11px] font-bold"
+            style={{ backgroundColor: "var(--ob-soft)" }}
           >
             <button
               type="button"
               onClick={() => setLibraryTab("official")}
-              className="tap-btn min-h-[36px] rounded-xl px-2 transition-colors"
+              className="tap-btn min-h-[36px] rounded-full px-2 transition-colors"
               style={
                 libraryTab === "official"
-                  ? { backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }
-                  : { color: "var(--s8-muted)" }
+                  ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                  : { color: "var(--ob-muted)" }
               }
             >
-              Official Syllabus Podcasts ({library.admin_podcasts.length})
+              Admin Podcasts ({library.admin_podcasts.length})
             </button>
             <button
               type="button"
               onClick={() => setLibraryTab("private")}
-              className="tap-btn min-h-[36px] rounded-xl px-2 transition-colors"
+              className="tap-btn min-h-[36px] rounded-full px-2 transition-colors"
               style={
                 libraryTab === "private"
-                  ? { backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }
-                  : { color: "var(--s8-muted)" }
+                  ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                  : { color: "var(--ob-muted)" }
               }
             >
-              My Private PDF Podcast ({library.my_private_podcast ? 1 : 0}/
+              My 1 Private PDF ({library.my_private_podcast ? 1 : 0}/
               {library.private_podcast_limit})
             </button>
           </div>

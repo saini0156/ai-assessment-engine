@@ -242,11 +242,8 @@ export function MobileLeaderboardView() {
       <div className="flex-1 space-y-3.5 p-4 pb-6">
         {/* Top Mode Switch: Insights & Badges | Leaderboard */}
         <div
-          className="grid grid-cols-2 rounded-2xl p-1 text-xs font-bold"
-          style={{
-            backgroundColor: "var(--s8-elevated)",
-            border: "1px solid var(--s8-border)",
-          }}
+          className="grid grid-cols-2 rounded-full p-1 text-xs font-bold"
+          style={{ backgroundColor: "var(--ob-soft)" }}
         >
           {(
             [
@@ -258,11 +255,11 @@ export function MobileLeaderboardView() {
               key={m.id}
               type="button"
               onClick={() => setViewTab(m.id)}
-              className="tap-btn min-h-[42px] rounded-xl font-bold transition-colors"
+              className="tap-btn min-h-[40px] rounded-full font-bold transition-colors"
               style={
                 viewTab === m.id
-                  ? { backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }
-                  : { color: "var(--s8-muted)" }
+                  ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                  : { color: "var(--ob-muted)" }
               }
             >
               {m.label}
@@ -460,11 +457,8 @@ export function MobileLeaderboardView() {
         ) : (
           <>
             <div
-              className="grid grid-cols-2 rounded-2xl p-1 text-xs font-semibold"
-              style={{
-                backgroundColor: "var(--s8-elevated)",
-                border: "1px solid var(--s8-border)",
-              }}
+              className="grid grid-cols-2 rounded-full p-1 text-xs font-semibold"
+              style={{ backgroundColor: "var(--ob-soft)" }}
             >
               {(
                 [
@@ -476,11 +470,11 @@ export function MobileLeaderboardView() {
                   key={t.id}
                   type="button"
                   onClick={() => setTab(t.id)}
-                  className="tap-btn min-h-[38px] rounded-xl font-semibold transition-colors"
+                  className="tap-btn min-h-[36px] rounded-full font-bold transition-colors"
                   style={
                     tab === t.id
-                      ? { backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }
-                      : { color: "var(--s8-muted)" }
+                      ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                      : { color: "var(--ob-muted)" }
                   }
                 >
                   {t.label}
@@ -523,22 +517,19 @@ export function MobileLeaderboardView() {
         )}
 
         <div
-          className="grid grid-cols-3 rounded-2xl p-1 text-xs font-semibold"
-          style={{
-            backgroundColor: "var(--s8-elevated)",
-            border: "1px solid var(--s8-border)",
-          }}
+          className="grid grid-cols-3 rounded-full p-1 text-xs font-semibold"
+          style={{ backgroundColor: "var(--ob-soft)" }}
         >
           {PERIODS.map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => setPeriod(p.id)}
-              className="tap-btn min-h-[38px] rounded-xl transition-colors"
+              className="tap-btn min-h-[36px] rounded-full font-bold transition-colors"
               style={
                 period === p.id
-                  ? { backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }
-                  : { color: "var(--s8-muted)" }
+                  ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                  : { color: "var(--ob-muted)" }
               }
             >
               {p.label}

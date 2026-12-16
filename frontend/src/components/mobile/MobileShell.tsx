@@ -203,31 +203,23 @@ export function MobileStudentHeader({
     <header
       className="sticky top-0 z-30 flex shrink-0 items-center justify-between gap-2 px-4 py-2.5 backdrop-blur-md"
       style={{
-        backgroundColor: "var(--s8-surface)",
-        borderBottom: "1px solid var(--s8-border)",
+        backgroundColor: "var(--ob-dock)",
+        borderBottom: "1px solid var(--ob-border)",
       }}
     >
       <Link href="/" className="flex min-w-0 items-center gap-2">
         <span
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-black"
           style={{
-            backgroundColor: "var(--s8-sage-soft)",
-            color: "var(--s8-primary)",
+            backgroundColor: "var(--ob-pill)",
+            color: "var(--ob-pill-fg)",
           }}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-            <path
-              d="M8 6v12M8 12l6-6M10.5 10.5L16.5 18"
-              stroke="currentColor"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          KP
         </span>
         <span
           className="truncate text-sm font-extrabold tracking-tight"
-          style={{ color: "var(--s8-text)" }}
+          style={{ color: "var(--ob-text)" }}
         >
           KP Nexora
         </span>
@@ -239,8 +231,8 @@ export function MobileStudentHeader({
             href="/admin"
             className="tap-btn inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold shadow-sm"
             style={{
-              backgroundColor: "var(--s8-primary)",
-              color: "var(--s8-primary-fg)",
+              backgroundColor: "var(--ob-pill)",
+              color: "var(--ob-pill-fg)",
             }}
           >
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={2.1} />
@@ -250,11 +242,11 @@ export function MobileStudentHeader({
 
         {typeof streakDays === "number" && (
           <span
-            className="inline-flex h-7 items-center rounded-full px-2 text-[11px] font-bold tabular-nums"
+            className="inline-flex h-7 items-center rounded-full px-2.5 text-[11px] font-bold tabular-nums"
             style={{
-              backgroundColor: "var(--s8-elevated)",
-              color: "var(--s8-text)",
-              border: "1px solid var(--s8-border)",
+              backgroundColor: "var(--ob-card)",
+              color: "var(--ob-text)",
+              border: "1px solid var(--ob-border)",
             }}
           >
             🔥 {streakDays}d
@@ -263,11 +255,11 @@ export function MobileStudentHeader({
 
         {typeof totalXp === "number" && (
           <span
-            className="inline-flex h-7 items-center rounded-full px-2 text-[11px] font-bold tabular-nums"
+            className="inline-flex h-7 items-center rounded-full px-2.5 text-[11px] font-bold tabular-nums"
             style={{
-              backgroundColor: "var(--s8-sage-soft)",
-              color: "var(--s8-sage)",
-              border: "1px solid var(--s8-sage-border)",
+              backgroundColor: "var(--ob-card)",
+              color: "var(--ob-text)",
+              border: "1px solid var(--ob-border)",
             }}
           >
             {totalXp.toLocaleString()} XP
@@ -282,9 +274,9 @@ export function MobileStudentHeader({
             aria-label="Open interactive app guide"
             className="tap-btn flex h-8 w-8 items-center justify-center rounded-full text-xs font-extrabold"
             style={{
-              backgroundColor: "var(--s8-elevated)",
-              color: "var(--s8-text)",
-              border: "1px solid var(--s8-border)",
+              backgroundColor: "var(--ob-soft)",
+              color: "var(--ob-text)",
+              border: "1px solid var(--ob-border)",
             }}
           >
             ?
@@ -307,7 +299,7 @@ const TABS = [
   },
   {
     href: "/notes",
-    label: "Notes",
+    label: "Audio",
     icon: FileText,
     match: (p: string) => p.startsWith("/notes"),
   },
@@ -324,6 +316,7 @@ const TABS = [
     match: (p: string) =>
       p.startsWith("/history") ||
       p.startsWith("/profile") ||
+      p.startsWith("/plans") ||
       p.startsWith("/admin"),
   },
 ];
@@ -344,8 +337,8 @@ export function MobileBottomNav({
         aria-label="Mobile navigation"
         className="pointer-events-auto grid grid-cols-5 gap-1 px-2 py-2 backdrop-blur-md"
         style={{
-          backgroundColor: "var(--s8-dock)",
-          borderTop: "1px solid var(--s8-border)",
+          backgroundColor: "var(--ob-dock)",
+          borderTop: "1px solid var(--ob-border)",
         }}
       >
         {TABS.map((tab) => {
@@ -357,17 +350,17 @@ export function MobileBottomNav({
               key={tab.href}
               href={tab.href}
               aria-current={active ? "page" : undefined}
-              className={`tap-btn ${spotlight ? "dock-spotlight" : ""} flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-semibold`}
+              className={`tap-btn ${spotlight ? "dock-spotlight" : ""} flex min-h-[42px] flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-bold`}
               style={
                 active
                   ? {
-                      backgroundColor: "var(--s8-primary)",
-                      color: "var(--s8-primary-fg)",
+                      backgroundColor: "var(--ob-pill)",
+                      color: "var(--ob-pill-fg)",
                     }
-                  : { color: "var(--s8-muted)" }
+                  : { color: "var(--ob-muted)" }
               }
             >
-              <Icon className="h-[18px] w-[18px]" strokeWidth={2} />
+              <Icon className="h-4 w-4" strokeWidth={2.1} />
               <span>{tab.label}</span>
             </Link>
           );

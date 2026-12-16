@@ -10,6 +10,7 @@ const STATIC_TITLES: Record<string, string> = {
   "/leaderboard": "Leaderboard | KP Nexora",
   "/history": "Quiz History | KP Nexora",
   "/profile": "Profile | KP Nexora",
+  "/plans": "Pro Plans | KP Nexora",
   "/login": "Sign In | KP Nexora",
   "/signup": "Create Account | KP Nexora",
   "/register": "Create Account | KP Nexora",

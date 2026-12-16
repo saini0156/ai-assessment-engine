@@ -3,144 +3,176 @@
 import { useState } from "react";
 import { Sparkles } from "lucide-react";
 
-type BillingCycle = "Monthly" | "Quarterly" | "Yearly";
+type BillingCycle = "Monthly" | "Quarterly" | "Half Yearly" | "Yearly";
+
+const CYCLE_MULTIPLIER: Record<BillingCycle, number> = {
+  Monthly: 1,
+  Quarterly: 2.8,
+  "Half Yearly": 5,
+  Yearly: 9,
+};
 
 const PLANS: {
   id: string;
   name: string;
   desc: string;
-  prices: Record<BillingCycle, string>;
-  featured?: boolean;
+  baseMonthly: number;
 }[] = [
   {
-    id: "single",
-    name: "1 Subject Access",
-    desc: "Full quizzes + AI Tutor + Podcast",
-    prices: { Monthly: "₹50", Quarterly: "₹140", Yearly: "₹500" },
+    id: "1_subject",
+    name: "1 Subject",
+    desc: "5 PDFs • 5 Podcasts",
+    baseMonthly: 50,
   },
   {
-    id: "bundle",
-    name: "2 Subjects Bundle",
-    desc: "Best value for exam prep",
-    prices: { Monthly: "₹80", Quarterly: "₹250", Yearly: "₹850" },
-    featured: true,
+    id: "2_subjects",
+    name: "2 Subjects",
+    desc: "12 PDFs • 12 Podcasts",
+    baseMonthly: 80,
+  },
+  {
+    id: "pro_unlimited",
+    name: "Pro Unlimited",
+    desc: "100 PDFs • All Features",
+    baseMonthly: 199,
   },
 ];
 
 export function StudyPlansCard() {
   const [cycle, setCycle] = useState<BillingCycle>("Quarterly");
-  const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<string>("1_subject");
+  const [checkoutNotice, setCheckoutNotice] = useState(false);
+
+  const mult = CYCLE_MULTIPLIER[cycle];
+  const activePlanObj = PLANS.find((p) => p.id === selectedPlan) ?? PLANS[0];
 
   return (
-    <section
-      className="anim-enter d-1 space-y-3 rounded-[22px] p-4"
-      style={{
-        backgroundColor: "var(--s8-surface)",
-        border: "1px solid var(--s8-border)",
-      }}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-bold">Study Plans</h2>
-        <div
-          className="inline-flex rounded-xl p-0.5 text-[11px] font-semibold"
+    <section className="anim-enter space-y-4">
+      <div className="space-y-1">
+        <span
+          className="inline-block rounded-full px-2.5 py-0.5 text-xs font-bold"
           style={{
-            backgroundColor: "var(--s8-elevated)",
-            border: "1px solid var(--s8-border)",
+            backgroundColor: "var(--ob-warn-soft)",
+            color: "var(--ob-warn)",
           }}
         >
-          {(["Monthly", "Quarterly", "Yearly"] as const).map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setCycle(c)}
-              className="rounded-lg px-2.5 py-1 transition-colors"
-              style={
-                cycle === c
-                  ? {
-                      backgroundColor: "var(--s8-primary)",
-                      color: "var(--s8-primary-fg)",
-                    }
-                  : { color: "var(--s8-muted)" }
-              }
-            >
-              {c}
-            </button>
-          ))}
-        </div>
+          Unlock All Pro Features
+        </span>
+        <h2 className="text-xl font-bold">Choose your Study Subscription Plan</h2>
+        <p className="text-xs leading-relaxed" style={{ color: "var(--ob-muted)" }}>
+          Upload new private PDFs, unlock multi-PDF AI Podcasts, custom focus prompts &amp; 2× rate limits.
+        </p>
       </div>
 
-      <div className="space-y-2 text-xs">
-        {PLANS.map((plan) => (
+      {/* 4-Cycle Rounded Switch */}
+      <div
+        className="grid grid-cols-4 rounded-full p-1 text-[11px] font-bold"
+        style={{ backgroundColor: "var(--ob-soft)" }}
+      >
+        {(["Monthly", "Quarterly", "Half Yearly", "Yearly"] as const).map((c) => (
           <button
-            key={plan.id}
+            key={c}
             type="button"
-            onClick={() => setSelectedPlan(plan.name)}
-            className={`tap-btn ${plan.featured ? "shimmer-wrap" : ""} flex w-full items-center justify-between rounded-2xl p-3 text-left`}
+            onClick={() => {
+              setCycle(c);
+              setCheckoutNotice(false);
+            }}
+            className="tap-btn min-h-[34px] truncate rounded-full px-1 transition-colors"
             style={
-              plan.featured
-                ? {
-                    backgroundColor: "var(--s8-sage-soft)",
-                    color: "var(--s8-sage)",
-                    border: "1px solid var(--s8-sage-border)",
-                  }
-                : {
-                    backgroundColor: "var(--s8-elevated)",
-                    border: "1px solid var(--s8-border)",
-                  }
+              cycle === c
+                ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                : { color: "var(--ob-muted)" }
             }
           >
-            <div className="min-w-0 pr-2">
-              <div
-                className="font-bold"
-                style={{ color: plan.featured ? "var(--s8-sage)" : "var(--s8-text)" }}
-              >
-                {plan.name}
-              </div>
-              <div
-                className="text-[11px] opacity-85"
-                style={{ color: plan.featured ? undefined : "var(--s8-muted)" }}
-              >
-                {plan.desc}
-              </div>
-            </div>
-            <div className="shrink-0 text-right">
-              <div
-                className="text-sm font-extrabold tabular-nums"
-                style={{ color: plan.featured ? "var(--s8-sage)" : "var(--s8-text)" }}
-              >
-                {plan.prices[cycle]}
-              </div>
-              <div
-                className="text-[10px] opacity-80"
-                style={{ color: plan.featured ? undefined : "var(--s8-muted)" }}
-              >
-                /{cycle}
-              </div>
-            </div>
+            {c}
           </button>
         ))}
       </div>
 
-      {selectedPlan && (
+      {/* 3 Selectable Plan Cards */}
+      <div className="space-y-2.5">
+        {PLANS.map((plan) => {
+          const on = selectedPlan === plan.id;
+          const amount = Math.round(plan.baseMonthly * mult);
+          return (
+            <button
+              key={plan.id}
+              type="button"
+              onClick={() => {
+                setSelectedPlan(plan.id);
+                setCheckoutNotice(false);
+              }}
+              className="tap-btn w-full space-y-1.5 rounded-[22px] p-4 text-left"
+              style={{
+                backgroundColor: "var(--ob-card)",
+                border: on
+                  ? "1.5px solid var(--ob-border-hi)"
+                  : "1px solid var(--ob-border)",
+              }}
+            >
+              <div className="flex items-center justify-between">
+                <div className="text-sm font-bold">{plan.name}</div>
+                {on && (
+                  <span
+                    className="rounded-full px-2 py-0.5 text-[10px] font-extrabold"
+                    style={{
+                      backgroundColor: "var(--ob-pill)",
+                      color: "var(--ob-pill-fg)",
+                    }}
+                  >
+                    Selected
+                  </span>
+                )}
+              </div>
+              <div className="text-xl font-black tabular-nums">
+                ₹{amount}{" "}
+                <span className="text-xs font-normal" style={{ color: "var(--ob-muted)" }}>
+                  /{cycle}
+                </span>
+              </div>
+              <div className="text-xs" style={{ color: "var(--ob-muted)" }}>
+                {plan.desc}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setCheckoutNotice(true)}
+        className="tap-btn min-h-[48px] w-full rounded-full text-xs font-extrabold"
+        style={{
+          backgroundColor: "var(--ob-pill)",
+          color: "var(--ob-pill-fg)",
+        }}
+      >
+        Proceed to Pay &amp; Activate Pro →
+      </button>
+
+      {checkoutNotice && (
         <div
-          className="flex items-start gap-2 rounded-xl p-2.5 text-[11px]"
+          className="flex items-start gap-2 rounded-2xl p-3 text-xs"
           style={{
-            backgroundColor: "var(--s8-elevated)",
-            border: "1px solid var(--s8-border)",
-            color: "var(--s8-muted)",
+            backgroundColor: "var(--ob-soft)",
+            border: "1px solid var(--ob-border)",
+            color: "var(--ob-muted)",
           }}
         >
-          <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: "var(--s8-sage)" }} />
+          <Sparkles className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--ob-ok)" }} />
           <span>
-            Selected <b>{selectedPlan}</b> ({cycle}). Online checkout coming shortly — email{" "}
+            Selected <b>{activePlanObj.name}</b> ({cycle} — ₹
+            {Math.round(activePlanObj.baseMonthly * mult)}). Online payment gateway integration is coming soon — email{" "}
             <a
-              href={`mailto:support@kpnexora.com?subject=${encodeURIComponent(`Plan inquiry: ${selectedPlan} (${cycle})`)}`}
-              className="font-semibold underline"
-              style={{ color: "var(--s8-sage)" }}
+              href={`mailto:support@kpnexora.com?subject=${encodeURIComponent(
+                `Pro Plan: ${activePlanObj.name} (${cycle})`
+              )}`}
+              className="font-bold underline"
+              style={{ color: "var(--ob-text)" }}
             >
               support@kpnexora.com
             </a>{" "}
-            to activate early.
+            for instant manual activation.
           </span>
         </div>
       )}

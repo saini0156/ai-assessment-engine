@@ -446,15 +446,27 @@ export function MobileTeacherUploadView() {
             </form>
 
             {result && (
-              <section className="space-y-3 rounded-2xl border border-slate-900/[0.08] bg-white p-4">
+              <section
+                className="space-y-3 rounded-[22px] p-4"
+                style={{
+                  backgroundColor: "var(--s8-surface)",
+                  border: "1px solid var(--s8-border)",
+                }}
+              >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-slate-700" strokeWidth={1.6} />
-                    <h2 className="text-sm font-semibold text-slate-900">
+                    <FileText className="h-4 w-4" style={{ color: "var(--s8-sage)" }} strokeWidth={1.6} />
+                    <h2 className="text-sm font-bold">
                       {result.subject} · Topic tree
                     </h2>
                   </div>
-                  <span className="text-[11px] font-semibold tabular-nums text-emerald-700">
+                  <span
+                    className="rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums"
+                    style={{
+                      backgroundColor: "var(--s8-sage-soft)",
+                      color: "var(--s8-sage)",
+                    }}
+                  >
                     {result.extracted_topics.length} topics
                   </span>
                 </div>
@@ -463,25 +475,35 @@ export function MobileTeacherUploadView() {
                   {result.extracted_topics.map((t) => (
                     <li
                       key={t.topic_id}
-                      className="rounded-xl border border-slate-900/[0.06] bg-[#f7f8fa] p-3"
+                      className="rounded-xl p-3"
+                      style={{
+                        backgroundColor: "var(--s8-elevated)",
+                        border: "1px solid var(--s8-border)",
+                      }}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                        <p className="flex items-center gap-1.5 text-xs font-bold">
                           <CheckCircle2
-                            className="h-3.5 w-3.5 shrink-0 text-emerald-600"
+                            className="h-3.5 w-3.5 shrink-0"
+                            style={{ color: "var(--s8-ok)" }}
                             strokeWidth={1.6}
                           />
                           {t.topic_name}
                         </p>
                         <Link
                           href={`/quiz/new?subject=${encodeURIComponent(result.subject)}&topic=${encodeURIComponent(t.topic_name)}`}
-                          className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700"
+                          className="shrink-0 rounded-lg px-2.5 py-0.5 text-[11px] font-semibold"
+                          style={{
+                            backgroundColor: "var(--s8-surface)",
+                            color: "var(--s8-text)",
+                            border: "1px solid var(--s8-border)",
+                          }}
                         >
                           Quiz
                         </Link>
                       </div>
                       {t.summary && (
-                        <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">
+                        <p className="mt-1.5 text-[11px] leading-relaxed" style={{ color: "var(--s8-muted)" }}>
                           {t.summary}
                         </p>
                       )}
@@ -490,7 +512,12 @@ export function MobileTeacherUploadView() {
                           {t.subtopics.map((sub) => (
                             <span
                               key={sub}
-                              className="rounded-lg border border-slate-900/[0.06] bg-white px-2 py-0.5 text-[10px] text-slate-600"
+                              className="rounded-lg px-2 py-0.5 text-[10px]"
+                              style={{
+                                backgroundColor: "var(--s8-surface)",
+                                color: "var(--s8-muted)",
+                                border: "1px solid var(--s8-border)",
+                              }}
                             >
                               {sub}
                             </span>
@@ -513,7 +540,14 @@ export function MobileTeacherUploadView() {
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+                  <span
+                    className="flex h-8 w-8 items-center justify-center rounded-xl"
+                    style={{
+                      backgroundColor: "var(--s8-sage-soft)",
+                      color: "var(--s8-sage)",
+                      border: "1px solid var(--s8-sage-border)",
+                    }}
+                  >
                     {panelTab === "documents" ? (
                       <Database className="h-4 w-4" strokeWidth={1.7} />
                     ) : panelTab === "podcasts" ? (
@@ -523,14 +557,14 @@ export function MobileTeacherUploadView() {
                     )}
                   </span>
                   <div>
-                    <h2 className="text-sm font-semibold text-slate-900">
+                    <h2 className="text-sm font-bold">
                       {panelTab === "documents"
                         ? "PDF Manager"
                         : panelTab === "podcasts"
                         ? "Official Podcasts"
                         : "Uploaded Subjects"}
                     </h2>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px]" style={{ color: "var(--s8-muted)" }}>
                       {panelTab === "documents"
                         ? "Stored files & storage usage"
                         : panelTab === "podcasts"
@@ -559,7 +593,12 @@ export function MobileTeacherUploadView() {
                       : loadingSubjects
                   }
                   aria-label="Refresh"
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-[#f7f8fa] text-slate-700 disabled:opacity-50"
+                  className="tap-btn flex h-10 w-10 items-center justify-center rounded-xl disabled:opacity-50"
+                  style={{
+                    backgroundColor: "var(--s8-elevated)",
+                    border: "1px solid var(--s8-border)",
+                    color: "var(--s8-text)",
+                  }}
                 >
                   <RefreshCw
                     className={`h-4 w-4 ${
@@ -626,24 +665,47 @@ export function MobileTeacherUploadView() {
                 <>
 
               {storageStats && (
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="rounded-xl bg-[#f7f8fa] px-2.5 py-2 text-center">
-                    <p className="text-[10px] font-medium text-slate-500">PDFs</p>
-                    <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900">
+                <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                  <div
+                    className="rounded-xl p-2.5"
+                    style={{
+                      backgroundColor: "var(--s8-elevated)",
+                      border: "1px solid var(--s8-border)",
+                    }}
+                  >
+                    <p className="text-sm font-extrabold tabular-nums">
                       {storageStats.total_documents}
                     </p>
+                    <p className="text-[10px]" style={{ color: "var(--s8-muted)" }}>
+                      Docs
+                    </p>
                   </div>
-                  <div className="rounded-xl bg-[#f7f8fa] px-2.5 py-2 text-center">
-                    <p className="text-[10px] font-medium text-slate-500">Chunks</p>
-                    <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900">
+                  <div
+                    className="rounded-xl p-2.5"
+                    style={{
+                      backgroundColor: "var(--s8-elevated)",
+                      border: "1px solid var(--s8-border)",
+                    }}
+                  >
+                    <p className="text-sm font-extrabold tabular-nums">
                       {storageStats.total_chunks}
                     </p>
+                    <p className="text-[10px]" style={{ color: "var(--s8-muted)" }}>
+                      Chunks
+                    </p>
                   </div>
-                  <div className="rounded-xl bg-[#f7f8fa] px-2.5 py-2 text-center">
-                    <p className="text-[10px] font-medium text-slate-500">Text KB</p>
-                    <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900">
+                  <div
+                    className="rounded-xl p-2.5"
+                    style={{
+                      backgroundColor: "var(--s8-sage-soft)",
+                      color: "var(--s8-sage)",
+                      border: "1px solid var(--s8-sage-border)",
+                    }}
+                  >
+                    <p className="text-sm font-extrabold tabular-nums">
                       {Math.round(storageStats.total_text_kb)} KB
                     </p>
+                    <p className="text-[10px] font-semibold">Text</p>
                   </div>
                 </div>
               )}
@@ -689,7 +751,12 @@ export function MobileTeacherUploadView() {
                   aria-label="Filter documents by subject"
                   value={docSubjectFilter}
                   onChange={(e) => setDocSubjectFilter(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-[#f7f8fa] px-3 text-xs font-medium text-slate-800 outline-none focus:border-slate-700"
+                  className="h-10 w-full rounded-xl px-3 text-xs font-medium outline-none"
+                  style={{
+                    backgroundColor: "var(--s8-elevated)",
+                    border: "1px solid var(--s8-border)",
+                    color: "var(--s8-text)",
+                  }}
                 >
                   <option value="">All subjects</option>
                   {subjectFilterOptions.map((subj) => (
@@ -735,9 +802,15 @@ export function MobileTeacherUploadView() {
                       ? !!d.is_private
                       : true
                 ).length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 bg-[#f7f8fa] p-4 text-center">
-                  <HardDrive className="mx-auto h-5 w-5 text-slate-400" />
-                  <p className="mt-1.5 text-xs font-medium text-slate-700">
+                <div
+                  className="rounded-xl p-4 text-center"
+                  style={{
+                    backgroundColor: "var(--s8-elevated)",
+                    border: "1px dashed var(--s8-border)",
+                  }}
+                >
+                  <HardDrive className="mx-auto h-5 w-5" style={{ color: "var(--s8-muted)" }} />
+                  <p className="mt-1.5 text-xs font-medium" style={{ color: "var(--s8-muted)" }}>
                     No stored PDFs found
                   </p>
                 </div>
@@ -885,9 +958,15 @@ export function MobileTeacherUploadView() {
                       ))}
                     </div>
                   ) : orderedSubjects.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-slate-200 bg-[#f7f8fa] p-4 text-center">
-                      <Library className="mx-auto h-5 w-5 text-slate-400" />
-                      <p className="mt-1.5 text-xs font-medium text-slate-700">
+                    <div
+                      className="rounded-xl p-4 text-center"
+                      style={{
+                        backgroundColor: "var(--s8-elevated)",
+                        border: "1px dashed var(--s8-border)",
+                      }}
+                    >
+                      <Library className="mx-auto h-5 w-5" style={{ color: "var(--s8-muted)" }} />
+                      <p className="mt-1.5 text-xs font-medium" style={{ color: "var(--s8-muted)" }}>
                         No uploaded subjects yet
                       </p>
                     </div>
@@ -896,21 +975,29 @@ export function MobileTeacherUploadView() {
                       {orderedSubjects.map((s) => (
                         <article
                           key={s.name}
-                          className="space-y-2.5 rounded-xl border border-slate-900/[0.08] bg-[#f7f8fa] p-3.5"
+                          className="space-y-2.5 rounded-2xl p-3.5"
+                          style={{
+                            backgroundColor: "var(--s8-elevated)",
+                            border: "1px solid var(--s8-border)",
+                          }}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <h3 className="text-xs font-bold text-slate-900">
+                              <h3 className="text-xs font-bold">
                                 {s.displayName}
                               </h3>
-                              <p className="mt-0.5 text-[11px] text-slate-500">
+                              <p className="mt-0.5 text-[11px]" style={{ color: "var(--s8-muted)" }}>
                                 {s.topics.length} {s.topics.length === 1 ? "topic" : "topics"}
                               </p>
                             </div>
                             <button
                               type="button"
                               onClick={() => startQuiz(s.name)}
-                              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg bg-slate-900 px-3 text-[11px] font-semibold text-white"
+                              className="tap-btn inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl px-3 text-[11px] font-bold"
+                              style={{
+                                backgroundColor: "var(--s8-primary)",
+                                color: "var(--s8-primary-fg)",
+                              }}
                             >
                               Quiz
                               <ArrowRight className="h-3 w-3" />
@@ -924,10 +1011,15 @@ export function MobileTeacherUploadView() {
                                   key={d.id + d.name}
                                   type="button"
                                   onClick={() => startQuiz(s.name, d.name)}
-                                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-900/[0.06] bg-white px-2.5 py-2 text-left text-xs font-medium text-slate-800"
+                                  className="tap-btn flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium"
+                                  style={{
+                                    backgroundColor: "var(--s8-surface)",
+                                    border: "1px solid var(--s8-border)",
+                                    color: "var(--s8-text)",
+                                  }}
                                 >
                                   <span className="truncate">{d.displayName}</span>
-                                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                                  <ChevronRight className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--s8-muted)" }} />
                                 </button>
                               ))}
 
@@ -935,7 +1027,8 @@ export function MobileTeacherUploadView() {
                                 <button
                                   type="button"
                                   onClick={() => setTopicsFor(s)}
-                                  className="inline-flex min-h-[36px] items-center text-xs font-semibold text-slate-700 hover:underline"
+                                  className="inline-flex min-h-[36px] items-center text-xs font-bold hover:underline"
+                                  style={{ color: "var(--s8-sage)" }}
                                 >
                                   View all {s.details.length} topics &rarr;
                                 </button>

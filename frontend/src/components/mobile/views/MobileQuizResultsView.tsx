@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import { getResultLocally } from "@/lib/resultsCache";
+import { startFixMistakesQuiz } from "@/lib/fixMistakes";
 import { MathText } from "@/components/ui/MathText";
 import { CelebrationConfetti } from "@/components/ui/CelebrationConfetti";
 import { ShareScoreButton } from "@/components/quiz/ShareScoreButton";
@@ -43,6 +44,7 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
   const [quizSubject, setQuizSubject] = useState<string | undefined>(undefined);
   const [quizTopic, setQuizTopic] = useState<string | undefined>(undefined);
   const [filter, setFilter] = useState<"all" | "missed">("all");
+  const [startingFix, setStartingFix] = useState(false);
   const [showReviews, setShowReviews] = useState(false);
   const [tutorTarget, setTutorTarget] = useState<QuestionReview | null>(null);
 
@@ -153,64 +155,105 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
   const pct = results.score_percentage;
   const missed = results.total_questions - results.correct_count;
   const earnedXp = Math.max(10, results.correct_count * 10);
+  const ringCircumference = 251.3;
+  const ringOffset =
+    ringCircumference - (Math.min(100, Math.max(0, pct)) / 100) * ringCircumference;
   const visibleReviews = results.reviews
     .map((rev, idx) => ({ rev, idx }))
     .filter(({ rev }) => (filter === "missed" ? !rev.is_correct : true));
 
+  const handleFixMistakes = async () => {
+    setStartingFix(true);
+    const res = await startFixMistakesQuiz({
+      subject: quizSubject,
+      topic: quizTopic,
+      count: 10,
+      language: quizLanguage,
+    });
+    if (res.ok) {
+      router.push(`/quiz/${res.quizSessionId}`);
+      return;
+    }
+    setStartingFix(false);
+    setFilter("missed");
+    setShowReviews(true);
+  };
+
   return (
     <div className="flex flex-1 flex-col">
       <CelebrationConfetti active={pct >= 80} />
-      <MobileTopBar title="Results" backHref="/" />
 
-      <div className="flex-1 space-y-4 p-4 pb-6">
-        {/* Theme 08 Celebration Hero Card */}
-        <div
-          className="anim-enter rounded-[24px] p-4 space-y-4"
+      <div className="flex items-center justify-between px-4 pt-3 pb-1">
+        <Link
+          href="/"
+          aria-label="Back to Home"
+          className="tap-btn flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold"
           style={{
-            backgroundColor: "var(--s8-surface)",
-            border: "1px solid var(--s8-border)",
+            backgroundColor: "var(--ob-soft)",
+            color: "var(--ob-text)",
           }}
         >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              <span
-                className="inline-block rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums"
-                style={{
-                  backgroundColor: "var(--s8-ok-soft)",
-                  color: "var(--s8-ok)",
-                }}
-              >
-                +{earnedXp} XP Earned
-              </span>
-              <h1 className="text-base font-extrabold">
-                {pct >= 80
-                  ? `Awesome Job, ${Math.round(pct)}%!`
-                  : pct >= 50
-                    ? `Solid Effort, ${Math.round(pct)}%`
-                    : `Keep Going, ${Math.round(pct)}%`}
-              </h1>
-              <p className="text-xs" style={{ color: "var(--s8-muted)" }}>
-                {results.correct_count} of {results.total_questions} answered correctly
-              </p>
-            </div>
+          ←
+        </Link>
+        <span
+          className="rounded-full px-3 py-1 text-xs font-bold tabular-nums"
+          style={{
+            backgroundColor: "var(--ob-ok-soft)",
+            color: "var(--ob-ok)",
+          }}
+        >
+          +{earnedXp} XP Earned
+        </span>
+      </div>
 
-            <svg className="pop-in shrink-0" width="84" height="76" viewBox="0 0 96 86" fill="none">
-              <circle cx="48" cy="43" r="36" fill="var(--s8-ok-soft)" />
-              <circle cx="20" cy="22" r="3" fill="var(--s8-warn)" />
-              <circle cx="78" cy="20" r="3" fill="var(--s8-sage)" />
-              <path d="M74 56l4 2-2 4" stroke="var(--s8-ok)" strokeWidth="2" strokeLinecap="round" />
-              <path d="M18 54l3-4 4 2" stroke="var(--s8-sage)" strokeWidth="2" strokeLinecap="round" />
-              <path d="M34 24h28v15c0 8-6 14-14 14s-14-6-14-14V24z" fill="var(--s8-primary)" />
-              <path d="M34 28h-6c-2 0-3 2-3 4 0 5 4 9 9 9M62 28h6c2 0 3 2 3 4 0 5-4 9-9 9" stroke="var(--s8-sage)" strokeWidth="2.5" strokeLinecap="round" />
-              <path d="M48 53v10M39 63h18" stroke="var(--s8-primary)" strokeWidth="3" strokeLinecap="round" />
-              <path d="M48 31l2 4 4.5.7-3.2 3.1.8 4.4L48 41l-4.1 2.2.8-4.4-3.2-3.1 4.5-.7z" fill="var(--s8-primary-fg)" />
+      <div className="flex-1 space-y-4 p-4 pb-6">
+        {/* Obsidian Celebration Ring Card */}
+        <div
+          className="anim-enter space-y-3 rounded-[26px] p-5 text-center"
+          style={{
+            backgroundColor: "var(--ob-card)",
+            border: "1px solid var(--ob-border)",
+          }}
+        >
+          <div className="relative mx-auto flex h-24 w-24 items-center justify-center">
+            <svg className="h-24 w-24 -rotate-90" viewBox="0 0 96 96">
+              <circle
+                cx="48"
+                cy="48"
+                r="40"
+                fill="none"
+                stroke="var(--ob-border)"
+                strokeWidth="7"
+              />
+              <circle
+                cx="48"
+                cy="48"
+                r="40"
+                fill="none"
+                stroke="var(--ob-ok)"
+                strokeWidth="7"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+              />
             </svg>
+            <span className="absolute text-2xl font-black tabular-nums">
+              {Math.round(pct)}%
+            </span>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 text-center text-xs">
+          <h1 className="text-xl font-bold">
+            {pct >= 80
+              ? "Outstanding Practice!"
+              : pct >= 50
+                ? "Solid Effort!"
+                : "Keep Building Momentum!"}
+          </h1>
+
+          <div className="grid grid-cols-3 gap-2 text-xs">
             <div
               className="rounded-2xl p-2.5"
-              style={{ backgroundColor: "var(--s8-ok-soft)", color: "var(--s8-ok)" }}
+              style={{ backgroundColor: "var(--ob-ok-soft)", color: "var(--ob-ok)" }}
             >
               <div className="text-sm font-extrabold tabular-nums">
                 {results.correct_count}
@@ -220,8 +263,8 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
             <div
               className="rounded-2xl p-2.5"
               style={{
-                backgroundColor: "var(--s8-elevated)",
-                border: "1px solid var(--s8-border)",
+                backgroundColor: "var(--ob-soft)",
+                border: "1px solid var(--ob-border)",
               }}
             >
               <div className="text-sm font-extrabold tabular-nums">{missed}</div>
@@ -230,8 +273,8 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
             <div
               className="rounded-2xl p-2.5"
               style={{
-                backgroundColor: "var(--s8-elevated)",
-                border: "1px solid var(--s8-border)",
+                backgroundColor: "var(--ob-soft)",
+                border: "1px solid var(--ob-border)",
               }}
             >
               <div className="text-sm font-extrabold tabular-nums">
@@ -243,18 +286,13 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
 
           {pct >= 80 && (
             <div
-              className="shimmer-wrap flex items-center justify-between gap-2 rounded-2xl p-3.5 text-xs"
+              className="shimmer-wrap rounded-2xl p-3 text-xs font-bold"
               style={{
-                backgroundColor: "var(--s8-sage-soft)",
-                color: "var(--s8-sage)",
-                border: "1px solid var(--s8-sage-border)",
+                backgroundColor: "var(--ob-soft)",
+                border: "1px solid var(--ob-border)",
               }}
             >
-              <div>
-                <b>🎉 Badge Unlocked: Perfectionist</b>
-                <div className="opacity-85">High accuracy in timed practice</div>
-              </div>
-              <span className="text-lg">💯</span>
+              💯 Badge Unlocked: Perfectionist
             </div>
           )}
 
@@ -272,44 +310,57 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
                   <span
                     style={{
                       height: r.is_correct ? "100%" : "45%",
-                      backgroundColor: r.is_correct ? "var(--s8-ok)" : "var(--s8-danger)",
+                      backgroundColor: r.is_correct ? "var(--ob-ok)" : "var(--ob-danger)",
                     }}
                     className="w-full max-w-[14px] rounded-t"
                   />
-                  <span className="text-[9px] tabular-nums" style={{ color: "var(--s8-muted)" }}>
+                  <span className="text-[9px] tabular-nums" style={{ color: "var(--ob-muted)" }}>
                     {i + 1}
                   </span>
                 </button>
               ))}
             </div>
-            <p className="mt-1 text-center text-[10px]" style={{ color: "var(--s8-muted)" }}>
-              Tap any bar to jump to that question review
-            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => setShowReviews((s) => !s)}
-              className="tap-btn min-h-[44px] rounded-2xl text-xs font-bold"
-              style={{
-                backgroundColor: "var(--s8-sage-soft)",
-                color: "var(--s8-sage)",
-                border: "1px solid var(--s8-sage-border)",
-              }}
-            >
-              {showReviews ? "Hide Review" : "AI Tutor Review"}
-            </button>
+            {missed > 0 ? (
+              <button
+                type="button"
+                onClick={() => void handleFixMistakes()}
+                disabled={startingFix}
+                className="tap-btn min-h-[46px] rounded-full text-xs font-bold disabled:opacity-50"
+                style={{
+                  backgroundColor: "var(--ob-soft)",
+                  color: "var(--ob-text)",
+                  border: "1px solid var(--ob-border)",
+                }}
+              >
+                {startingFix ? "Preparing..." : `🧠 Fix ${missed} Mistakes`}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowReviews((s) => !s)}
+                className="tap-btn min-h-[46px] rounded-full text-xs font-bold"
+                style={{
+                  backgroundColor: "var(--ob-soft)",
+                  color: "var(--ob-text)",
+                  border: "1px solid var(--ob-border)",
+                }}
+              >
+                {showReviews ? "Hide Review" : "✨ AI Tutor Review"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => router.push("/quiz/new")}
-              className="tap-btn min-h-[44px] rounded-2xl text-xs font-bold"
+              className="tap-btn min-h-[46px] rounded-full text-xs font-extrabold"
               style={{
-                backgroundColor: "var(--s8-primary)",
-                color: "var(--s8-primary-fg)",
+                backgroundColor: "var(--ob-pill)",
+                color: "var(--ob-pill-fg)",
               }}
             >
-              Practice Again
+              Practice Again →
             </button>
           </div>
         </div>

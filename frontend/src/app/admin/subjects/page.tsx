@@ -36,19 +36,25 @@ export default function SubjectsPage() {
   return (
     <div className="mx-auto max-w-[1400px]">
       {/* Theme 08 Mobile View */}
-      <div className="space-y-3.5 md:hidden">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h1 className="text-lg font-extrabold tracking-tight" style={{ color: "var(--s8-text)" }}>
+      <div className="space-y-3 md:hidden">
+        <div
+          className="anim-enter flex items-center justify-between gap-2 rounded-[22px] p-4"
+          style={{
+            backgroundColor: "var(--s8-surface)",
+            border: "1px solid var(--s8-border)",
+          }}
+        >
+          <div className="min-w-0">
+            <h1 className="text-sm font-bold" style={{ color: "var(--s8-text)" }}>
               Subjects &amp; Topics
             </h1>
-            <p className="text-[11px]" style={{ color: "var(--s8-muted)" }}>
-              {subjects.length} subjects uploaded
+            <p className="text-xs" style={{ color: "var(--s8-muted)" }}>
+              Synced directly to Quiz Builder · {subjects.length} total
             </p>
           </div>
           <Link
             href="/admin/upload-pdf"
-            className="tap-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold"
+            className="tap-btn inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold"
             style={{
               backgroundColor: "var(--s8-primary)",
               color: "var(--s8-primary-fg)",

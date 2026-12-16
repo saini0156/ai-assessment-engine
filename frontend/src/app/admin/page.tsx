@@ -321,6 +321,15 @@ export default function AdminDashboard() {
               <span style={{ color: "var(--s8-muted)" }}>Upload Protection</span>
               <span className="font-bold">10 MB / 150 Pages Max</span>
             </div>
+            <div
+              className="flex justify-between py-1"
+              style={{ borderBottom: "1px solid var(--s8-border)" }}
+            >
+              <span style={{ color: "var(--s8-muted)" }}>Duplicate Guard</span>
+              <span className="font-bold" style={{ color: "var(--s8-sage)" }}>
+                SHA-256 Active
+              </span>
+            </div>
             <div className="flex justify-between pt-1">
               <span style={{ color: "var(--s8-muted)" }}>Latest Subject</span>
               <span className="max-w-[170px] truncate font-bold" style={{ color: "var(--s8-sage)" }}>

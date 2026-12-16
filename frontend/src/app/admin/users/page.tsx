@@ -1135,7 +1135,58 @@ export default function UsersPage() {
 
   return (
     <div className="mx-auto max-w-[1400px]">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      {/* Theme 08 Mobile Users Header */}
+      <div
+        className="anim-enter space-y-3 rounded-[22px] p-4 md:hidden"
+        style={{
+          backgroundColor: "var(--s8-surface)",
+          border: "1px solid var(--s8-border)",
+        }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h1 className="text-sm font-bold" style={{ color: "var(--s8-text)" }}>
+              Users &amp; Roles
+            </h1>
+            <p className="text-xs" style={{ color: "var(--s8-muted)" }}>
+              {loading ? "Loading users..." : `${users.length} accounts · ${adminCount} admins`}
+            </p>
+          </div>
+          <span
+            className="rounded-full px-2.5 py-1 text-[11px] font-bold"
+            style={{
+              backgroundColor: "var(--s8-sage-soft)",
+              color: "var(--s8-sage)",
+              border: "1px solid var(--s8-sage-border)",
+            }}
+          >
+            Role Control
+          </span>
+        </div>
+
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
+            style={{ color: "var(--s8-muted)" }}
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search name or email"
+            aria-label="Search users"
+            className="w-full rounded-xl py-2.5 pl-9 pr-3 text-sm focus:outline-none"
+            style={{
+              backgroundColor: "var(--s8-elevated)",
+              border: "1px solid var(--s8-border)",
+              color: "var(--s8-text)",
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Desktop Header */}
+      <div className="hidden flex-wrap items-end justify-between gap-4 md:flex">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-neutral-900">
             Users
