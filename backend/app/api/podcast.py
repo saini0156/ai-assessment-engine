@@ -191,27 +191,40 @@ async def generate_podcast_episode(
         focus_prompt=request.focus_prompt,
     )
 
+    # Enforce plan quota & Pro-only custom focus prompts on podcast generation
+    quota = await run_in_threadpool(db_service.get_student_podcast_quota, current_user.id)
+    is_pro = bool(quota.get("is_pro", False))
+
+    if (request.focus_prompt or "").strip() and not is_pro:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail="Custom podcast focus prompts are a Pro feature. Buy a subscription plan to unlock all Pro features.",
+        )
+
     if not request.regenerate:
         cached_ep = await run_in_threadpool(db_service.get_podcast_episode_by_cache_key, cache_key)
         if cached_ep and cached_ep.get("status") == "ready":
             return _to_episode_response(cached_ep, cached=True)
 
-    # Students get 1 personal private PDF podcast (while freely viewing all Admin podcasts)
+    # Free students get 1 personal private PDF podcast; Pro subscribers unlock their plan's podcast_limit
     if is_private and current_user.role != "admin":
         existing_ep = await run_in_threadpool(db_service.get_podcast_episode_by_cache_key, cache_key)
-        quota = await run_in_threadpool(db_service.get_student_podcast_quota, current_user.id)
         if not quota["can_create_private_podcast"] and not (existing_ep and request.regenerate):
+            limit = int(quota.get("private_podcast_limit", 1))
+            detail_msg = (
+                f"Your {quota.get('plan_name', 'plan')} limit of {limit} personal PDF podcasts is reached. Upgrade your plan for more."
+                if is_pro
+                else "Free plan includes 1 personal PDF podcast. Buy a subscription plan to create podcasts for all your PDFs and unlock Pro features."
+            )
             raise HTTPException(
                 status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                detail=(
-                    "Free plan includes 1 personal PDF podcast. "
-                    "Listen to your existing personal podcast or delete it before creating a new one."
-                ),
+                detail=detail_msg,
             )
 
+    rate_cap = getattr(settings, "QUIZ_FRESH_RATE_LIMIT_PER_MIN", 5) * (2 if is_pro else 1)
     podcast_rate_limiter.check(
         current_user.id,
-        getattr(settings, "QUIZ_FRESH_RATE_LIMIT_PER_MIN", 5),
+        rate_cap,
         "Too many podcast generation requests. Please wait a minute and try again.",
     )
 
@@ -320,9 +333,13 @@ def get_podcast_library(
         scope="mine",
     )
     quota = db_service.get_student_podcast_quota(current_user.id)
+    mine_items = [_to_list_item(r) for r in mine_rows]
     return PodcastLibraryResponse(
         admin_podcasts=[_to_list_item(r) for r in admin_rows],
-        my_private_podcast=_to_list_item(mine_rows[0]) if mine_rows else None,
+        my_private_podcast=mine_items[0] if mine_items else None,
+        my_private_podcasts=mine_items,
+        is_pro=bool(quota.get("is_pro", False)),
+        plan_name=quota.get("plan_name", "Free Plan"),
         private_podcast_limit=quota["private_podcast_limit"],
         private_podcasts_used=quota["private_podcasts_used"],
         can_create_private_podcast=quota["can_create_private_podcast"],

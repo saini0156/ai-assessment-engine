@@ -96,6 +96,8 @@ def generate_quiz(
     uses_fresh_ai_quota = force_fresh or (ai_q_count is not None and ai_q_count > 0)
     bucket = "fresh" if uses_fresh_ai_quota else "std"
     limit = settings.QUIZ_FRESH_RATE_LIMIT_PER_MIN if uses_fresh_ai_quota else settings.QUIZ_RATE_LIMIT_PER_MIN
+    if db_service and current_user and db_service.is_user_pro(current_user.id):
+        limit *= 2
     
     # Generate rate limit key - per-user for authenticated, IP+UA for anonymous
     rate_limit_key = quiz_rate_limiter.get_client_key(http_request, current_user.id if current_user else None)

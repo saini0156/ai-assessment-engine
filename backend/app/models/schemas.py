@@ -44,6 +44,11 @@ class StudentUploadQuotaResponse(BaseModel):
     free_upload_used: bool
     has_phone: bool
     is_admin: bool
+    is_pro: bool = False
+    can_upload: bool = True
+    plan_name: str = "Free"
+    pdf_limit: int = 1
+    pdfs_remaining: int = 0
     private_documents_count: int = 0
     reason: str
 
@@ -906,6 +911,76 @@ class PodcastEpisodeListItem(BaseModel):
 class PodcastLibraryResponse(BaseModel):
     admin_podcasts: List[PodcastEpisodeListItem] = Field(default_factory=list)
     my_private_podcast: Optional[PodcastEpisodeListItem] = None
+    my_private_podcasts: List[PodcastEpisodeListItem] = Field(default_factory=list)
+    is_pro: bool = False
+    plan_name: str = "Free"
     private_podcast_limit: int = 1
     private_podcasts_used: int = 0
     can_create_private_podcast: bool = True
+
+
+# =========================================================================
+# --- 9. Subscription Plans & Pro Entitlement Models ---
+# =========================================================================
+
+class SubscriptionPlanItem(BaseModel):
+    plan_id: str
+    tier: str
+    name: str
+    billing_cycle: str
+    duration_days: int
+    amount_inr: int
+    currency: str = "INR"
+    subject_limit: int
+    pdf_limit: int
+    podcast_limit: int
+    popular: bool = False
+    features: List[str] = Field(default_factory=list)
+
+
+class UserEntitlementsResponse(BaseModel):
+    is_pro: bool = False
+    is_admin: bool = False
+    plan_id: str = "free"
+    plan_name: str = "Free Plan"
+    billing_cycle: Optional[str] = None
+    status: str = "free"
+    subject_limit: int = 1
+    pdf_limit: int = 1
+    private_documents_count: int = 0
+    pdfs_remaining: int = 0
+    podcast_limit: int = 1
+    private_podcasts_used: int = 0
+    podcasts_remaining: int = 0
+    expires_at: Optional[str] = None
+    days_remaining: int = 0
+    features: Dict[str, bool] = Field(default_factory=dict)
+
+
+class SubscriptionCheckoutRequest(BaseModel):
+    plan_id: str = Field(..., min_length=2, max_length=64)
+
+
+class SubscriptionCheckoutResponse(BaseModel):
+    subscription_id: str
+    order_id: str
+    plan_id: str
+    plan_name: str
+    amount_inr: int
+    amount_paise: int
+    currency: str = "INR"
+    checkout_mode: str  # "razorpay" | "manual_upi_or_admin"
+    razorpay_key_id: Optional[str] = None
+
+
+class SubscriptionVerifyRequest(BaseModel):
+    order_id: str = Field(..., min_length=2, max_length=120)
+    payment_id: str = Field(..., min_length=2, max_length=120)
+    signature: str = Field(..., min_length=4, max_length=256)
+
+
+class AdminGrantSubscriptionRequest(BaseModel):
+    user_id: Optional[str] = None
+    email: Optional[str] = None
+    plan_id: str = Field(..., min_length=2, max_length=64)
+    note: Optional[str] = Field(default="Activated by Admin", max_length=200)
