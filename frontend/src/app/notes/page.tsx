@@ -58,16 +58,16 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
       const adminList = safe.filter(
         (e) => (e.source_type ?? (e.is_private ? "student_private" : "admin")) === "admin"
       );
-      const mineItem =
-        safe.find(
-          (e) => (e.source_type ?? (e.is_private ? "student_private" : "admin")) === "student_private"
-        ) ?? null;
+      const mineList = safe.filter(
+        (e) => (e.source_type ?? (e.is_private ? "student_private" : "admin")) === "student_private"
+      );
       setLibrary({
         admin_podcasts: adminList,
-        my_private_podcast: mineItem,
-        private_podcast_limit: 1,
-        private_podcasts_used: mineItem ? 1 : 0,
-        can_create_private_podcast: !mineItem,
+        my_private_podcast: mineList[0] ?? null,
+        my_private_podcasts: mineList,
+        private_podcast_limit: Math.max(1, mineList.length),
+        private_podcasts_used: mineList.length,
+        can_create_private_podcast: mineList.length === 0,
       });
     } catch {
       /* optional/unauthenticated */
@@ -345,7 +345,7 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
         onEpisodeLoaded={() => void refreshLibrary()}
       />
 
-      {/* Podcast Library: Official Syllabus Podcasts | My Private PDF Podcast */}
+      {/* Podcast Library: Official Syllabus Podcasts | My Private PDFs */}
       {checked && user && !library ? (
         <div
           className="space-y-3 rounded-[22px] p-4"
@@ -358,7 +358,15 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
           <div className="h-10 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
           <div className="h-16 animate-pulse rounded-2xl" style={{ backgroundColor: "var(--ob-soft)" }} />
         </div>
-      ) : library && (
+      ) : library && (() => {
+        const privatePodcasts =
+          library.my_private_podcasts && library.my_private_podcasts.length > 0
+            ? library.my_private_podcasts
+            : library.my_private_podcast
+              ? [library.my_private_podcast]
+              : [];
+
+        return (
         <div
           className="anim-enter d-3 rounded-[22px] p-4 space-y-3"
           style={{
@@ -380,7 +388,8 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
                 color: library.can_create_private_podcast ? "var(--s8-sage)" : "#D97706",
               }}
             >
-              Personal PDF Podcasts: {library.private_podcasts_used}/
+              {library.is_pro && library.plan_name ? `${library.plan_name} · ` : ""}
+              Private Podcasts: {library.private_podcasts_used}/
               {library.private_podcast_limit} used
             </span>
           </div>
@@ -411,8 +420,7 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
                   : { color: "var(--ob-muted)" }
               }
             >
-              My 1 Private PDF ({library.my_private_podcast ? 1 : 0}/
-              {library.private_podcast_limit})
+              My Private PDFs ({privatePodcasts.length}/{library.private_podcast_limit})
             </button>
           </div>
 
@@ -551,82 +559,92 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
                 </div>
               )}
             </div>
-          ) : !library.my_private_podcast ? (
+          ) : privatePodcasts.length === 0 ? (
             <div
               className="rounded-xl p-3 text-center text-xs"
               style={{ backgroundColor: "var(--s8-elevated)", color: "var(--s8-muted)" }}
             >
-              You haven&apos;t created your 1 free personal PDF podcast yet. Upload a private PDF above and tap{" "}
+              You haven&apos;t created a personal PDF podcast yet. Upload a private PDF above and tap{" "}
               <strong style={{ color: "var(--s8-text)" }}>Audio</strong>!
             </div>
           ) : (
-            <div
-              className="flex items-center justify-between gap-2 rounded-xl p-3"
-              style={{
-                backgroundColor: "var(--s8-elevated)",
-                border:
-                  selectedEpisode?.id === library.my_private_podcast.id
-                    ? "1.5px solid var(--s8-sage)"
-                    : "1px solid var(--s8-border)",
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  const ep = library.my_private_podcast;
-                  if (!ep) return;
-                  apiClient
-                    .getPodcastEpisode(ep.id)
-                    .then((full) => {
-                      setActiveDoc(null);
-                      setSelectedEpisode(full);
-                    })
-                    .catch(() => {});
-                }}
-                className="min-w-0 flex-1 text-left"
-              >
-                <div className="flex items-center gap-1.5">
-                  <p className="truncate text-xs font-bold">
-                    {library.my_private_podcast.title}
-                  </p>
-                  <span
-                    className="shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-bold"
-                    style={{
-                      backgroundColor: "rgba(245, 158, 11, 0.14)",
-                      color: "#D97706",
+            <div className="space-y-2">
+              {privatePodcasts.map((ep) => (
+                <div
+                  key={ep.id}
+                  className="flex items-center justify-between gap-2 rounded-xl p-3"
+                  style={{
+                    backgroundColor: "var(--s8-elevated)",
+                    border:
+                      selectedEpisode?.id === ep.id
+                        ? "1.5px solid var(--s8-sage)"
+                        : "1px solid var(--s8-border)",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      apiClient
+                        .getPodcastEpisode(ep.id)
+                        .then((full) => {
+                          setActiveDoc(null);
+                          setSelectedEpisode(full);
+                        })
+                        .catch(() => {});
                     }}
+                    className="min-w-0 flex-1 text-left"
                   >
-                    Private · 1/1
-                  </span>
+                    <div className="flex items-center gap-1.5">
+                      <p className="truncate text-xs font-bold">{ep.title}</p>
+                      <span
+                        className="shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-bold"
+                        style={{
+                          backgroundColor: "rgba(245, 158, 11, 0.14)",
+                          color: "#D97706",
+                        }}
+                      >
+                        Private
+                      </span>
+                    </div>
+                    <p className="truncate text-[10px]" style={{ color: "var(--s8-muted)" }}>
+                      {ep.subject} · {ep.language}
+                      {ep.audio_available ? " · Studio MP3" : ""}
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete private podcast ${ep.title}`}
+                    title="Delete to free a personal podcast slot"
+                    onClick={() => {
+                      apiClient
+                        .deletePodcastEpisode(ep.id)
+                        .then(() => {
+                          if (selectedEpisode?.id === ep.id) setSelectedEpisode(null);
+                          void refreshLibrary();
+                        })
+                        .catch(() => {});
+                    }}
+                    className="tap-btn rounded-lg p-1.5 text-rose-500 hover:bg-rose-500/10"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
-                <p className="truncate text-[10px]" style={{ color: "var(--s8-muted)" }}>
-                  {library.my_private_podcast.subject} · {library.my_private_podcast.language}
-                  {library.my_private_podcast.audio_available ? " · Studio MP3" : ""}
-                </p>
-              </button>
-              <button
-                type="button"
-                aria-label="Delete my private podcast"
-                title="Delete to free your 1 personal podcast slot"
-                onClick={() => {
-                  const ep = library.my_private_podcast;
-                  if (!ep) return;
-                  apiClient
-                    .deletePodcastEpisode(ep.id)
-                    .then(() => {
-                      if (selectedEpisode?.id === ep.id) setSelectedEpisode(null);
-                      void refreshLibrary();
-                    })
-                    .catch(() => {});
-                }}
-                className="tap-btn rounded-lg p-1.5 text-rose-500 hover:bg-rose-500/10"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              ))}
+              {!library.can_create_private_podcast && (
+                <div className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-[11px]" style={{ backgroundColor: "var(--ob-soft)" }}>
+                  <span style={{ color: "var(--ob-muted)" }}>
+                    Need more personal podcast slots?
+                  </span>
+                  <Link href="/plans" className="font-extrabold underline">
+                    Upgrade Plan →
+                  </Link>
+                </div>
+              )}
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 

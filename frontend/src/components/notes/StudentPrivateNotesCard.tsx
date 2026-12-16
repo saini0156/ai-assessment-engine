@@ -54,7 +54,6 @@ export function StudentPrivateNotesCard({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   const [hitUpgradeLimit, setHitUpgradeLimit] = useState(false);
-  const [upgradeNotice, setUpgradeNotice] = useState(false);
 
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -115,8 +114,15 @@ export function StudentPrivateNotesCard({
     return null;
   }
 
-  const needsUpgrade =
-    hitUpgradeLimit || (!quota.can_upload_free && quota.free_upload_used);
+  const canUpload =
+    typeof quota.can_upload === "boolean"
+      ? quota.can_upload
+      : quota.can_upload_free || !quota.free_upload_used;
+  const needsUpgrade = hitUpgradeLimit || !canUpload;
+  const remainingLabel =
+    typeof quota.pdfs_remaining === "number"
+      ? `${quota.pdfs_remaining} PDF${quota.pdfs_remaining === 1 ? "" : "s"} remaining`
+      : null;
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -235,7 +241,28 @@ export function StudentPrivateNotesCard({
               <Lock className="h-3 w-3" />
               Private Notes
             </span>
-            {quota.can_upload_free && (
+            {quota.is_pro && (
+              <span
+                className={
+                  isDesktop
+                    ? "inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200"
+                    : "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+                }
+                style={
+                  isDesktop
+                    ? undefined
+                    : {
+                        backgroundColor: "var(--ob-ok-soft)",
+                        color: "var(--ob-ok)",
+                      }
+                }
+              >
+                <Crown className="h-3 w-3" />
+                {quota.plan_name || "Pro Active"}
+                {remainingLabel ? ` · ${remainingLabel}` : ""}
+              </span>
+            )}
+            {!quota.is_pro && quota.can_upload_free && (
               <span
                 className={
                   isDesktop
@@ -252,7 +279,7 @@ export function StudentPrivateNotesCard({
                 }
               >
                 <Sparkles className="h-3 w-3" />
-                1 Free PDF
+                {remainingLabel || "1 Free PDF"}
               </span>
             )}
             {needsUpgrade && (
@@ -288,7 +315,7 @@ export function StudentPrivateNotesCard({
           </p>
         </div>
 
-        {quota.can_upload_free && (
+        {canUpload && !hitUpgradeLimit && (
           <button
             type="button"
             onClick={() => {
@@ -326,50 +353,55 @@ export function StudentPrivateNotesCard({
         </div>
       )}
 
-      {/* Upgrade Plan CTA when Free Quota Used or 402 */}
+      {/* Upgrade Plan CTA when Quota Reached or 402 */}
       {needsUpgrade && (
-        <div className="mt-3 flex flex-col justify-between gap-3 rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/60 p-3.5 dark:border-amber-500/30 dark:from-amber-950/50 dark:to-slate-900 sm:flex-row sm:items-center">
+        <div
+          className="mt-3 flex flex-col justify-between gap-3 rounded-2xl p-3.5 sm:flex-row sm:items-center"
+          style={
+            isDesktop
+              ? undefined
+              : {
+                  backgroundColor: "var(--ob-soft)",
+                  border: "1px solid var(--ob-border)",
+                }
+          }
+        >
           <div className="flex items-start gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-slate-950">
+            <span
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+              style={{
+                backgroundColor: "var(--ob-warn-soft)",
+                color: "var(--ob-warn)",
+              }}
+            >
               <Crown className="h-4 w-4" />
             </span>
             <div>
-              <p className="text-xs font-bold text-slate-900 dark:text-white">
-                Free PDF upload limit reached
+              <p className="text-xs font-bold">
+                {quota.is_pro ? "Plan PDF limit reached" : "Free PDF upload limit reached"}
               </p>
-              <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+              <p className="mt-0.5 text-[11px]" style={{ color: "var(--ob-muted)" }}>
                 {quota.reason ||
-                  "You used your 1 free private PDF upload. Upgrade to Pro for unlimited private notes."}
+                  "Upgrade your KP Nexora Study Plan to upload more private PDFs & AI podcasts."}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setUpgradeNotice((v) => !v)}
-            className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-amber-400"
+          <Link
+            href="/plans"
+            className="tap-btn inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-xs font-extrabold shadow-sm"
+            style={{
+              backgroundColor: "var(--ob-pill)",
+              color: "var(--ob-pill-fg)",
+            }}
           >
-            Upgrade to Pro (₹50/mo)
+            {quota.is_pro ? "Upgrade Plan" : "Upgrade to Pro"}
             <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      {upgradeNotice && needsUpgrade && (
-        <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-          Pro Plan (₹50/mo) checkout is coming shortly. Need instant access for
-          your exams? Email{" "}
-          <a
-            href="mailto:support@kpnexora.com?subject=KP%20Nexora%20Pro%20Upgrade"
-            className="font-semibold underline dark:text-amber-400"
-          >
-            support@kpnexora.com
-          </a>
-          .
+          </Link>
         </div>
       )}
 
       {/* Upload Form */}
-      {showForm && quota.can_upload_free && (
+      {showForm && canUpload && !hitUpgradeLimit && (
         <form
           onSubmit={handleUpload}
           className={

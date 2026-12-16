@@ -39,6 +39,11 @@ export interface UploadQuotaResponse {
   is_admin: boolean;
   private_documents_count: number;
   reason?: string | null;
+  is_pro?: boolean;
+  can_upload?: boolean;
+  plan_name?: string | null;
+  pdf_limit?: number | null;
+  pdfs_remaining?: number | null;
 }
 
 export interface SyllabusStorageStats {
@@ -415,7 +420,69 @@ export interface PodcastEpisodeListItem {
 export interface PodcastLibraryResponse {
   admin_podcasts: PodcastEpisodeListItem[];
   my_private_podcast: PodcastEpisodeListItem | null;
+  my_private_podcasts?: PodcastEpisodeListItem[];
+  is_pro?: boolean;
+  plan_name?: string | null;
   private_podcast_limit: number;
   private_podcasts_used: number;
   can_create_private_podcast: boolean;
+}
+
+// 9. Subscriptions & Pro Plans
+export interface SubscriptionPlan {
+  plan_id: string;
+  tier: string;
+  name: string;
+  billing_cycle: string;
+  duration_days: number;
+  amount_inr: number;
+  subject_limit: number | null;
+  pdf_limit: number;
+  podcast_limit: number;
+  popular?: boolean;
+  features: string[];
+}
+
+export interface MySubscriptionResponse {
+  is_pro: boolean;
+  is_admin?: boolean;
+  plan_id: string | null;
+  plan_name: string | null;
+  billing_cycle?: string | null;
+  status: string;
+  subject_limit?: number;
+  pdf_limit: number;
+  private_documents_count?: number;
+  pdfs_remaining: number;
+  podcast_limit: number;
+  private_podcasts_used?: number;
+  podcasts_remaining: number;
+  expires_at?: string | null;
+  days_remaining?: number | null;
+  features: Record<string, boolean>;
+}
+
+export interface SubscriptionCheckoutResponse {
+  subscription_id: string;
+  order_id: string;
+  plan_id: string;
+  plan_name: string;
+  amount_inr: number;
+  amount_paise: number;
+  currency: string;
+  checkout_mode: "razorpay" | "manual_upi_or_admin" | string;
+  razorpay_key_id?: string | null;
+}
+
+export interface SubscriptionVerifyRequest {
+  order_id: string;
+  payment_id: string;
+  signature: string;
+}
+
+export interface AdminGrantSubscriptionRequest {
+  user_id?: string;
+  email?: string;
+  plan_id: string;
+  note?: string;
 }
