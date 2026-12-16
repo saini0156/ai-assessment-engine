@@ -54,7 +54,6 @@ export function StudentPrivateNotesCard({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   const [hitUpgradeLimit, setHitUpgradeLimit] = useState(false);
-  const [upgradeNotice, setUpgradeNotice] = useState(false);
 
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -115,8 +114,11 @@ export function StudentPrivateNotesCard({
     return null;
   }
 
-  const needsUpgrade =
-    hitUpgradeLimit || (!quota.can_upload_free && quota.free_upload_used);
+  const canUploadNow =
+    quota.is_admin ||
+    quota.can_upload === true ||
+    (!quota.is_pro && quota.can_upload_free);
+  const needsUpgrade = hitUpgradeLimit || !canUploadNow;
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -235,7 +237,27 @@ export function StudentPrivateNotesCard({
               <Lock className="h-3 w-3" />
               Private Notes
             </span>
-            {quota.can_upload_free && (
+            {quota.is_pro && canUploadNow && (
+              <span
+                className={
+                  isDesktop
+                    ? "inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                    : "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+                }
+                style={
+                  isDesktop
+                    ? undefined
+                    : {
+                        backgroundColor: "var(--ob-ok-soft)",
+                        color: "var(--ob-ok)",
+                      }
+                }
+              >
+                <Crown className="h-3 w-3" />
+                {quota.plan_name || "Pro"} · {quota.pdfs_remaining ?? 0} left
+              </span>
+            )}
+            {!quota.is_pro && quota.can_upload_free && (
               <span
                 className={
                   isDesktop
@@ -288,7 +310,7 @@ export function StudentPrivateNotesCard({
           </p>
         </div>
 
-        {quota.can_upload_free && (
+        {canUploadNow && (
           <button
             type="button"
             onClick={() => {
@@ -335,41 +357,26 @@ export function StudentPrivateNotesCard({
             </span>
             <div>
               <p className="text-xs font-bold text-slate-900 dark:text-white">
-                Free PDF upload limit reached
+                {quota.is_pro ? "Plan PDF limit reached" : "Free PDF upload limit reached"}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
                 {quota.reason ||
-                  "You used your 1 free private PDF upload. Upgrade to Pro for unlimited private notes."}
+                  "Upgrade your KP Nexora plan to unlock additional private PDFs & AI Podcasts."}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setUpgradeNotice((v) => !v)}
+          <Link
+            href="/plans"
             className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-amber-400"
           >
-            Upgrade to Pro (₹50/mo)
+            {quota.is_pro ? "Upgrade Plan" : "Upgrade to Pro (₹50/mo)"}
             <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      {upgradeNotice && needsUpgrade && (
-        <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-          Pro Plan (₹50/mo) checkout is coming shortly. Need instant access for
-          your exams? Email{" "}
-          <a
-            href="mailto:support@kpnexora.com?subject=KP%20Nexora%20Pro%20Upgrade"
-            className="font-semibold underline dark:text-amber-400"
-          >
-            support@kpnexora.com
-          </a>
-          .
+          </Link>
         </div>
       )}
 
       {/* Upload Form */}
-      {showForm && quota.can_upload_free && (
+      {showForm && canUploadNow && (
         <form
           onSubmit={handleUpload}
           className={

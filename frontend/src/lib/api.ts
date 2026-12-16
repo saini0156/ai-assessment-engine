@@ -32,6 +32,11 @@ import {
   PodcastEpisodeResponse,
   PodcastEpisodeListItem,
   PodcastLibraryResponse,
+  SubscriptionPlanItem,
+  UserEntitlementsResponse,
+  SubscriptionCheckoutResponse,
+  SubscriptionVerifyRequest,
+  AdminGrantSubscriptionRequest,
 } from "../types";
 
 import { getSession } from "./session";
@@ -1376,4 +1381,61 @@ export const apiClient = {
       { method: "POST", json: { password } },
       "Failed to set student password"
     ),
+
+  /** Subscriptions: List available plans & pricing */
+  getSubscriptionPlans: (): Promise<SubscriptionPlanItem[]> =>
+    cachedRequest<SubscriptionPlanItem[]>(
+      "/subscriptions/plans",
+      { auth: false },
+      "Failed to load subscription plans",
+      60_000
+    ),
+
+  /** Subscriptions: Get current user's live Pro status & remaining quotas */
+  getMySubscription: (): Promise<UserEntitlementsResponse> =>
+    cachedRequest<UserEntitlementsResponse>(
+      "/subscriptions/me",
+      { auth: true },
+      "Failed to load subscription status",
+      15_000
+    ),
+
+  /** Subscriptions: Create a Razorpay or manual UPI checkout order */
+  createSubscriptionCheckout: (
+    planId: string
+  ): Promise<SubscriptionCheckoutResponse> =>
+    request<SubscriptionCheckoutResponse>(
+      "/subscriptions/checkout",
+      { method: "POST", json: { plan_id: planId } },
+      "Failed to start subscription checkout"
+    ),
+
+  /** Subscriptions: Verify Razorpay signature and immediately unlock Pro */
+  verifySubscriptionPayment: async (
+    payload: SubscriptionVerifyRequest
+  ): Promise<UserEntitlementsResponse> => {
+    const res = await request<UserEntitlementsResponse>(
+      "/subscriptions/verify",
+      { method: "POST", json: payload },
+      "Failed to verify payment signature"
+    );
+    invalidateApiCache("/subscriptions/me");
+    invalidateApiCache("/syllabus/");
+    invalidateApiCache("/podcast/");
+    return res;
+  },
+
+  /** Admin Only: Grant a subscription plan manually (e.g. after UPI verification) */
+  adminGrantSubscription: async (
+    payload: AdminGrantSubscriptionRequest
+  ): Promise<UserEntitlementsResponse> => {
+    const res = await request<UserEntitlementsResponse>(
+      "/subscriptions/admin/grant",
+      { method: "POST", json: payload },
+      "Failed to grant subscription plan"
+    );
+    invalidateApiCache("/subscriptions/");
+    invalidateApiCache("/admin/users");
+    return res;
+  },
 };

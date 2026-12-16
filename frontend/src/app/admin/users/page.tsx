@@ -9,6 +9,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Crown,
   KeyRound,
   Loader2,
   Pencil,
@@ -29,6 +30,7 @@ import { getSession, saveSession } from "@/lib/session";
 import type {
   AdminUserHistoryItem,
   AdminUserListItem,
+  SubscriptionPlanItem,
 } from "@/types";
 
 /* ----------------------------- helpers ----------------------------- */
@@ -780,6 +782,159 @@ function DeleteUserModal({
   );
 }
 
+/* ------------------------- grant pro plan modal ------------------------- */
+
+function GrantPlanModal({
+  user,
+  onClose,
+  onSuccess,
+}: {
+  user: AdminUserListItem;
+  onClose: () => void;
+  onSuccess: (msg: string) => void;
+}) {
+  const [plans, setPlans] = useState<SubscriptionPlanItem[]>([]);
+  const [planId, setPlanId] = useState("1_subject_monthly");
+  const [note, setNote] = useState("Activated by Admin after UPI payment");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    apiClient
+      .getSubscriptionPlans()
+      .then((res) => {
+        if (Array.isArray(res) && res.length > 0) {
+          setPlans(res);
+          setPlanId(res[0].plan_id);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleGrant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      const ent = await apiClient.adminGrantSubscription({
+        user_id: user.id,
+        plan_id: planId,
+        note: note.trim() || "Activated by Admin",
+      });
+      onSuccess(`Activated "${ent.plan_name}" for ${user.name}.`);
+      onClose();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to activate plan.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="grant-plan-title"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+              <Crown className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 id="grant-plan-title" className="text-lg font-extrabold text-neutral-900">
+                Activate Pro Plan
+              </h2>
+              <p className="text-xs text-neutral-500">
+                {user.name} ({user.email})
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleGrant(e)} className="mt-4 space-y-3">
+          <div>
+            <label className="block text-xs font-semibold text-neutral-700">
+              Subscription Plan
+            </label>
+            <select
+              value={planId}
+              onChange={(e) => setPlanId(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-black focus:outline-none"
+            >
+              {plans.length > 0 ? (
+                plans.map((p) => (
+                  <option key={p.plan_id} value={p.plan_id}>
+                    {p.name} — ₹{p.amount_inr} ({p.pdf_limit} PDFs)
+                  </option>
+                ))
+              ) : (
+                <>
+                  <option value="1_subject_monthly">1 Subject — Monthly (₹50)</option>
+                  <option value="2_subjects_quarterly">2 Subjects — Quarterly (₹250)</option>
+                  <option value="pro_unlimited_yearly">Pro Unlimited — Yearly (₹1599)</option>
+                </>
+              )}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-neutral-700">
+              Activation Note (optional)
+            </label>
+            <input
+              type="text"
+              maxLength={200}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-black focus:outline-none"
+            />
+          </div>
+
+          {error && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
+              {error}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="rounded-xl border border-neutral-300 px-4 py-2 text-sm font-semibold text-neutral-700 hover:bg-neutral-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-900 px-4 py-2 text-sm font-semibold text-white hover:bg-black disabled:opacity-60"
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Crown className="h-4 w-4" />}
+              Activate Plan
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 /* --------------------------- history drawer --------------------------- */
 
 function HistoryDrawer({
@@ -986,6 +1141,7 @@ export default function UsersPage() {
   const [selected, setSelected] = useState<AdminUserListItem | null>(null);
   const [editTarget, setEditTarget] = useState<AdminUserListItem | null>(null);
   const [resetTarget, setResetTarget] = useState<AdminUserListItem | null>(null);
+  const [grantTarget, setGrantTarget] = useState<AdminUserListItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminUserListItem | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
 
@@ -1434,6 +1590,16 @@ export default function UsersPage() {
 
                           <button
                             type="button"
+                            onClick={() => setGrantTarget(u)}
+                            title={`Activate Pro plan for ${u.name}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
+                          >
+                            <Crown className="h-3.5 w-3.5" />
+                            Pro
+                          </button>
+
+                          <button
+                            type="button"
                             disabled={isSelf}
                             onClick={() => setDeleteTarget(u)}
                             aria-label={`Delete ${u.name}`}
@@ -1614,6 +1780,15 @@ export default function UsersPage() {
                         Edit
                       </button>
 
+                      <button
+                        type="button"
+                        onClick={() => setGrantTarget(u)}
+                        className="tap-btn inline-flex items-center gap-1 rounded-xl border border-amber-400/40 bg-amber-500/15 px-2.5 py-1.5 text-xs font-bold text-amber-600 dark:text-amber-300"
+                      >
+                        <Crown className="h-3.5 w-3.5" />
+                        Pro
+                      </button>
+
                       {u.id !== myId && (
                         <>
                           <button
@@ -1699,6 +1874,14 @@ export default function UsersPage() {
         <ResetPasswordModal
           user={resetTarget}
           onClose={() => setResetTarget(null)}
+          onSuccess={(text) => setNotice({ type: "ok", text })}
+        />
+      )}
+
+      {grantTarget && (
+        <GrantPlanModal
+          user={grantTarget}
+          onClose={() => setGrantTarget(null)}
           onSuccess={(text) => setNotice({ type: "ok", text })}
         />
       )}
