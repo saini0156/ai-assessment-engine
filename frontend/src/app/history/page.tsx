@@ -953,6 +953,8 @@ function DetailPanel({
 
 /* ------------------------------ Main Page ------------------------------ */
 
+const DESKTOP_PAGE_SIZE = 4;
+
 function DesktopHistoryPage() {
   const router = useRouter();
 
@@ -962,6 +964,7 @@ function DesktopHistoryPage() {
 
   const [subjectFilter, setSubjectFilter] = useState("All");
   const [sort, setSort] = useState<SortKey>("newest");
+  const [visibleCount, setVisibleCount] = useState(DESKTOP_PAGE_SIZE);
   const [openId, setOpenId] = useState<string | null>(null);
 
   const [details, setDetails] = useState<Record<string, Detail>>({});
@@ -975,18 +978,14 @@ function DesktopHistoryPage() {
     }
 
     let cancelled = false;
+    let loadedList: AdminUserHistoryItem[] = [];
 
-    apiClient
+    const histTask = apiClient
       .getMyQuizHistory()
       .then((data) => {
         if (!cancelled) {
-          const list = Array.isArray(data) ? data : [];
-          setItems(list);
-          fetchInsightsWithFallback(list)
-            .then((ins) => {
-              if (!cancelled && ins) setInsights(ins);
-            })
-            .catch(() => {});
+          loadedList = Array.isArray(data) ? data : [];
+          setItems(loadedList);
         }
       })
       .catch((err: unknown) => {
@@ -998,6 +997,20 @@ function DesktopHistoryPage() {
           );
         }
       });
+
+    const insTask = fetchInsightsWithFallback()
+      .then((ins) => {
+        if (!cancelled && ins) setInsights(ins);
+        return ins;
+      })
+      .catch(() => null);
+
+    void Promise.all([histTask, insTask]).then(async ([, insRes]) => {
+      if (!cancelled && !insRes && loadedList.length > 0) {
+        const derived = await fetchInsightsWithFallback(loadedList).catch(() => null);
+        if (!cancelled && derived) setInsights(derived);
+      }
+    });
 
     return () => {
       cancelled = true;
@@ -1326,7 +1339,10 @@ function DesktopHistoryPage() {
                 <span className="relative">
                   <select
                     value={sort}
-                    onChange={(e) => setSort(e.target.value as SortKey)}
+                    onChange={(e) => {
+                      setSort(e.target.value as SortKey);
+                      setVisibleCount(DESKTOP_PAGE_SIZE);
+                    }}
                     className={`min-w-[150px] appearance-none rounded-full border border-stone-300 bg-white py-2 pl-4 pr-9 text-sm font-semibold text-stone-800 ${focusRing}`}
                   >
                     {SORTS.map((option) => (
@@ -1359,7 +1375,10 @@ function DesktopHistoryPage() {
                   <button
                     key={subject}
                     type="button"
-                    onClick={() => setSubjectFilter(subject)}
+                    onClick={() => {
+                      setSubjectFilter(subject);
+                      setVisibleCount(DESKTOP_PAGE_SIZE);
+                    }}
                     aria-pressed={active}
                     className={`inline-flex max-w-[80vw] shrink-0 items-center gap-2 rounded-full border py-1.5 pl-4 pr-2 text-sm font-semibold transition ${focusRing} ${
                       active
@@ -1406,7 +1425,7 @@ function DesktopHistoryPage() {
               </div>
             ) : (
               <div className="mt-4 space-y-3 sm:space-y-4">
-                {visible.map((item) => {
+                {visible.slice(0, visibleCount).map((item) => {
                   const id = item.quiz_session_id;
                   const open = openId === id;
                   const t = tone(item.score_percentage);
@@ -1515,6 +1534,26 @@ function DesktopHistoryPage() {
                     </article>
                   );
                 })}
+
+                {visible.length > visibleCount ? (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((n) => n + DESKTOP_PAGE_SIZE)}
+                    className={`flex min-h-[46px] w-full items-center justify-center rounded-2xl border border-stone-200 bg-white text-sm font-semibold text-stone-800 shadow-sm transition hover:bg-stone-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${focusRing}`}
+                  >
+                    Load more ({visible.length - visibleCount} remaining)
+                  </button>
+                ) : (
+                  visible.length > DESKTOP_PAGE_SIZE && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount(DESKTOP_PAGE_SIZE)}
+                      className={`flex min-h-[42px] w-full items-center justify-center rounded-2xl border border-stone-200 bg-stone-50 text-xs font-semibold text-stone-600 transition hover:bg-stone-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 ${focusRing}`}
+                    >
+                      Show fewer attempts
+                    </button>
+                  )
+                )}
               </div>
             )}
 

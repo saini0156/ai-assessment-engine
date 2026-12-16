@@ -124,9 +124,30 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
 
   if (loading) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 text-slate-500">
-        <Loader2 className="h-6 w-6 animate-spin text-slate-700" />
-        <p className="text-xs">Loading results...</p>
+      <div className="flex flex-1 flex-col">
+        <MobileTopBar title="Results" backHref="/" />
+        <div className="flex-1 space-y-4 p-4">
+          <div
+            className="flex flex-col items-center gap-3 rounded-[26px] p-6"
+            style={{ backgroundColor: "var(--ob-card)", border: "1px solid var(--ob-border)" }}
+          >
+            <div className="h-24 w-24 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
+            <div className="h-5 w-40 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
+            <div className="grid w-full grid-cols-3 gap-2 pt-2">
+              <div className="h-14 animate-pulse rounded-2xl" style={{ backgroundColor: "var(--ob-soft)" }} />
+              <div className="h-14 animate-pulse rounded-2xl" style={{ backgroundColor: "var(--ob-soft)" }} />
+              <div className="h-14 animate-pulse rounded-2xl" style={{ backgroundColor: "var(--ob-soft)" }} />
+            </div>
+          </div>
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="h-20 animate-pulse rounded-[20px]"
+              style={{ backgroundColor: "var(--ob-soft)" }}
+            />
+          ))}
+        </div>
+        <MobileBottomNav />
       </div>
     );
   }

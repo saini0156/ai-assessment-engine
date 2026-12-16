@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CheckCircle2, Loader2, Sparkles, Wrench } from "lucide-react";
+import { apiClient } from "@/lib/api";
 import { getSession } from "@/lib/session";
 import { fetchInsightsWithFallback } from "@/lib/insightsFallback";
 import { startFixMistakesQuiz } from "@/lib/fixMistakes";
@@ -14,12 +15,15 @@ export function DesktopStudentInsights() {
   const router = useRouter();
   const [loggedIn, setLoggedIn] = useState(false);
   const [insights, setInsights] = useState<QuizInsightsResponse | null>(null);
+  const [insightsLoading, setInsightsLoading] = useState(false);
   const [startingFix, setStartingFix] = useState(false);
   const [fixMessage, setFixMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    apiClient.warmCoreCache();
     if (!getSession()?.access_token) return;
     setLoggedIn(true);
+    setInsightsLoading(true);
     let cancelled = false;
     fetchInsightsWithFallback()
       .then((res) => {
@@ -27,6 +31,9 @@ export function DesktopStudentInsights() {
       })
       .catch(() => {
         /* non-blocking */
+      })
+      .finally(() => {
+        if (!cancelled) setInsightsLoading(false);
       });
     return () => {
       cancelled = true;
@@ -54,8 +61,18 @@ export function DesktopStudentInsights() {
       aria-label="Your learning progress"
       className="mx-auto max-w-6xl space-y-4 px-4 pt-2 sm:px-6 lg:px-8"
     >
-      {/* Top Stats Strip */}
-      {insights && (
+      {/* Top Stats Strip / Skeleton */}
+      {insightsLoading && !insights ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center gap-3">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-9 w-28 animate-pulse rounded-xl bg-stone-200/70 dark:bg-slate-800" />
+            ))}
+          </div>
+          <div className="h-5 w-40 animate-pulse rounded-full bg-stone-200/70 dark:bg-slate-800" />
+        </div>
+      ) : (
+        insights && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center gap-3 sm:gap-5">
             <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3.5 py-2 text-sm font-bold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
@@ -86,7 +103,7 @@ export function DesktopStudentInsights() {
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
-      )}
+      ))}
 
       {/* 1-Click Fix My Mistakes Highlight Card */}
       {insights && insights.mistake_bank_count > 0 && (
