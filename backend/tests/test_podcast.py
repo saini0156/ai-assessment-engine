@@ -74,13 +74,31 @@ def test_private_pdf_podcast_isolation_and_lifecycle(client, db, monkeypatch):
     assert gen_res.status_code == 200
     ep = gen_res.json()
     assert ep["is_private"] is True
+    assert ep["source_type"] == "student_private"
     assert ep["document_id"] == doc_id
     assert ep["language"] == "Hinglish"
     assert ep["cached"] is False
     assert ep["tts_fallback"] == "browser_speech"
     assert len(ep["dialogue"]) >= 4
     assert len(ep["key_takeaways"]) >= 1
+    combined_spoken = " ".join(line["text"] for line in ep["dialogue"]).lower()
+    assert "coulomb" in combined_spoken or "gauss" in combined_spoken
+    assert "10-question" not in combined_spoken and "mcq" not in combined_spoken
     episode_id = ep["id"]
+
+    # Student A already used 1/1 personal podcast slot -> 2nd distinct private podcast blocked (402)
+    lib_a = client.get("/api/v1/podcast/library", headers=student_a).json()
+    assert lib_a["private_podcast_limit"] == 1
+    assert lib_a["private_podcasts_used"] == 1
+    assert lib_a["can_create_private_podcast"] is False
+    assert lib_a["my_private_podcast"]["id"] == episode_id
+
+    second_res = client.post(
+        "/api/v1/podcast/generate",
+        headers=student_a,
+        json={"document_id": doc_id, "language": "English"},
+    )
+    assert second_res.status_code == 402
 
     # Student B is blocked from Student A's private document & episode
     assert client.post(
@@ -97,10 +115,18 @@ def test_private_pdf_podcast_isolation_and_lifecycle(client, db, monkeypatch):
     list_a = client.get("/api/v1/podcast/episodes", headers=student_a).json()
     assert any(item["id"] == episode_id for item in list_a)
 
-    # Owner deletes episode cleanly
+    # Admin default /episodes view stays scoped to admin uploads (does not leak private student podcasts)
+    admin = _make_user_headers(db, "admin")
+    list_admin = client.get("/api/v1/podcast/episodes", headers=admin).json()
+    assert all(item["id"] != episode_id for item in list_admin)
+
+    # Owner deletes episode cleanly -> frees their 1 private podcast slot
     del_res = client.delete(f"/api/v1/podcast/episodes/{episode_id}", headers=student_a)
     assert del_res.status_code == 200
     assert client.get(f"/api/v1/podcast/episodes/{episode_id}", headers=student_a).status_code == 404
+    lib_after = client.get("/api/v1/podcast/library", headers=student_a).json()
+    assert lib_after["private_podcasts_used"] == 0
+    assert lib_after["can_create_private_podcast"] is True
 
 
 def test_public_podcast_caching_and_audio_storage_mock(client, db, monkeypatch):
@@ -192,6 +218,12 @@ def test_public_podcast_caching_and_audio_storage_mock(client, db, monkeypatch):
     assert b2["cached"] is True
     assert b2["id"] == b1["id"]
     assert llm_calls["count"] == 1
+
+    # Both Admin and Student see the Admin-uploaded curriculum podcast in /library & /episodes
+    admin_lib = client.get("/api/v1/podcast/library", headers=admin).json()
+    assert any(p["id"] == b1["id"] and p["source_type"] == "admin" for p in admin_lib["admin_podcasts"])
+    student_lib = client.get("/api/v1/podcast/library", headers=student_2).json()
+    assert any(p["id"] == b1["id"] for p in student_lib["admin_podcasts"])
 
     # Admin deletes episode and removes Supabase MP3 object
     del_res = client.delete(f"/api/v1/podcast/episodes/{b1['id']}", headers=admin)

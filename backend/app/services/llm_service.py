@@ -2156,29 +2156,32 @@ class LLMService:
         topic_label = safe_topic or safe_subject
 
         prompt = (
-            "You are an engaging educational audio podcast writer for Indian exam students.\n"
-            f"Create a crisp 2-host revision podcast between 'Riya' (clear teacher voice) and "
-            f"'Kabir' (curious student voice asking smart clarifying questions).\n\n"
+            "You are an expert teacher and engaging educational audio podcast writer.\n"
+            f"Create a deep, clear 2-host audio lesson between 'Riya' (a warm, knowledgeable teacher) and "
+            f"'Kabir' (an attentive learner asking 'why' and 'how' questions) that EXPLAINS the actual concepts, "
+            f"definitions, rules, and examples inside the PDF notes below.\n\n"
             f"Subject: {safe_subject}\n"
             f"Topic / Document: {topic_label}\n"
             f"{focus_line}"
             f"Language Rules:\n{lang_rules}\n\n"
             "Constraints:\n"
-            "- Write 8 to 12 short, natural spoken turns alternating Riya and Kabir.\n"
-            "- Keep each spoken line clean plain text (no markdown, no asterisks, no LaTeX backslashes) so TTS reads it naturally.\n"
-            "- Include 3 to 5 concise exam takeaways.\n"
-            "- Ground every fact strictly in the notes below.\n\n"
+            "- Write 10 to 16 natural spoken turns alternating Riya and Kabir.\n"
+            "- Explain the PDF material clearly step-by-step (beginning, middle, and key rules) using everyday examples.\n"
+            "- DO NOT talk about taking quizzes, MCQs, practice sprints, or test tricks — stay 100% focused on teaching and explaining the PDF concepts themselves.\n"
+            "- Keep each spoken line clean plain text (no markdown, no asterisks, no LaTeX backslashes) so TTS reads it smoothly.\n"
+            "- Include 3 to 5 clear concept takeaways summarized directly from the PDF.\n"
+            "- Ground every explanation strictly in the study notes below.\n\n"
             "Output ONLY valid JSON in this exact structure:\n"
             "{\n"
-            '  "title": "Short catchy episode title",\n'
-            '  "summary": "2-sentence episode overview",\n'
-            '  "key_takeaways": ["Takeaway 1", "Takeaway 2", "Takeaway 3"],\n'
+            '  "title": "Clear episode title about the PDF topic",\n'
+            '  "summary": "2-sentence overview of what this PDF chapter explains",\n'
+            '  "key_takeaways": ["Concept 1", "Concept 2", "Concept 3"],\n'
             '  "dialogue": [\n'
             '    {"speaker": "Riya", "text": "..."},\n'
             '    {"speaker": "Kabir", "text": "..."}\n'
             "  ]\n"
             "}\n\n"
-            f"STUDY NOTES:\n{safe_notes}"
+            f"PDF STUDY NOTES:\n{safe_notes}"
         )
 
         for provider in tier_order:
@@ -2256,45 +2259,54 @@ class LLMService:
 
     @staticmethod
     def _fallback_podcast_script(subject: str, topic_label: str, notes_text: str, language: str) -> Dict[str, Any]:
-        """Deterministic offline/fallback 2-host podcast script derived directly from note lines."""
+        """Deterministic offline/fallback 2-host podcast script that explains the actual PDF notes."""
         import re as _re
-        sentences = [
-            s.strip()
-            for s in _re.split(r"(?<=[.!?।])\s+|\n+", notes_text or "")
-            if len(s.strip()) >= 20
-        ]
-        highlights = sentences[:4] or [
-            f"{topic_label} builds the core foundation for {subject}.",
-            "Focus on definitions, cause-and-effect rules, and common MCQ traps.",
+        cleaned_lines = []
+        for raw_line in _re.split(r"(?<=[.!?।])\s+|\n+", notes_text or ""):
+            s = _re.sub(r"^\[Page\s+\d+\]\s*", "", raw_line.strip())
+            if len(s) >= 20:
+                cleaned_lines.append(s)
+
+        highlights = cleaned_lines[:6] or [
+            f"{topic_label} explains the foundational concepts and definitions of {subject}.",
+            "Notice how each idea builds step by step from the basic principles to real-world application.",
         ]
         is_hi = "hindi" in language.lower() or "hinglish" in language.lower()
         if is_hi:
             dialogue = [
-                {"speaker": "Riya", "voice_hint": "female", "text": f"Namaste! Aaj hum {subject} ke important topic {topic_label} ko 3 minute mein revise karenge."},
-                {"speaker": "Kabir", "voice_hint": "male", "text": "Great Riya! Exam ke liye sabse pehla aur zaroori concept kya yaad rakhna chahiye?"},
-                {"speaker": "Riya", "voice_hint": "female", "text": f"Sabse pehle yeh point dhyan rakho: {highlights[0][:260]}"},
+                {"speaker": "Riya", "voice_hint": "female", "text": f"Namaste! Aaj ke audio lesson mein hum {subject} ke notes '{topic_label}' ko bilkul aasaan bhasha mein step-by-step samjhenge."},
+                {"speaker": "Kabir", "voice_hint": "male", "text": "Bahut badhiya Riya! Chaliye bilkul shuruwat se samajhte hain — is PDF ka sabse pehla core concept kya kehta hai?"},
+                {"speaker": "Riya", "voice_hint": "female", "text": f"Dekho, notes ki shuruwat isi basic idea se hoti hai: {highlights[0][:280]}"},
             ]
             if len(highlights) > 1:
-                dialogue.append({"speaker": "Kabir", "voice_hint": "male", "text": f"Achha, aur iske aage jo key detail hai: {highlights[1][:240]} — ispar MCQs zaroor bante honge!"})
+                dialogue.append({"speaker": "Kabir", "voice_hint": "male", "text": "Aur jab hum is concept ko aage badhate hain, toh isse juda agla niyam ya idea kya hai?"})
+                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Agla important hissa yeh explain karta hai: {highlights[1][:280]}"})
             if len(highlights) > 2:
-                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Bilkul sahi Kabir! Ek aur golden rule note karo: {highlights[2][:260]}"})
-            dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": "Toh ab turant ek 10-question quick sprint solve karo taaki yeh concepts pakke ho jaayein!"})
+                dialogue.append({"speaker": "Kabir", "voice_hint": "male", "text": f"Samajh aa gaya! Aur iske baad PDF mein {highlights[2][:220]} likha hai — iska matlab simple words mein kya hua?"})
+                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Iska seedha matlab yeh hai ki har step ek dusre se connected rehta hai. {highlights[3][:240] if len(highlights) > 3 else highlights[2][:240]}"})
+            if len(highlights) > 4:
+                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Aakhir mein notes ek aur khaas baat clear karte hain: {highlights[4][:260]}"})
+            dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Toh yeh tha '{topic_label}' ka poora simple explanation! Chaho toh notes dobara suno aur concepts ko achhe se dimaag mein bitha lo."})
         else:
             dialogue = [
-                {"speaker": "Riya", "voice_hint": "female", "text": f"Welcome back! Today we are doing a fast exam revision on {topic_label} from {subject}."},
-                {"speaker": "Kabir", "voice_hint": "male", "text": "Awesome! What is the first core idea students should lock in from these notes?"},
-                {"speaker": "Riya", "voice_hint": "female", "text": f"Start right here: {highlights[0][:260]}"},
+                {"speaker": "Riya", "voice_hint": "female", "text": f"Welcome! In today's audio walkthrough, we will break down and explain {topic_label} from your {subject} notes step by step."},
+                {"speaker": "Kabir", "voice_hint": "male", "text": "Sounds great, Riya! Let's start from the beginning — what is the core concept these notes introduce first?"},
+                {"speaker": "Riya", "voice_hint": "female", "text": f"The notes open with this foundational idea: {highlights[0][:280]}"},
             ]
             if len(highlights) > 1:
-                dialogue.append({"speaker": "Kabir", "voice_hint": "male", "text": f"That connects directly to the next point: {highlights[1][:240]}"})
+                dialogue.append({"speaker": "Kabir", "voice_hint": "male", "text": "That makes sense. How do the notes build on that idea next?"})
+                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Right after that, the PDF explains: {highlights[1][:280]}"})
             if len(highlights) > 2:
-                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Exactly! And keep this key detail sharp for MCQs: {highlights[2][:260]}"})
-            dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": "Now jump into a 10-question practice sprint to lock in everything we just covered!"})
+                dialogue.append({"speaker": "Kabir", "voice_hint": "male", "text": f"And could you clarify this part too: {highlights[2][:220]}?"})
+                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Of course! Notice how the two concepts fit together: {highlights[3][:240] if len(highlights) > 3 else highlights[2][:240]}"})
+            if len(highlights) > 4:
+                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Finally, the latter part of the notes highlights this key detail: {highlights[4][:260]}"})
+            dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"And that wraps up our complete walkthrough of {topic_label} — feel free to replay any section whenever you want a clear refresher."})
 
         return {
-            "title": f"{topic_label} — Audio Revision",
-            "summary": f"Concise 2-host revision episode summarizing {topic_label} ({subject}).",
-            "key_takeaways": [h[:200] for h in highlights[:3]],
+            "title": f"{topic_label} — Complete PDF Explanation",
+            "summary": f"Step-by-step 2-host audio walkthrough explaining {topic_label} from your {subject} notes.",
+            "key_takeaways": [h[:200] for h in highlights[:4]],
             "dialogue": dialogue,
         }
 
