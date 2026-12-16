@@ -24,6 +24,7 @@ from app.models.feedback import Feedback
 from app.models.curriculum_translation import CurriculumTranslation
 from app.models.free_trial_claim import FreeTrialClaim
 from app.models.podcast_episode import PodcastEpisode
+from app.models.subscription import UserSubscription
 from app.models.schemas import InternalQuizSession, QuestionReview, InternalQuestion, sanitize_language_name
 
 logger = logging.getLogger(__name__)
@@ -2224,8 +2225,180 @@ class DatabaseService:
         finally:
             db.close()
 
+    @staticmethod
+    def _normalize_utc(dt: Optional[datetime]) -> Optional[datetime]:
+        if dt is None:
+            return None
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+    def _resolve_active_subscription(self, db, user_id: str) -> Optional[UserSubscription]:
+        """Return latest active unexpired UserSubscription and expire any lapsed rows lazily."""
+        now = datetime.now(timezone.utc)
+        rows = (
+            db.query(UserSubscription)
+            .filter(UserSubscription.user_id == user_id, UserSubscription.status == "active")
+            .order_by(UserSubscription.expires_at.desc(), UserSubscription.created_at.desc())
+            .all()
+        )
+        active_sub: Optional[UserSubscription] = None
+        dirty = False
+        for row in rows:
+            exp = self._normalize_utc(row.expires_at)
+            if exp is not None and exp <= now:
+                row.status = "expired"
+                row.updated_at = now
+                dirty = True
+                continue
+            if active_sub is None:
+                active_sub = row
+        if dirty:
+            db.commit()
+        return active_sub
+
+    def get_user_entitlements(self, user_id: str) -> Dict[str, Any]:
+        """Compute live Pro status, PDF/Podcast limits, and unlocked features for a user."""
+        db = SessionLocal()
+        try:
+            user = db.query(User).filter_by(id=user_id).first()
+            if not user:
+                return {
+                    "is_pro": False,
+                    "is_admin": False,
+                    "plan_id": "free",
+                    "plan_name": "Free Plan",
+                    "billing_cycle": None,
+                    "status": "free",
+                    "subject_limit": 1,
+                    "pdf_limit": 1,
+                    "private_documents_count": 0,
+                    "pdfs_remaining": 0,
+                    "podcast_limit": 1,
+                    "private_podcasts_used": 0,
+                    "podcasts_remaining": 0,
+                    "expires_at": None,
+                    "days_remaining": 0,
+                    "features": {
+                        "unlimited_pdf_uploads": False,
+                        "unlimited_podcasts": False,
+                        "custom_podcast_focus": False,
+                        "full_syllabus_pro": False,
+                        "priority_ai_tutor": False,
+                    },
+                }
+
+            priv_docs = int(
+                db.query(Document.id)
+                .join(Subject, Document.subject_id == Subject.id)
+                .filter(Document.uploaded_by == user.id, Subject.is_private == True, Document.is_active == True)
+                .count()
+            )
+            priv_podcasts = int(
+                db.query(PodcastEpisode.id)
+                .filter(PodcastEpisode.user_id == user.id, PodcastEpisode.is_private == True)
+                .count()
+            )
+
+            if user.role == "admin":
+                return {
+                    "is_pro": True,
+                    "is_admin": True,
+                    "plan_id": "admin_unlimited",
+                    "plan_name": "Admin Unlimited",
+                    "billing_cycle": None,
+                    "status": "active",
+                    "subject_limit": 999,
+                    "pdf_limit": 999,
+                    "private_documents_count": priv_docs,
+                    "pdfs_remaining": 999,
+                    "podcast_limit": 999,
+                    "private_podcasts_used": priv_podcasts,
+                    "podcasts_remaining": 999,
+                    "expires_at": None,
+                    "days_remaining": 999,
+                    "features": {
+                        "unlimited_pdf_uploads": True,
+                        "unlimited_podcasts": True,
+                        "custom_podcast_focus": True,
+                        "full_syllabus_pro": True,
+                        "priority_ai_tutor": True,
+                    },
+                }
+
+            active_sub = self._resolve_active_subscription(db, user.id)
+            if active_sub:
+                exp = self._normalize_utc(active_sub.expires_at)
+                days_rem = max(0, (exp - datetime.now(timezone.utc)).days + 1) if exp else 0
+                pdf_lim = max(1, int(active_sub.pdf_limit or 5))
+                pod_lim = max(1, int(active_sub.podcast_limit or 5))
+                return {
+                    "is_pro": True,
+                    "is_admin": False,
+                    "plan_id": active_sub.plan_id,
+                    "plan_name": active_sub.plan_name,
+                    "billing_cycle": active_sub.billing_cycle,
+                    "status": "active",
+                    "subject_limit": int(active_sub.subject_limit or 1),
+                    "pdf_limit": pdf_lim,
+                    "private_documents_count": priv_docs,
+                    "pdfs_remaining": max(0, pdf_lim - priv_docs),
+                    "podcast_limit": pod_lim,
+                    "private_podcasts_used": priv_podcasts,
+                    "podcasts_remaining": max(0, pod_lim - priv_podcasts),
+                    "expires_at": exp.isoformat() if exp else None,
+                    "days_remaining": days_rem,
+                    "features": {
+                        "unlimited_pdf_uploads": True,
+                        "unlimited_podcasts": True,
+                        "custom_podcast_focus": True,
+                        "full_syllabus_pro": True,
+                        "priority_ai_tutor": True,
+                    },
+                }
+
+            return {
+                "is_pro": False,
+                "is_admin": False,
+                "plan_id": "free",
+                "plan_name": "Free Plan",
+                "billing_cycle": None,
+                "status": "free",
+                "subject_limit": 1,
+                "pdf_limit": 1,
+                "private_documents_count": priv_docs,
+                "pdfs_remaining": max(0, 1 - priv_docs),
+                "podcast_limit": 1,
+                "private_podcasts_used": priv_podcasts,
+                "podcasts_remaining": max(0, 1 - priv_podcasts),
+                "expires_at": None,
+                "days_remaining": 0,
+                "features": {
+                    "unlimited_pdf_uploads": False,
+                    "unlimited_podcasts": False,
+                    "custom_podcast_focus": False,
+                    "full_syllabus_pro": False,
+                    "priority_ai_tutor": False,
+                },
+            }
+        finally:
+            db.close()
+
+    def is_user_pro(self, user_id: Optional[str]) -> bool:
+        """Fast Pro check used by quiz/tutor priority rate limits (reuses active subscription check)."""
+        if not user_id:
+            return False
+        db = SessionLocal()
+        try:
+            user = db.query(User.role).filter(User.id == user_id).first()
+            if user and user[0] == "admin":
+                return True
+            return self._resolve_active_subscription(db, user_id) is not None
+        except Exception:
+            return False
+        finally:
+            db.close()
+
     def get_student_upload_quota(self, user_id: str) -> Dict[str, Any]:
-        """Return whether the user can claim their 1 free personal PDF upload (₹0 anti-abuse guard)."""
+        """Return upload quota taking both Pro subscription plans and 1-free-PDF trial into account."""
         db = SessionLocal()
         try:
             user = db.query(User).filter_by(id=user_id).first()
@@ -2235,6 +2408,11 @@ class DatabaseService:
                     "free_upload_used": True,
                     "has_phone": False,
                     "is_admin": False,
+                    "is_pro": False,
+                    "can_upload": False,
+                    "plan_name": "Free Plan",
+                    "pdf_limit": 1,
+                    "pdfs_remaining": 0,
                     "private_documents_count": 0,
                     "reason": "Account not found.",
                 }
@@ -2251,8 +2429,35 @@ class DatabaseService:
                     "free_upload_used": False,
                     "has_phone": bool(user.phone),
                     "is_admin": True,
+                    "is_pro": True,
+                    "can_upload": True,
+                    "plan_name": "Admin Unlimited",
+                    "pdf_limit": 999,
+                    "pdfs_remaining": 999,
                     "private_documents_count": int(priv_docs),
                     "reason": "Admin accounts have unlimited syllabus uploads.",
+                }
+
+            active_sub = self._resolve_active_subscription(db, user.id)
+            if active_sub:
+                pdf_lim = max(1, int(active_sub.pdf_limit or 5))
+                rem = max(0, pdf_lim - int(priv_docs))
+                return {
+                    "can_upload_free": False,
+                    "free_upload_used": True,
+                    "has_phone": bool(user.phone),
+                    "is_admin": False,
+                    "is_pro": True,
+                    "can_upload": rem > 0,
+                    "plan_name": active_sub.plan_name,
+                    "pdf_limit": pdf_lim,
+                    "pdfs_remaining": rem,
+                    "private_documents_count": int(priv_docs),
+                    "reason": (
+                        f"{active_sub.plan_name} active ({rem} PDF upload(s) remaining)."
+                        if rem > 0
+                        else f"You reached your {active_sub.plan_name} limit ({pdf_lim} PDFs). Upgrade plan for more uploads."
+                    ),
                 }
 
             email_hash = hash_trial_identifier(canonicalize_email(user.email))
@@ -2276,8 +2481,13 @@ class DatabaseService:
                     "free_upload_used": True,
                     "has_phone": has_valid_phone,
                     "is_admin": False,
+                    "is_pro": False,
+                    "can_upload": False,
+                    "plan_name": "Free Plan",
+                    "pdf_limit": 1,
+                    "pdfs_remaining": 0,
                     "private_documents_count": int(priv_docs),
-                    "reason": "You have already used your 1 free PDF upload. Please subscribe to upload more PDFs.",
+                    "reason": "You have already used your 1 free PDF upload. Buy a subscription plan to upload new PDFs and unlock Pro features.",
                 }
 
             return {
@@ -2285,6 +2495,11 @@ class DatabaseService:
                 "free_upload_used": False,
                 "has_phone": has_valid_phone,
                 "is_admin": False,
+                "is_pro": False,
+                "can_upload": True,
+                "plan_name": "Free Plan",
+                "pdf_limit": 1,
+                "pdfs_remaining": 1,
                 "private_documents_count": int(priv_docs),
                 "reason": (
                     "1 free PDF upload available."
@@ -2301,8 +2516,9 @@ class DatabaseService:
         phone_input: Optional[str] = None,
     ) -> Optional[Dict[str, str]]:
         """
-        Validate mobile number + canonical email against FreeTrialClaim before permitting a student PDF upload.
-        Returns trial hashes for non-admin users, or None for admin accounts.
+        Verify student upload eligibility:
+        - Admins and Pro subscribers (within their plan pdf_limit) bypass the 1-free-PDF gate.
+        - Free users get 1 free PDF upload per mobile + canonical email, then 402 Payment Required.
         """
         from fastapi import HTTPException, status
 
@@ -2313,6 +2529,25 @@ class DatabaseService:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
 
             if user.role == "admin":
+                return None
+
+            active_sub = self._resolve_active_subscription(db, user.id)
+            if active_sub:
+                priv_docs = (
+                    db.query(Document.id)
+                    .join(Subject, Document.subject_id == Subject.id)
+                    .filter(Document.uploaded_by == user.id, Subject.is_private == True, Document.is_active == True)
+                    .count()
+                )
+                pdf_lim = max(1, int(active_sub.pdf_limit or 5))
+                if int(priv_docs) >= pdf_lim:
+                    raise HTTPException(
+                        status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                        detail=(
+                            f"Your {active_sub.plan_name} allows up to {pdf_lim} personal PDFs. "
+                            "Upgrade to a higher subscription plan to upload more PDFs."
+                        ),
+                    )
                 return None
 
             raw_phone = (phone_input or "").strip() or (user.phone or "").strip()
@@ -2345,7 +2580,7 @@ class DatabaseService:
                     status_code=status.HTTP_402_PAYMENT_REQUIRED,
                     detail=(
                         "You have already used your 1 free PDF upload. "
-                        "Please subscribe to a subject plan to upload additional notes."
+                        "Buy a subscription plan to upload a new PDF and unlock all Pro features."
                     ),
                 )
 
@@ -2985,30 +3220,188 @@ class DatabaseService:
             db.close()
 
     def get_student_podcast_quota(self, user_id: str) -> Dict[str, Any]:
-        """Return whether a student has used their 1 free personal private PDF podcast slot."""
+        """Return whether a user can create personal private PDF podcasts (1 free, expanded by Pro plans)."""
+        ent = self.get_user_entitlements(user_id)
+        limit = int(ent.get("podcast_limit", 1))
+        used = int(ent.get("private_podcasts_used", 0))
         db = SessionLocal()
         try:
-            private_rows = (
+            first_row = (
                 db.query(PodcastEpisode.id)
                 .filter(PodcastEpisode.user_id == user_id, PodcastEpisode.is_private == True)
                 .order_by(PodcastEpisode.created_at.desc())
-                .all()
+                .first()
             )
-            used = len(private_rows)
             return {
-                "private_podcast_limit": 1,
+                "is_pro": bool(ent.get("is_pro", False)),
+                "plan_name": ent.get("plan_name", "Free Plan"),
+                "private_podcast_limit": limit,
                 "private_podcasts_used": used,
-                "can_create_private_podcast": used < 1,
-                "existing_episode_id": str(private_rows[0][0]) if private_rows else None,
+                "can_create_private_podcast": used < limit,
+                "existing_episode_id": str(first_row[0]) if first_row else None,
             }
         except Exception as e:
             logger.error("Failed to check podcast quota for '%s': %s", user_id, e, exc_info=True)
             return {
+                "is_pro": False,
+                "plan_name": "Free Plan",
                 "private_podcast_limit": 1,
                 "private_podcasts_used": 0,
                 "can_create_private_podcast": True,
                 "existing_episode_id": None,
             }
+        finally:
+            db.close()
+
+    def create_pending_subscription(
+        self,
+        user_id: str,
+        plan: Dict[str, Any],
+        order_id: str,
+        payment_provider: str = "razorpay",
+    ) -> Optional[Dict[str, Any]]:
+        """Persist a pending subscription checkout order."""
+        db = SessionLocal()
+        try:
+            sub = UserSubscription(
+                id=str(uuid.uuid4()),
+                user_id=user_id,
+                plan_id=plan["plan_id"],
+                plan_name=plan["name"],
+                subject_limit=int(plan["subject_limit"]),
+                pdf_limit=int(plan["pdf_limit"]),
+                podcast_limit=int(plan["podcast_limit"]),
+                billing_cycle=plan["billing_cycle"],
+                amount_inr=int(plan["amount_inr"]),
+                currency="INR",
+                status="pending",
+                payment_provider=payment_provider,
+                provider_order_id=order_id,
+                is_pro=True,
+            )
+            db.add(sub)
+            db.commit()
+            db.refresh(sub)
+            return {
+                "id": str(sub.id),
+                "user_id": str(sub.user_id),
+                "plan_id": sub.plan_id,
+                "plan_name": sub.plan_name,
+                "order_id": sub.provider_order_id,
+                "amount_inr": int(sub.amount_inr),
+            }
+        except Exception as e:
+            db.rollback()
+            logger.error("Failed to create pending subscription for '%s': %s", user_id, e, exc_info=True)
+            return None
+        finally:
+            db.close()
+
+    def get_subscription_by_order(self, order_id: str) -> Optional[Dict[str, Any]]:
+        db = SessionLocal()
+        try:
+            sub = db.query(UserSubscription).filter(UserSubscription.provider_order_id == order_id).first()
+            if not sub:
+                return None
+            return {
+                "id": str(sub.id),
+                "user_id": str(sub.user_id),
+                "plan_id": sub.plan_id,
+                "status": sub.status,
+            }
+        finally:
+            db.close()
+
+    def find_user_id_by_email(self, email: str) -> Optional[str]:
+        db = SessionLocal()
+        try:
+            u = db.query(User.id).filter(User.email.ilike(email.strip())).first()
+            return str(u[0]) if u else None
+        finally:
+            db.close()
+
+    def activate_subscription_by_order(
+        self,
+        order_id: str,
+        payment_id: str,
+        duration_days: int,
+    ) -> Optional[Dict[str, Any]]:
+        """Mark a pending subscription order as active and set starts_at/expires_at."""
+        db = SessionLocal()
+        try:
+            sub = db.query(UserSubscription).filter(UserSubscription.provider_order_id == order_id).first()
+            if not sub:
+                return None
+
+            now = datetime.now(timezone.utc)
+            # Mark prior active plans as superseded cleanly
+            db.query(UserSubscription).filter(
+                UserSubscription.user_id == sub.user_id,
+                UserSubscription.status == "active",
+                UserSubscription.id != sub.id,
+            ).update({"status": "cancelled", "updated_at": now}, synchronize_session=False)
+
+            sub.status = "active"
+            sub.provider_payment_id = payment_id
+            sub.starts_at = now
+            sub.expires_at = now + timedelta(days=max(1, int(duration_days)))
+            sub.updated_at = now
+            db.commit()
+            db.refresh(sub)
+            return {"id": str(sub.id), "user_id": str(sub.user_id), "plan_id": sub.plan_id}
+        except Exception as e:
+            db.rollback()
+            logger.error("Failed to activate subscription order '%s': %s", order_id, e, exc_info=True)
+            return None
+        finally:
+            db.close()
+
+    def grant_subscription_to_user(
+        self,
+        user_id: str,
+        plan: Dict[str, Any],
+        provider: str = "admin_grant",
+        note: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Immediately grant an active Pro subscription plan to a user (Admin / UPI verification)."""
+        db = SessionLocal()
+        try:
+            user = db.query(User).filter_by(id=user_id).first()
+            if not user:
+                return None
+            now = datetime.now(timezone.utc)
+            db.query(UserSubscription).filter(
+                UserSubscription.user_id == user.id,
+                UserSubscription.status == "active",
+            ).update({"status": "cancelled", "updated_at": now}, synchronize_session=False)
+
+            sub = UserSubscription(
+                id=str(uuid.uuid4()),
+                user_id=user.id,
+                plan_id=plan["plan_id"],
+                plan_name=plan["name"],
+                subject_limit=int(plan["subject_limit"]),
+                pdf_limit=int(plan["pdf_limit"]),
+                podcast_limit=int(plan["podcast_limit"]),
+                billing_cycle=plan["billing_cycle"],
+                amount_inr=int(plan["amount_inr"]),
+                currency="INR",
+                status="active",
+                payment_provider=provider,
+                provider_order_id=f"{provider}_{uuid.uuid4().hex[:12]}",
+                provider_payment_id=note or "admin_verified",
+                is_pro=True,
+                starts_at=now,
+                expires_at=now + timedelta(days=max(1, int(plan["duration_days"]))),
+            )
+            db.add(sub)
+            db.commit()
+            db.refresh(sub)
+            return {"id": str(sub.id), "user_id": str(user.id), "plan_id": sub.plan_id}
+        except Exception as e:
+            db.rollback()
+            logger.error("Failed to grant subscription to '%s': %s", user_id, e, exc_info=True)
+            return None
         finally:
             db.close()
 

@@ -19,3 +19,4 @@ from app.models.audit_log import AuditLog, AuditAction
 from app.models.curriculum_translation import CurriculumTranslation
 from app.models.free_trial_claim import FreeTrialClaim
 from app.models.podcast_episode import PodcastEpisode
+from app.models.subscription import UserSubscription

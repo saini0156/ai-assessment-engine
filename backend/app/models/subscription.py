@@ -1,0 +1,138 @@
+import uuid
+from datetime import datetime, timezone
+from typing import Optional
+
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database import Base
+
+
+class UserSubscription(Base):
+    """Persisted user subscription plans and payment verification records."""
+
+    __tablename__ = "user_subscriptions"
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'active', 'expired', 'cancelled')",
+            name="ck_user_subscriptions_status",
+        ),
+        CheckConstraint(
+            "amount_inr >= 0",
+            name="ck_user_subscriptions_amount",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=lambda: str(uuid.uuid4()),
+    )
+
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    plan_id: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        index=True,
+    )
+
+    plan_name: Mapped[str] = mapped_column(
+        String(120),
+        nullable=False,
+    )
+
+    subject_limit: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=1,
+    )
+
+    pdf_limit: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=5,
+    )
+
+    podcast_limit: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=5,
+    )
+
+    billing_cycle: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+    )
+
+    amount_inr: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+    )
+
+    currency: Mapped[str] = mapped_column(
+        String(10),
+        nullable=False,
+        default="INR",
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="pending",
+        index=True,
+    )
+
+    payment_provider: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+        default="razorpay",
+    )
+
+    provider_order_id: Mapped[Optional[str]] = mapped_column(
+        String(120),
+        nullable=True,
+        index=True,
+    )
+
+    provider_payment_id: Mapped[Optional[str]] = mapped_column(
+        String(120),
+        nullable=True,
+    )
+
+    is_pro: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+    )
+
+    starts_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    expires_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        index=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )

@@ -12,6 +12,11 @@ from app.services.auth_service import get_current_user
 from app.services.llm_service import llm_service
 from app.services.rate_limiter import SlidingWindowRateLimiter
 
+try:
+    from app.services.db_service import db_service
+except ImportError:
+    db_service = None
+
 router = APIRouter(prefix="/tutor", tags=["AI Tutor"])
 tutor_rate_limiter = SlidingWindowRateLimiter(namespace="tutor", window_seconds=60.0)
 
@@ -38,9 +43,12 @@ def explain_mistake(
     Provides an intuitive simplified explanation, a memorable mnemonic, and a real-world analogy
     in the requested language (defaults to 'Auto', matching the question's language).
     """
+    tutor_limit = settings.TUTOR_RATE_LIMIT_PER_MIN * (
+        2 if (db_service and db_service.is_user_pro(current_user.id)) else 1
+    )
     tutor_rate_limiter.check(
         current_user.id,
-        settings.TUTOR_RATE_LIMIT_PER_MIN,
+        tutor_limit,
         "Too many AI Tutor requests. Please wait a minute and try again.",
     )
     effective_language = request.language or "Auto"
@@ -71,9 +79,12 @@ def translate_tutor_content(
     AI Tutor Translator: Translates tutor explanations, memory tips, analogies,
     questions, or custom text into any requested language while preserving LaTeX math formulas.
     """
+    tutor_limit = settings.TUTOR_RATE_LIMIT_PER_MIN * (
+        2 if (db_service and db_service.is_user_pro(current_user.id)) else 1
+    )
     tutor_rate_limiter.check(
         current_user.id,
-        settings.TUTOR_RATE_LIMIT_PER_MIN,
+        tutor_limit,
         "Too many AI Tutor requests. Please wait a minute and try again.",
     )
     fields_to_translate = {}
