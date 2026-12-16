@@ -32,6 +32,11 @@ import {
   PodcastEpisodeResponse,
   PodcastEpisodeListItem,
   PodcastLibraryResponse,
+  SubscriptionPlan,
+  MySubscriptionResponse,
+  SubscriptionCheckoutResponse,
+  SubscriptionVerifyRequest,
+  AdminGrantSubscriptionRequest,
 } from "../types";
 
 import { getSession } from "./session";
@@ -612,6 +617,7 @@ export const apiClient = {
         apiClient.getSubjects().catch(() => {}),
         apiClient.getQuizLanguages().catch(() => {}),
         apiClient.getQuizConfig().catch(() => {}),
+        apiClient.getSubscriptionPlans().catch(() => {}),
       ];
       if (getSession()?.access_token) {
         tasks.push(
@@ -620,6 +626,7 @@ export const apiClient = {
           apiClient.getUploadQuota().catch(() => {}),
           apiClient.getMyDocuments().catch(() => {}),
           apiClient.getPodcastLibrary().catch(() => {}),
+          apiClient.getMySubscription().catch(() => {}),
           apiClient.getLeaderboard("week").catch(() => {})
         );
       }
@@ -697,6 +704,7 @@ export const apiClient = {
       "Failed to upload private notes"
     );
     invalidateApiCache("/syllabus/");
+    invalidateApiCache("/subscriptions/me");
     if (phone && phone.trim()) invalidateApiCache(AUTH.me);
     return res;
   },
@@ -737,6 +745,7 @@ export const apiClient = {
       "Failed to delete document"
     );
     invalidateApiCache("/syllabus/");
+    invalidateApiCache("/subscriptions/me");
   },
 
   /** Generate or fetch a cached 2-host Audio Podcast episode for a PDF document or subject/topic */
@@ -761,6 +770,7 @@ export const apiClient = {
     );
     invalidateApiCache("/podcast/episodes");
     invalidateApiCache("/podcast/library");
+    invalidateApiCache("/subscriptions/me");
     return res;
   },
 
@@ -819,6 +829,7 @@ export const apiClient = {
     );
     invalidateApiCache("/podcast/episodes");
     invalidateApiCache("/podcast/library");
+    invalidateApiCache("/subscriptions/me");
     return res;
   },
 
@@ -1376,4 +1387,65 @@ export const apiClient = {
       { method: "POST", json: { password } },
       "Failed to set student password"
     ),
+
+  /** Subscriptions: List available plans */
+  getSubscriptionPlans: async (): Promise<SubscriptionPlan[]> => {
+    const raw = await cachedRequest<any>(
+      "/subscriptions/plans",
+      { auth: false },
+      "Failed to load subscription plans",
+      300_000,
+      false
+    );
+    const list = Array.isArray(raw) ? raw : raw?.plans ?? raw?.items ?? [];
+    return Array.isArray(list) ? list : [];
+  },
+
+  /** Subscriptions: Logged-in user's active plan & quotas */
+  getMySubscription: (): Promise<MySubscriptionResponse> =>
+    cachedRequest<MySubscriptionResponse>(
+      "/subscriptions/me",
+      { auth: true },
+      "Failed to load your subscription status",
+      60_000
+    ),
+
+  /** Subscriptions: Start checkout for a plan */
+  checkoutSubscription: (
+    planId: string
+  ): Promise<SubscriptionCheckoutResponse> =>
+    request<SubscriptionCheckoutResponse>(
+      "/subscriptions/checkout",
+      { method: "POST", auth: true, json: { plan_id: planId } },
+      "Failed to initiate subscription checkout"
+    ),
+
+  /** Subscriptions: Verify Razorpay payment & activate plan */
+  verifySubscriptionPayment: async (
+    payload: SubscriptionVerifyRequest
+  ): Promise<MySubscriptionResponse> => {
+    const res = await request<MySubscriptionResponse>(
+      "/subscriptions/verify",
+      { method: "POST", auth: true, json: payload },
+      "Payment verification failed"
+    );
+    invalidateApiCache("/subscriptions/me");
+    invalidateApiCache("/syllabus/upload-quota");
+    invalidateApiCache("/podcast/library");
+    return res;
+  },
+
+  /** Admin: Manually grant/activate a student's subscription plan */
+  adminGrantSubscription: async (
+    payload: AdminGrantSubscriptionRequest
+  ): Promise<MySubscriptionResponse> => {
+    const res = await request<MySubscriptionResponse>(
+      "/subscriptions/admin/grant",
+      { method: "POST", auth: true, json: payload },
+      "Failed to activate student plan"
+    );
+    invalidateApiCache("/subscriptions/");
+    invalidateApiCache("/admin/users");
+    return res;
+  },
 };

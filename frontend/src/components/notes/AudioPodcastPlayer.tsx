@@ -57,6 +57,7 @@ export function AudioPodcastPlayer({
   const [showScript, setShowScript] = useState(false);
   const [focusPrompt, setFocusPrompt] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [upgradePrompt, setUpgradePrompt] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const cancelledSpeechRef = useRef(false);
@@ -80,6 +81,7 @@ export function AudioPodcastPlayer({
     stopAllPlayback();
     setElapsed(0);
     setErrorMsg(null);
+    setUpgradePrompt(false);
     if (initialEpisode) {
       setEpisode(initialEpisode);
       setAudioUrl(initialEpisode.audio_url ?? null);
@@ -200,6 +202,7 @@ export function AudioPodcastPlayer({
     }
 
     setErrorMsg(null);
+    setUpgradePrompt(false);
 
     if (!regenerate && playing) {
       stopAllPlayback();
@@ -261,8 +264,10 @@ export function AudioPodcastPlayer({
         return;
       } catch (err) {
         if (err instanceof ApiError && err.status === 402) {
+          setUpgradePrompt(true);
           setErrorMsg(
-            "Free plan includes 1 personal PDF podcast — replay yours or delete it first to generate a new one."
+            err.message ||
+              "Personal PDF podcast limit reached — replay yours, delete one, or upgrade your plan."
           );
           setLoadingAudio(false);
           return;
@@ -414,9 +419,23 @@ export function AudioPodcastPlayer({
         </div>
 
         {errorMsg && (
-          <p className="text-[11px] font-semibold" style={{ color: "var(--ob-warn)" }}>
-            {errorMsg}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2" style={{ backgroundColor: "var(--ob-warn-soft)" }}>
+            <p className="text-[11px] font-semibold" style={{ color: "var(--ob-warn)" }}>
+              {errorMsg}
+            </p>
+            {upgradePrompt && (
+              <Link
+                href="/plans"
+                className="shrink-0 rounded-full px-3 py-1 text-[11px] font-extrabold"
+                style={{
+                  backgroundColor: "var(--ob-pill)",
+                  color: "var(--ob-pill-fg)",
+                }}
+              >
+                Upgrade Plan →
+              </Link>
+            )}
+          </div>
         )}
 
         <input
