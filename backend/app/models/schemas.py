@@ -171,6 +171,16 @@ class TopicMasteryItem(BaseModel):
     accuracy_pct: float
 
 
+class LearnerBadgeItem(BaseModel):
+    id: str
+    name: str
+    description: str
+    icon: str
+    unlocked: bool
+    progress_current: int
+    progress_target: int
+
+
 class StudentInsightsResponse(BaseModel):
     current_streak_days: int
     longest_streak_days: int
@@ -180,6 +190,9 @@ class StudentInsightsResponse(BaseModel):
     total_questions_answered: int
     overall_accuracy_pct: float
     mistake_bank_count: int
+    unlocked_badges_count: int = 0
+    total_badges_count: int = 0
+    badges: List[LearnerBadgeItem] = []
     weak_topics: List[TopicMasteryItem]
     strong_topics: List[TopicMasteryItem]
 
@@ -827,3 +840,62 @@ class TopicLeaderboardResponse(BaseModel):
     total_participants: int
     entries: List[TopicLeaderboardEntry]
     me: Optional[TopicLeaderboardEntry] = None
+
+
+# =========================================================================
+# --- 8. Audio Podcast Studio Models ---
+# =========================================================================
+
+class PodcastGenerateRequest(BaseModel):
+    document_id: Optional[str] = None
+    subject: Optional[str] = None
+    topic: Optional[str] = None
+    language: str = "Hinglish"
+    focus_prompt: Optional[str] = Field(default=None, max_length=200)
+    regenerate: bool = False
+
+    @field_validator("language")
+    @classmethod
+    def validate_podcast_language(cls, v: str) -> str:
+        return sanitize_language_name(v or "Hinglish", allow_auto=False)
+
+
+class PodcastDialogueLine(BaseModel):
+    speaker: str
+    text: str
+    voice_hint: str = "female"
+
+
+class PodcastEpisodeResponse(BaseModel):
+    id: str
+    title: str
+    subject: str
+    topic: Optional[str] = None
+    document_id: Optional[str] = None
+    is_private: bool = False
+    language: str
+    status: str = "ready"
+    summary: str
+    key_takeaways: List[str] = Field(default_factory=list)
+    dialogue: List[PodcastDialogueLine] = Field(default_factory=list)
+    audio_url: Optional[str] = None
+    audio_available: bool = False
+    tts_fallback: str = "browser_speech"
+    audio_duration_seconds: int = 0
+    cached: bool = False
+    created_at: Optional[str] = None
+
+
+class PodcastEpisodeListItem(BaseModel):
+    id: str
+    title: str
+    subject: str
+    topic: Optional[str] = None
+    document_id: Optional[str] = None
+    is_private: bool = False
+    language: str
+    status: str = "ready"
+    summary: str
+    audio_available: bool = False
+    audio_duration_seconds: int = 0
+    created_at: Optional[str] = None

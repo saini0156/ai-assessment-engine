@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 _STORAGE_TIMEOUT_SECONDS = 30.0
 CLOUD_PATH_PREFIX = "syllabi/"
-CLOUD_PATH_PREFIXES = ("syllabi/", "private/")
+CLOUD_PATH_PREFIXES = ("syllabi/", "private/", "podcasts/")
 
 
 def _slugify_segment(value: str, fallback: str = "subject", max_len: int = 40) -> str:
@@ -78,6 +78,22 @@ class SupabaseStorageService:
             owner_slug = _slugify_segment(owner_user_id, fallback="user", max_len=48)
             return f"private/{owner_slug}/{subject_slug}/{hash_prefix}_{safe_name}"
         return f"{CLOUD_PATH_PREFIX}{subject_slug}/{hash_prefix}_{safe_name}"
+
+    @staticmethod
+    def build_podcast_object_key(
+        subject_name: str,
+        cache_key: str,
+        language: str,
+        owner_user_id: Optional[str] = None,
+    ) -> str:
+        """Build a deterministic cloud storage object key for a synthesized MP3 podcast episode."""
+        subject_slug = _slugify_segment(subject_name)
+        lang_slug = _slugify_segment(language, fallback="hinglish", max_len=24)
+        key_prefix = (cache_key or "episode")[:20]
+        if owner_user_id:
+            owner_slug = _slugify_segment(owner_user_id, fallback="user", max_len=48)
+            return f"private/{owner_slug}/podcasts/{subject_slug}_{lang_slug}_{key_prefix}.mp3"
+        return f"podcasts/{subject_slug}/{lang_slug}_{key_prefix}.mp3"
 
     def _auth_headers(self, content_type: Optional[str] = None, upsert: bool = False) -> dict:
         headers = {

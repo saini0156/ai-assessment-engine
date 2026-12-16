@@ -13,6 +13,7 @@ from app.api.syllabus import router as syllabus_router
 from app.api.quiz import router as quiz_router
 from app.api.tutor import router as tutor_router
 from app.api.leaderboard import router as leaderboard_router
+from app.api.podcast import router as podcast_router
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +84,7 @@ app.include_router(syllabus_router, prefix=settings.API_V1_PREFIX)
 app.include_router(quiz_router, prefix=settings.API_V1_PREFIX)
 app.include_router(tutor_router, prefix=settings.API_V1_PREFIX)
 app.include_router(leaderboard_router, prefix=settings.API_V1_PREFIX)
+app.include_router(podcast_router, prefix=settings.API_V1_PREFIX)
 
 
 def _ensure_user_columns(engine) -> None:

@@ -498,12 +498,14 @@ def test_student_insights_streak_and_fix_my_mistakes_flow(client, db):
     assert client.get("/api/v1/quiz/insights").status_code == 401
     assert client.post("/api/v1/quiz/fix-mistakes", json={}).status_code == 401
 
-    # 2. Fresh user starts clean with 0 mistakes
+    # 2. Fresh user starts clean with 0 mistakes and locked badges
     init_insights = client.get("/api/v1/quiz/insights", headers=headers)
     assert init_insights.status_code == 200
     assert init_insights.json()["total_quizzes"] == 0
     assert init_insights.json()["mistake_bank_count"] == 0
     assert init_insights.json()["tier"] == "Starter"
+    assert init_insights.json()["unlocked_badges_count"] == 0
+    assert init_insights.json()["total_badges_count"] == 11
     assert client.post("/api/v1/quiz/fix-mistakes", headers=headers, json={}).status_code == 404
 
     # 3. Take a 4-question quiz and intentionally answer 2 right and 2 wrong
@@ -577,6 +579,9 @@ def test_student_insights_streak_and_fix_my_mistakes_flow(client, db):
     cleared_ins = client.get("/api/v1/quiz/insights", headers=headers).json()
     assert cleared_ins["mistake_bank_count"] == 0
     assert cleared_ins["total_quizzes"] == 2
+    unlocked_ids = {b["id"] for b in cleared_ins["badges"] if b["unlocked"]}
+    assert {"first_step", "perfectionist", "mistake_crusher"}.issubset(unlocked_ids)
+    assert cleared_ins["unlocked_badges_count"] >= 3
     assert client.post("/api/v1/quiz/fix-mistakes", headers=headers, json={"subject": subj_name}).status_code == 404
 
 

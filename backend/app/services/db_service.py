@@ -23,6 +23,7 @@ from app.models.quiz_answer import QuizAnswer
 from app.models.feedback import Feedback
 from app.models.curriculum_translation import CurriculumTranslation
 from app.models.free_trial_claim import FreeTrialClaim
+from app.models.podcast_episode import PodcastEpisode
 from app.models.schemas import InternalQuizSession, QuestionReview, InternalQuestion, sanitize_language_name
 
 logger = logging.getLogger(__name__)
@@ -2418,12 +2419,50 @@ class DatabaseService:
             return "Bronze Learner"
         return "Starter"
 
+    @staticmethod
+    def _build_learner_badges(
+        total_quizzes: int = 0,
+        longest_streak: int = 0,
+        max_score_pct: float = 0.0,
+        full_syllabus_count: int = 0,
+        weak_topic_count: int = 0,
+        has_topic_mastery: bool = False,
+        total_xp: int = 0,
+    ) -> List[Dict[str, Any]]:
+        """Build deterministic badge unlock & progress states from already-computed insights."""
+        specs = [
+            ("first_step", "First Step", "Complete your first quiz", "🎯", min(total_quizzes, 1), 1),
+            ("streak_3", "3-Day Streak", "Practice 3 days in a row", "🔥", min(longest_streak, 3), 3),
+            ("streak_7", "Weekly Warrior", "Practice 7 days in a row", "⚡", min(longest_streak, 7), 7),
+            ("perfectionist", "Perfectionist", "Score 100% in any quiz", "💯", 1 if max_score_pct >= 100.0 else 0, 1),
+            ("syllabus_conqueror", "Syllabus Conqueror", "Complete a Full Syllabus test", "📚", min(full_syllabus_count, 1), 1),
+            ("mistake_crusher", "Mistake Crusher", "Complete a Fix My Mistakes quiz", "🧠", min(weak_topic_count, 1), 1),
+            ("topic_master", "Topic Master", "Reach 85%+ accuracy on a topic (4+ Qs)", "⭐", 1 if has_topic_mastery else 0, 1),
+            ("bronze_learner", "Bronze Learner", "Earn 100 XP", "🥉", min(total_xp, 100), 100),
+            ("silver_scholar", "Silver Scholar", "Earn 500 XP", "🥈", min(total_xp, 500), 500),
+            ("gold_topper", "Gold Topper", "Earn 1,500 XP", "🥇", min(total_xp, 1500), 1500),
+            ("legend", "Legend", "Earn 3,000 XP", "👑", min(total_xp, 3000), 3000),
+        ]
+        return [
+            {
+                "id": b_id,
+                "name": name,
+                "description": desc,
+                "icon": icon,
+                "unlocked": curr >= target,
+                "progress_current": int(curr),
+                "progress_target": int(target),
+            }
+            for b_id, name, desc, icon, curr, target in specs
+        ]
+
     def get_student_insights(self, user_id: str) -> Dict[str, Any]:
-        """Compute lightweight student streak, XP, accuracy, topic mastery, and mistake count (60s TTL cached)."""
+        """Compute lightweight student streak, XP, accuracy, topic mastery, badges, and mistake count (60s TTL cached)."""
         cached = _USER_INSIGHTS_CACHE.get(user_id)
         if cached is not None:
             return cached
 
+        zero_badges = self._build_learner_badges()
         empty_payload = {
             "current_streak_days": 0,
             "longest_streak_days": 0,
@@ -2433,6 +2472,9 @@ class DatabaseService:
             "total_questions_answered": 0,
             "overall_accuracy_pct": 0.0,
             "mistake_bank_count": 0,
+            "unlocked_badges_count": 0,
+            "total_badges_count": len(zero_badges),
+            "badges": zero_badges,
             "weak_topics": [],
             "strong_topics": [],
         }
@@ -2448,6 +2490,7 @@ class DatabaseService:
                     QuizSession.difficulty,
                     QuizSession.submitted_at,
                     QuizSession.started_at,
+                    QuizSession.preparation_mode,
                 )
                 .filter(
                     QuizSession.user_id == user_id,
@@ -2472,11 +2515,20 @@ class DatabaseService:
             total_xp = 0
             total_q_answered = 0
             total_correct_est = 0
+            max_score_pct = 0.0
+            full_syllabus_count = 0
+            weak_topic_count = 0
             active_dates = set()
 
-            for total_q, score_pct, diff_val, sub_at, start_at in session_rows:
+            for total_q, score_pct, diff_val, sub_at, start_at, prep_mode in session_rows:
                 tq = int(total_q or 0)
                 sp = float(score_pct or 0.0)
+                if sp > max_score_pct:
+                    max_score_pct = sp
+                if prep_mode == "full_syllabus":
+                    full_syllabus_count += 1
+                elif prep_mode == "weak_topic":
+                    weak_topic_count += 1
                 corr_est = round((sp / 100.0) * tq) if tq > 0 else 0
                 weight = diff_weights.get((diff_val or "medium").lower(), 2)
                 total_xp += max(5, corr_est * weight * 5)
@@ -2537,6 +2589,7 @@ class DatabaseService:
             topic_items: List[Dict[str, Any]] = []
             exact_ans_total = 0
             exact_ans_correct = 0
+            has_topic_mastery = False
             for subj_name, top_name, attempts, correct_sum in topic_rows:
                 att = int(attempts or 0)
                 corr = int(correct_sum or 0)
@@ -2545,6 +2598,8 @@ class DatabaseService:
                 if att <= 0 or not top_name or _is_synthetic_topic_name(top_name):
                     continue
                 acc = round((corr / att) * 100.0, 1)
+                if att >= 4 and acc >= 85.0:
+                    has_topic_mastery = True
                 topic_items.append({
                     "subject": subj_name or "General",
                     "topic": top_name,
@@ -2591,6 +2646,16 @@ class DatabaseService:
                 else (round((total_correct_est / total_q_answered) * 100.0, 1) if total_q_answered > 0 else 0.0)
             )
 
+            badges = self._build_learner_badges(
+                total_quizzes=total_quizzes,
+                longest_streak=longest_streak,
+                max_score_pct=max_score_pct,
+                full_syllabus_count=full_syllabus_count,
+                weak_topic_count=weak_topic_count,
+                has_topic_mastery=has_topic_mastery,
+                total_xp=total_xp,
+            )
+
             result = {
                 "current_streak_days": current_streak,
                 "longest_streak_days": longest_streak,
@@ -2600,6 +2665,9 @@ class DatabaseService:
                 "total_questions_answered": exact_ans_total or total_q_answered,
                 "overall_accuracy_pct": overall_acc,
                 "mistake_bank_count": mistake_bank_count,
+                "unlocked_badges_count": sum(1 for b in badges if b["unlocked"]),
+                "total_badges_count": len(badges),
+                "badges": badges,
                 "weak_topics": weak_topics,
                 "strong_topics": strong_topics,
             }
@@ -2721,5 +2789,240 @@ class DatabaseService:
     # Aliases for backwards compatibility
     record_quiz_submission = persist_quiz_submission
     record_quiz_session = persist_quiz_session
+
+    # =========================================================================
+    # --- Podcast Studio Persistence & Sampled Notes Helpers ---
+    # =========================================================================
+
+    def get_document_sampled_notes(
+        self,
+        document_id: str,
+        max_chars: int = 10000,
+    ) -> Tuple[Optional[Dict[str, Any]], str]:
+        """Return document metadata (with subject_name & privacy flag) and evenly sampled note text."""
+        from app.services.podcast_service import sample_representative_chunks
+
+        db = SessionLocal()
+        try:
+            row = (
+                db.query(Document, Subject.name, Subject.is_private)
+                .join(Subject, Document.subject_id == Subject.id)
+                .filter(Document.id == document_id, Document.is_active == True)
+                .first()
+            )
+            if not row:
+                return None, ""
+            doc, subj_name, is_priv = row
+            meta = {
+                "id": str(doc.id),
+                "subject_id": str(doc.subject_id),
+                "subject_name": subj_name,
+                "uploaded_by": str(doc.uploaded_by),
+                "subject_is_private": bool(is_priv),
+                "original_filename": doc.original_filename,
+                "storage_path": doc.storage_path,
+            }
+            chunk_rows = (
+                db.query(DocumentChunk.content)
+                .filter(DocumentChunk.document_id == doc.id)
+                .order_by(DocumentChunk.chunk_index)
+                .all()
+            )
+            sampled = sample_representative_chunks([c[0] for c in chunk_rows], max_chars=max_chars)
+            return meta, sampled
+        except Exception as e:
+            logger.error("Failed to load sampled notes for doc '%s': %s", document_id, e, exc_info=True)
+            return None, ""
+        finally:
+            db.close()
+
+    def get_subject_sampled_notes(
+        self,
+        subject_name: str,
+        topic_name: Optional[str] = None,
+        user_id: Optional[str] = None,
+        max_chars: int = 10000,
+    ) -> Tuple[Optional[Dict[str, Any]], str]:
+        """Resolve an accessible subject (public or owner's private) and sample note text for podcast."""
+        from app.services.podcast_service import sample_representative_chunks
+
+        db = SessionLocal()
+        try:
+            subj = self._resolve_accessible_subject(db, subject_name, user_id=user_id)
+            if not subj:
+                return None, ""
+            meta = {
+                "subject_id": str(subj.id),
+                "subject_name": subj.name,
+                "subject_is_private": bool(subj.is_private),
+                "owner_user_id": str(subj.created_by) if subj.created_by else None,
+            }
+            if topic_name and topic_name.strip():
+                notes = self.get_notes_for_topic(subj.name, topic_name.strip(), user_id=user_id)
+                if notes:
+                    return meta, sample_representative_chunks([notes], max_chars=max_chars)
+
+            chunk_rows = (
+                db.query(DocumentChunk.content)
+                .join(Document, DocumentChunk.document_id == Document.id)
+                .filter(Document.subject_id == subj.id, Document.is_active == True)
+                .order_by(Document.created_at.desc(), DocumentChunk.chunk_index)
+                .limit(60)
+                .all()
+            )
+            sampled = sample_representative_chunks([c[0] for c in chunk_rows], max_chars=max_chars)
+            return meta, sampled
+        except Exception as e:
+            logger.error("Failed to load subject notes for podcast '%s': %s", subject_name, e, exc_info=True)
+            return None, ""
+        finally:
+            db.close()
+
+    @staticmethod
+    def _serialize_podcast_row(ep: PodcastEpisode) -> Dict[str, Any]:
+        import json as _json
+        try:
+            takeaways = _json.loads(ep.key_takeaways_json or "[]")
+        except Exception:
+            takeaways = []
+        try:
+            dialogue = _json.loads(ep.dialogue_json or "[]")
+        except Exception:
+            dialogue = []
+        return {
+            "id": str(ep.id),
+            "user_id": str(ep.user_id),
+            "document_id": str(ep.document_id) if ep.document_id else None,
+            "subject": ep.subject_name,
+            "topic": ep.topic_name,
+            "is_private": bool(ep.is_private),
+            "language": ep.language,
+            "cache_key": ep.cache_key,
+            "title": ep.title,
+            "summary": ep.summary or "",
+            "key_takeaways": takeaways if isinstance(takeaways, list) else [],
+            "dialogue": dialogue if isinstance(dialogue, list) else [],
+            "audio_storage_path": ep.audio_storage_path,
+            "audio_duration_seconds": int(ep.audio_duration_seconds or 0),
+            "audio_bytes": int(ep.audio_bytes or 0),
+            "status": ep.status,
+            "created_at": ep.created_at.isoformat() if ep.created_at else None,
+        }
+
+    def get_podcast_episode_by_cache_key(self, cache_key: str) -> Optional[Dict[str, Any]]:
+        db = SessionLocal()
+        try:
+            ep = db.query(PodcastEpisode).filter(PodcastEpisode.cache_key == cache_key).first()
+            return self._serialize_podcast_row(ep) if ep else None
+        except Exception as e:
+            logger.error("Failed to fetch cached podcast '%s': %s", cache_key, e, exc_info=True)
+            return None
+        finally:
+            db.close()
+
+    def get_podcast_episode_by_id(self, episode_id: str) -> Optional[Dict[str, Any]]:
+        db = SessionLocal()
+        try:
+            ep = db.query(PodcastEpisode).filter(PodcastEpisode.id == episode_id).first()
+            return self._serialize_podcast_row(ep) if ep else None
+        except Exception as e:
+            logger.error("Failed to fetch podcast '%s': %s", episode_id, e, exc_info=True)
+            return None
+        finally:
+            db.close()
+
+    def upsert_podcast_episode(self, payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        import json as _json
+        db = SessionLocal()
+        try:
+            cache_key = payload["cache_key"]
+            ep = db.query(PodcastEpisode).filter(PodcastEpisode.cache_key == cache_key).first()
+            if ep is None:
+                ep = PodcastEpisode(
+                    id=str(uuid.uuid4()),
+                    user_id=payload["user_id"],
+                    document_id=payload.get("document_id"),
+                    subject_name=payload["subject"],
+                    topic_name=payload.get("topic"),
+                    is_private=bool(payload.get("is_private", False)),
+                    language=payload["language"],
+                    cache_key=cache_key,
+                    title=payload["title"],
+                    summary=payload.get("summary", ""),
+                    key_takeaways_json=_json.dumps(payload.get("key_takeaways", []), ensure_ascii=False),
+                    dialogue_json=_json.dumps(payload.get("dialogue", []), ensure_ascii=False),
+                    audio_storage_path=payload.get("audio_storage_path"),
+                    audio_duration_seconds=int(payload.get("audio_duration_seconds") or 0),
+                    audio_bytes=int(payload.get("audio_bytes") or 0),
+                    status=payload.get("status", "ready"),
+                    error_message=payload.get("error_message"),
+                )
+                db.add(ep)
+            else:
+                ep.title = payload["title"]
+                ep.summary = payload.get("summary", "")
+                ep.key_takeaways_json = _json.dumps(payload.get("key_takeaways", []), ensure_ascii=False)
+                ep.dialogue_json = _json.dumps(payload.get("dialogue", []), ensure_ascii=False)
+                ep.audio_storage_path = payload.get("audio_storage_path")
+                ep.audio_duration_seconds = int(payload.get("audio_duration_seconds") or 0)
+                ep.audio_bytes = int(payload.get("audio_bytes") or 0)
+                ep.status = payload.get("status", "ready")
+                ep.error_message = payload.get("error_message")
+            db.commit()
+            db.refresh(ep)
+            return self._serialize_podcast_row(ep)
+        except Exception as e:
+            db.rollback()
+            logger.error("Failed to save podcast episode: %s", e, exc_info=True)
+            return None
+        finally:
+            db.close()
+
+    def list_podcast_episodes(
+        self,
+        user_id: str,
+        subject_name: Optional[str] = None,
+        document_id: Optional[str] = None,
+        is_admin: bool = False,
+    ) -> List[Dict[str, Any]]:
+        db = SessionLocal()
+        try:
+            query = db.query(PodcastEpisode)
+            if not is_admin:
+                query = query.filter(
+                    or_(PodcastEpisode.is_private == False, PodcastEpisode.user_id == user_id)
+                )
+            if subject_name and subject_name.strip():
+                query = query.filter(func.lower(PodcastEpisode.subject_name) == subject_name.strip().lower())
+            if document_id and document_id.strip():
+                query = query.filter(PodcastEpisode.document_id == document_id.strip())
+            rows = query.order_by(PodcastEpisode.created_at.desc()).limit(50).all()
+            return [self._serialize_podcast_row(ep) for ep in rows]
+        except Exception as e:
+            logger.error("Failed to list podcast episodes: %s", e, exc_info=True)
+            return []
+        finally:
+            db.close()
+
+    def delete_podcast_episode(self, episode_id: str) -> Optional[Dict[str, Any]]:
+        db = SessionLocal()
+        try:
+            ep = db.query(PodcastEpisode).filter(PodcastEpisode.id == episode_id).first()
+            if not ep:
+                return None
+            meta = {
+                "id": str(ep.id),
+                "audio_storage_path": ep.audio_storage_path,
+                "title": ep.title,
+            }
+            db.delete(ep)
+            db.commit()
+            return meta
+        except Exception as e:
+            db.rollback()
+            logger.error("Failed to delete podcast episode '%s': %s", episode_id, e, exc_info=True)
+            return None
+        finally:
+            db.close()
 
 db_service = DatabaseService()
