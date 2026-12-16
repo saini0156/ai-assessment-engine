@@ -52,7 +52,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${serif.variable} ${hindiFont.variable}`}>
       <body
-        className={`${hindiFont.className} flex min-h-screen flex-col overflow-x-clip bg-[#fdfaf6] text-stone-900 antialiased`}
+        className={`${hindiFont.className} flex min-h-[100dvh] flex-col overflow-x-clip bg-[#fdfaf6] text-stone-900 antialiased`}
       >
         <RouteTitleUpdater />
         <ThemeInitializer />

@@ -179,33 +179,91 @@ export function StudentPrivateNotesCard({
       className={
         isDesktop
           ? "rounded-2xl border border-stone-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-          : "rounded-2xl border border-slate-900/[0.08] bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+          : "rounded-[24px] p-4"
+      }
+      style={
+        isDesktop
+          ? undefined
+          : {
+              backgroundColor: "var(--ob-card)",
+              border: "1px solid var(--ob-border)",
+              color: "var(--ob-text)",
+            }
       }
     >
       {/* Header + Free Upload Badge / Action */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-0.5 text-[10px] font-semibold text-white dark:bg-amber-500/20 dark:text-amber-300">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={
+                isDesktop
+                  ? "inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-0.5 text-[10px] font-semibold text-white dark:bg-amber-500/20 dark:text-amber-300"
+                  : "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+              }
+              style={
+                isDesktop
+                  ? undefined
+                  : {
+                      backgroundColor: "var(--ob-soft)",
+                      color: "var(--ob-text)",
+                      border: "1px solid var(--ob-border)",
+                    }
+              }
+            >
               <Lock className="h-3 w-3" />
-              My Private Notes
+              Private Notes
             </span>
             {quota.can_upload_free && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+              <span
+                className={
+                  isDesktop
+                    ? "inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                    : "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+                }
+                style={
+                  isDesktop
+                    ? undefined
+                    : {
+                        backgroundColor: "var(--ob-ok-soft)",
+                        color: "var(--ob-ok)",
+                      }
+                }
+              >
                 <Sparkles className="h-3 w-3" />
-                1 Free PDF Upload
+                1 Free PDF
               </span>
             )}
             {needsUpgrade && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+              <span
+                className={
+                  isDesktop
+                    ? "inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                    : "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+                }
+                style={
+                  isDesktop
+                    ? undefined
+                    : {
+                        backgroundColor: "var(--ob-warn-soft)",
+                        color: "var(--ob-warn)",
+                      }
+                }
+              >
                 <Crown className="h-3 w-3" />
                 Pro Required
               </span>
             )}
           </div>
-          <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
-            Upload your own study notes PDF for private AI-powered quizzes only
-            you can see.
+          <p
+            className={
+              isDesktop
+                ? "mt-1.5 text-xs text-slate-600 dark:text-slate-300"
+                : "mt-1.5 text-xs"
+            }
+            style={isDesktop ? undefined : { color: "var(--ob-muted)" }}
+          >
+            Upload your own study notes PDF for private AI quizzes &amp; audio.
           </p>
         </div>
 
@@ -216,10 +274,22 @@ export function StudentPrivateNotesCard({
               setShowForm((s) => !s);
               setUploadError(null);
             }}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition hover:bg-black dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400"
+            className={
+              isDesktop
+                ? "inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition hover:bg-black dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400"
+                : "tap-btn inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-extrabold"
+            }
+            style={
+              isDesktop
+                ? undefined
+                : {
+                    backgroundColor: "var(--ob-pill)",
+                    color: "var(--ob-pill-fg)",
+                  }
+            }
           >
             <Plus className="h-3.5 w-3.5" />
-            {showForm ? "Close" : "Upload My Notes"}
+            {showForm ? "Close" : "Upload PDF"}
           </button>
         )}
       </div>
@@ -281,7 +351,19 @@ export function StudentPrivateNotesCard({
       {showForm && quota.can_upload_free && (
         <form
           onSubmit={handleUpload}
-          className="mt-3.5 space-y-3 rounded-xl border border-slate-200 bg-[#f7f8fa] p-3.5 dark:border-slate-700 dark:bg-slate-800/60"
+          className={
+            isDesktop
+              ? "mt-3.5 space-y-3 rounded-xl border border-slate-200 bg-[#f7f8fa] p-3.5 dark:border-slate-700 dark:bg-slate-800/60"
+              : "mt-3.5 space-y-3 rounded-2xl p-3.5"
+          }
+          style={
+            isDesktop
+              ? undefined
+              : {
+                  backgroundColor: "var(--ob-soft)",
+                  border: "1px solid var(--ob-border)",
+                }
+          }
         >
           <div>
             <label
@@ -298,7 +380,20 @@ export function StudentPrivateNotesCard({
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               placeholder="e.g. Organic Chemistry Notes"
-              className="mt-1 h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none dark:border-slate-600 dark:bg-slate-900 dark:text-white"
+              className={
+                isDesktop
+                  ? "mt-1 h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none dark:border-slate-600 dark:bg-slate-900 dark:text-white"
+                  : "mt-1 h-10 w-full rounded-xl px-3 text-xs focus:outline-none"
+              }
+              style={
+                isDesktop
+                  ? undefined
+                  : {
+                      backgroundColor: "var(--ob-card)",
+                      color: "var(--ob-text)",
+                      border: "1px solid var(--ob-border)",
+                    }
+              }
             />
           </div>
 
@@ -321,18 +416,51 @@ export function StudentPrivateNotesCard({
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="9876543210"
-                  className="h-10 w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none dark:border-slate-600 dark:bg-slate-900 dark:text-white"
+                  className={
+                    isDesktop
+                      ? "h-10 w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none dark:border-slate-600 dark:bg-slate-900 dark:text-white"
+                      : "h-10 w-full rounded-xl pl-9 pr-3 text-xs focus:outline-none"
+                  }
+                  style={
+                    isDesktop
+                      ? undefined
+                      : {
+                          backgroundColor: "var(--ob-card)",
+                          color: "var(--ob-text)",
+                          border: "1px solid var(--ob-border)",
+                        }
+                  }
                 />
               </div>
             </div>
           )}
 
-          <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-4 text-center transition hover:border-slate-700 dark:border-slate-600 dark:bg-slate-900">
-            <UploadCloud className="h-5 w-5 text-slate-500 dark:text-amber-400" />
-            <p className="mt-1.5 text-xs font-semibold text-slate-900 dark:text-white">
+          <label
+            className={
+              isDesktop
+                ? "flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-4 text-center transition hover:border-slate-700 dark:border-slate-600 dark:bg-slate-900"
+                : "flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed p-4 text-center transition"
+            }
+            style={
+              isDesktop
+                ? undefined
+                : {
+                    backgroundColor: "var(--ob-card)",
+                    borderColor: "var(--ob-border-hi)",
+                  }
+            }
+          >
+            <UploadCloud
+              className="h-5 w-5"
+              style={isDesktop ? undefined : { color: "var(--ob-text)" }}
+            />
+            <p className="mt-1.5 text-xs font-semibold">
               {file ? file.name : "Choose PDF or TXT file"}
             </p>
-            <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+            <p
+              className="mt-0.5 text-[10px]"
+              style={isDesktop ? undefined : { color: "var(--ob-muted)" }}
+            >
               {file
                 ? formatSize(file.size)
                 : "Max 10 MB, max 150 pages · Visible only to you"}
@@ -370,7 +498,19 @@ export function StudentPrivateNotesCard({
           <button
             type="submit"
             disabled={uploading || !file || !subject.trim()}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 text-xs font-semibold text-white transition hover:bg-black dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 disabled:opacity-50"
+            className={
+              isDesktop
+                ? "flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 text-xs font-semibold text-white transition hover:bg-black dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 disabled:opacity-50"
+                : "tap-btn flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full text-xs font-extrabold disabled:opacity-50"
+            }
+            style={
+              isDesktop
+                ? undefined
+                : {
+                    backgroundColor: "var(--ob-pill)",
+                    color: "var(--ob-pill-fg)",
+                  }
+            }
           >
             {uploading ? (
               <>
@@ -406,7 +546,19 @@ export function StudentPrivateNotesCard({
               return (
                 <li
                   key={doc.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-[#f7f8fa] px-3 py-2.5 dark:border-slate-700 dark:bg-slate-800/70"
+                  className={
+                    isDesktop
+                      ? "flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-[#f7f8fa] px-3 py-2.5 dark:border-slate-700 dark:bg-slate-800/70"
+                      : "flex items-center justify-between gap-2 rounded-2xl px-3 py-2.5"
+                  }
+                  style={
+                    isDesktop
+                      ? undefined
+                      : {
+                          backgroundColor: "var(--ob-soft)",
+                          border: "1px solid var(--ob-border)",
+                        }
+                  }
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-slate-700 shadow-sm dark:bg-slate-900 dark:text-amber-400">

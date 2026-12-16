@@ -4,7 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
+  Headphones,
   Loader2,
   Lock,
   Play,
@@ -26,7 +29,6 @@ import {
   MobileBottomNav,
   MobileStudentHeader,
 } from "@/components/mobile/MobileShell";
-import { SubjAstroArt, SubjNotesArt } from "@/components/mobile/ObsidianArt";
 import { MobileFrame, useIsMobile } from "@/components/mobile/ResponsiveView";
 import { StudentPrivateNotesCard } from "@/components/notes/StudentPrivateNotesCard";
 
@@ -107,72 +109,25 @@ function findDraftQuiz(): InProgressDraft | null {
   return null;
 }
 
-const subjectSymbol = (name: string) => {
+const SUBJECT_ARTWORK_POOL = [
+  "/images/app-subj-astro.jpg",
+  "/images/app-subj-prediction.jpg",
+  "/images/app-subj-maths.jpg",
+  "/images/app-subj-notes.jpg",
+];
+
+function getSubjectImage(name: string, index: number): string {
   const n = name.toLowerCase();
-  if (/astro|panchang|planet|horosc|vedic/.test(n)) return "🪐";
-  if (/predict|kp|cusp|naksh/.test(n)) return "🧭";
-  if (/phys|electro|optic|chem|scien/.test(n)) return "⚛️";
-  if (/math|calc|alg|stat/.test(n)) return "📐";
-  if (/comput|code|data|soft/.test(n)) return "💻";
-  return "📘";
-};
-
-function StudyHeroArt() {
-  return (
-    <svg className="float-art shrink-0" width="88" height="78" viewBox="0 0 110 96" fill="none">
-      <circle cx="55" cy="48" r="40" fill="var(--s8-sage-soft)" />
-      <circle
-        className="orbit-spin"
-        cx="55"
-        cy="48"
-        r="34"
-        stroke="var(--s8-sage)"
-        strokeWidth="1.2"
-        strokeDasharray="4 5"
-        strokeOpacity="0.55"
-      />
-      <path
-        d="M27 56c0-4 3-7 7-7h18v24H34c-4 0-7 2-7 5V56z"
-        fill="var(--s8-surface)"
-        stroke="var(--s8-sage)"
-        strokeWidth="2"
-      />
-      <path
-        d="M83 56c0-4-3-7-7-7H58v24h18c4 0 7 2 7 5V56z"
-        fill="var(--s8-surface)"
-        stroke="var(--s8-sage)"
-        strokeWidth="2"
-      />
-      <path
-        d="M55 15l3.5 9.5L68 28l-9.5 3.5L55 41l-3.5-9.5L42 28l9.5-3.5z"
-        fill="var(--s8-primary)"
-      />
-      <circle cx="84" cy="24" r="3" fill="var(--s8-ok)" />
-      <circle cx="24" cy="30" r="2.5" fill="var(--s8-sage)" />
-    </svg>
-  );
-}
-
-function NotesHighlightArt() {
-  return (
-    <svg className="shrink-0" width="52" height="52" viewBox="0 0 64 64" fill="none">
-      <circle cx="32" cy="32" r="28" fill="var(--s8-surface)" stroke="var(--s8-sage)" strokeWidth="1.6" />
-      <g className="orbit-spin">
-        <circle
-          cx="32"
-          cy="32"
-          r="20"
-          stroke="var(--s8-sage)"
-          strokeOpacity="0.35"
-          strokeWidth="1.4"
-          strokeDasharray="6 4"
-        />
-        <circle cx="48" cy="19" r="2.5" fill="var(--s8-sage)" />
-      </g>
-      <circle cx="32" cy="32" r="8" fill="var(--s8-primary)" />
-      <path d="M30 28.5l6 3.5-6 3.5v-7z" fill="var(--s8-primary-fg)" />
-    </svg>
-  );
+  if (/math|calc|alg|stat|phys|optic|scien/.test(n)) {
+    return "/images/app-subj-maths.jpg";
+  }
+  if (/predict|kp|cusp|naksh/.test(n)) {
+    return "/images/app-subj-prediction.jpg";
+  }
+  if (/astro|panchang|planet|horosc|vedic/.test(n)) {
+    return "/images/app-subj-astro.jpg";
+  }
+  return SUBJECT_ARTWORK_POOL[index % SUBJECT_ARTWORK_POOL.length];
 }
 
 export function MobileHomeView() {
@@ -188,6 +143,7 @@ export function MobileHomeView() {
   const [startingFix, setStartingFix] = useState(false);
   const [fixMessage, setFixMessage] = useState<string | null>(null);
   const [draftQuiz, setDraftQuiz] = useState<InProgressDraft | null>(null);
+  const [showPrivateDrawer, setShowPrivateDrawer] = useState(false);
 
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideStep, setGuideStep] = useState(0);
@@ -332,15 +288,9 @@ export function MobileHomeView() {
       : 68;
   const currentGuide = guideOpen ? GUIDE_STEPS[guideStep] : null;
 
-  const ringCircumference = 138.2;
-  const ringOffset =
-    ringCircumference - (Math.min(100, Math.max(0, readinessPct)) / 100) * ringCircumference;
-
   return (
     <div className="relative flex flex-1 flex-col">
       <MobileStudentHeader
-        streakDays={user && insights ? insights.current_streak_days : undefined}
-        totalXp={user && insights ? insights.total_xp : undefined}
         isAdmin={user?.role === "admin"}
         onOpenGuide={() => {
           setGuideStep(0);
@@ -348,173 +298,117 @@ export function MobileHomeView() {
         }}
       />
 
-      <div className="flex-1 space-y-4 p-4 pb-6">
-        {/* Obsidian Greeting Row */}
-        <div className="anim-enter flex items-center justify-between gap-2">
+      <div className="flex-1 space-y-5 p-4 pb-6">
+        {/* Clean Greeting + Streak/XP Strip */}
+        <div className="anim-enter flex items-end justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-xs" style={{ color: "var(--ob-muted)" }}>
+            <div className="text-[11px] font-medium" style={{ color: "var(--ob-muted)" }}>
               Welcome back
             </div>
-            <h1 className="truncate text-xl font-bold tracking-tight">
+            <h1 className="truncate text-[22px] font-extrabold leading-tight tracking-tight">
               {user ? `Ready to learn, ${firstName}` : "Master any syllabus"}
             </h1>
           </div>
-          {insights && (
-            <div className="flex shrink-0 items-center gap-1.5 text-xs font-bold">
-              <span
-                className="rounded-full px-2.5 py-1 tabular-nums"
-                style={{
-                  backgroundColor: "var(--ob-card)",
-                  border: "1px solid var(--ob-border)",
-                }}
-              >
-                {insights.tier}
-              </span>
+          {user && insights && (
+            <div
+              className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold tabular-nums"
+              style={{
+                backgroundColor: "var(--ob-card)",
+                border: "1px solid var(--ob-border)",
+              }}
+            >
+              <span>🔥 {insights.current_streak_days}d</span>
+              <span style={{ color: "var(--ob-muted)" }}>·</span>
+              <span>{insights.total_xp.toLocaleString()} XP</span>
             </div>
           )}
         </div>
 
-        {/* Hero Goal Card with Circular Ring + White Pill CTA */}
-        <div
-          className="anim-enter rounded-[24px] p-4 space-y-4"
-          style={{
-            backgroundColor: "var(--ob-card)",
-            border: "1px solid var(--ob-border)",
-          }}
+        {/* Visual Atmospheric Hero Practice Banner */}
+        <section
+          className="anim-enter relative overflow-hidden rounded-[26px] border p-4 shadow-sm"
+          style={{ borderColor: "var(--ob-border)" }}
         >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              <span className="text-xs font-semibold" style={{ color: "var(--ob-muted)" }}>
-                {insights
-                  ? `Today's Goal · ${readinessPct}% (${insights.total_quizzes} quizzes)`
-                  : "Today's Goal · 30s / question"}
-              </span>
-              <div className="text-lg font-bold leading-snug">
-                Timed Practice &amp; Revision
-              </div>
-            </div>
-
-            <div className="relative flex h-14 w-14 shrink-0 items-center justify-center">
-              <svg className="h-14 w-14 -rotate-90" viewBox="0 0 56 56">
-                <circle
-                  cx="28"
-                  cy="28"
-                  r="22"
-                  fill="none"
-                  stroke="var(--ob-border)"
-                  strokeWidth="5"
-                />
-                <circle
-                  cx="28"
-                  cy="28"
-                  r="22"
-                  fill="none"
-                  stroke="var(--ob-text)"
-                  strokeWidth="5"
-                  strokeLinecap="round"
-                  strokeDasharray={ringCircumference}
-                  strokeDashoffset={ringOffset}
-                />
-              </svg>
-              <span className="absolute text-xs font-extrabold tabular-nums">
-                {readinessPct}%
-              </span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <Link
-              href="/quiz/new"
-              className="tap-btn flex min-h-[44px] items-center justify-center rounded-full px-3 text-xs font-extrabold"
-              style={{
-                backgroundColor: "var(--ob-pill)",
-                color: "var(--ob-pill-fg)",
-              }}
-            >
-              Quick Practice →
-            </Link>
-
-            {user && insights && insights.mistake_bank_count > 0 ? (
-              <button
-                type="button"
-                onClick={handleFixMistakes}
-                disabled={startingFix}
-                className="tap-btn flex min-h-[44px] items-center justify-center rounded-full px-3 text-xs font-semibold disabled:opacity-60"
-                style={{
-                  backgroundColor: "var(--ob-soft)",
-                  color: "var(--ob-text)",
-                  border: "1px solid var(--ob-border)",
-                }}
-              >
-                {startingFix ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  `Fix ${insights.mistake_bank_count} Weak`
-                )}
-              </button>
-            ) : (
-              <Link
-                href={user?.role === "admin" ? "/admin" : user ? "/leaderboard" : "/login"}
-                className="tap-btn flex min-h-[44px] items-center justify-center rounded-full px-3 text-xs font-semibold"
-                style={{
-                  backgroundColor: "var(--ob-soft)",
-                  color: "var(--ob-text)",
-                  border: "1px solid var(--ob-border)",
-                }}
-              >
-                {user?.role === "admin"
-                  ? "Admin Portal"
-                  : user
-                  ? "Leaderboard"
-                  : "Sign In"}
-              </Link>
-            )}
-          </div>
-        </div>
-
-        {/* Obsidian Audio Lesson Highlight Card */}
-        <Link
-          href="/notes"
-          className="anim-enter d-1 tap-btn flex w-full items-center justify-between gap-3 rounded-[24px] p-4 text-left"
-          style={{
-            backgroundColor: "var(--ob-card)",
-            border: "1px solid var(--ob-border)",
-          }}
-        >
-          <div className="min-w-0 space-y-1">
-            <span
-              className="inline-block rounded-full px-2.5 py-0.5 text-xs font-bold"
-              style={{
-                backgroundColor: "var(--ob-soft)",
-                border: "1px solid var(--ob-border)",
-              }}
-            >
-              🎧 Audio Lesson
-            </span>
-            <div className="truncate text-base font-bold">
-              Explain My PDF Podcast
-            </div>
-            <div className="truncate text-xs" style={{ color: "var(--ob-muted)" }}>
-              Official Syllabus + 1 Private PDF
-            </div>
-          </div>
-          <span
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-black"
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/app-hero-study.jpg"
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 h-full w-full object-cover object-right"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0"
             style={{
-              backgroundColor: "var(--ob-pill)",
-              color: "var(--ob-pill-fg)",
+              background:
+                "linear-gradient(102deg, rgba(8,16,34,0.95) 38%, rgba(8,16,34,0.68) 74%, rgba(8,16,34,0.22) 100%)",
             }}
-          >
-            ▶
-          </span>
-        </Link>
+          />
+
+          <div className="relative z-10 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-md">
+                {insights ? insights.tier : "Smart Exam Prep"}
+              </span>
+              <span className="inline-flex items-center rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-amber-200 backdrop-blur-md">
+                {readinessPct}% Mastery
+              </span>
+            </div>
+
+            <div className="max-w-[76%] space-y-1">
+              <h2 className="text-lg font-extrabold leading-snug text-white">
+                Timed Practice &amp; Revision
+              </h2>
+              <p className="text-xs text-white/75">
+                {insights
+                  ? `${insights.total_quizzes} quizzes completed · Keep your streak alive`
+                  : "Pick topic, difficulty & language"}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-0.5">
+              <Link
+                href="/quiz/new"
+                className="tap-btn flex min-h-[44px] items-center justify-center rounded-full bg-white px-3 text-xs font-extrabold text-[#121110] shadow-sm"
+              >
+                Quick Practice →
+              </Link>
+
+              {user && insights && insights.mistake_bank_count > 0 ? (
+                <button
+                  type="button"
+                  onClick={handleFixMistakes}
+                  disabled={startingFix}
+                  className="tap-btn flex min-h-[44px] items-center justify-center rounded-full border border-white/25 bg-white/10 px-3 text-xs font-bold text-white backdrop-blur-md disabled:opacity-60"
+                >
+                  {startingFix ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    `Fix ${insights.mistake_bank_count} Weak`
+                  )}
+                </button>
+              ) : (
+                <Link
+                  href={user?.role === "admin" ? "/admin" : user ? "/leaderboard" : "/login"}
+                  className="tap-btn flex min-h-[44px] items-center justify-center rounded-full border border-white/25 bg-white/10 px-3 text-xs font-bold text-white backdrop-blur-md"
+                >
+                  {user?.role === "admin"
+                    ? "Admin Portal"
+                    : user
+                    ? "Leaderboard"
+                    : "Sign In"}
+                </Link>
+              )}
+            </div>
+          </div>
+        </section>
 
         {fixMessage && (
           <div
             className="rounded-2xl p-3 text-xs font-semibold"
             style={{
-              backgroundColor: "var(--s8-ok-soft)",
-              color: "var(--s8-ok)",
+              backgroundColor: "var(--ob-ok-soft)",
+              color: "var(--ob-ok)",
             }}
           >
             {fixMessage}
@@ -527,16 +421,16 @@ export function MobileHomeView() {
             href={`/quiz/${draftQuiz.quizId}`}
             className="tap-btn anim-enter flex items-center justify-between gap-3 rounded-[20px] p-3.5"
             style={{
-              backgroundColor: "var(--s8-surface)",
-              border: "1px solid var(--s8-sage-border)",
+              backgroundColor: "var(--ob-card)",
+              border: "1px solid var(--ob-border-hi)",
             }}
           >
             <div className="flex min-w-0 items-center gap-3">
               <span
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
                 style={{
-                  backgroundColor: "var(--s8-primary)",
-                  color: "var(--s8-primary-fg)",
+                  backgroundColor: "var(--ob-pill)",
+                  color: "var(--ob-pill-fg)",
                 }}
               >
                 <Play className="h-4 w-4" />
@@ -545,39 +439,148 @@ export function MobileHomeView() {
                 <p className="text-xs font-bold">Resume unfinished quiz</p>
                 <p
                   className="truncate text-[11px] tabular-nums"
-                  style={{ color: "var(--s8-muted)" }}
+                  style={{ color: "var(--ob-muted)" }}
                 >
                   {draftQuiz.topic} · {draftQuiz.answered}/{draftQuiz.total} answered
                 </p>
               </div>
             </div>
-            <ChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--s8-sage)" }} />
+            <ChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--ob-muted)" }} />
           </Link>
         )}
 
-        {/* Student Private Notes Upload Card */}
-        {user && (
-          <StudentPrivateNotesCard
-            variant="mobile"
-            onUploaded={() => void loadData(true)}
-          />
+        {/* 2-Column Visual App Feature Tiles: Audio Podcast + My Private Notes */}
+        <section className="anim-enter d-1 grid grid-cols-2 gap-3">
+          <Link
+            href="/notes"
+            className="tap-btn overflow-hidden rounded-[22px] text-left"
+            style={{
+              backgroundColor: "var(--ob-card)",
+              border: "1px solid var(--ob-border)",
+            }}
+          >
+            <div className="relative h-24 w-full overflow-hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/app-audio-podcast.jpg"
+                alt="AI Audio Podcast"
+                className="h-full w-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+              <span className="absolute left-2.5 top-2 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/45 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-md">
+                <Headphones className="h-3 w-3" />
+                Audio
+              </span>
+              <span className="absolute bottom-2 right-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#121110] shadow-sm">
+                <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+              </span>
+            </div>
+            <div className="p-3">
+              <div className="truncate text-[13px] font-bold">PDF Podcast</div>
+              <div className="mt-0.5 truncate text-[11px]" style={{ color: "var(--ob-muted)" }}>
+                Listen to syllabus
+              </div>
+            </div>
+          </Link>
+
+          {user ? (
+            <button
+              type="button"
+              onClick={() => setShowPrivateDrawer((v) => !v)}
+              className="tap-btn overflow-hidden rounded-[22px] text-left"
+              style={{
+                backgroundColor: "var(--ob-card)",
+                border: showPrivateDrawer
+                  ? "1.5px solid var(--ob-border-hi)"
+                  : "1px solid var(--ob-border)",
+              }}
+            >
+              <div className="relative h-24 w-full overflow-hidden">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/app-subj-notes.jpg"
+                  alt="My Private Notes"
+                  className="h-full w-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+                <span className="absolute left-2.5 top-2 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/45 px-2 py-0.5 text-[10px] font-bold text-emerald-300 backdrop-blur-md">
+                  <Lock className="h-2.5 w-2.5" />
+                  {privateSubjects.length > 0
+                    ? `${privateSubjects.length} Saved`
+                    : "1 Free PDF"}
+                </span>
+                <span className="absolute bottom-2 right-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#121110] shadow-sm">
+                  {showPrivateDrawer ? (
+                    <ChevronUp className="h-4 w-4" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4" />
+                  )}
+                </span>
+              </div>
+              <div className="p-3">
+                <div className="truncate text-[13px] font-bold">Private Notes</div>
+                <div className="mt-0.5 truncate text-[11px]" style={{ color: "var(--ob-muted)" }}>
+                  {showPrivateDrawer ? "Tap to hide uploader" : "Upload & quiz PDF"}
+                </div>
+              </div>
+            </button>
+          ) : (
+            <Link
+              href="/login"
+              className="tap-btn overflow-hidden rounded-[22px] text-left"
+              style={{
+                backgroundColor: "var(--ob-card)",
+                border: "1px solid var(--ob-border)",
+              }}
+            >
+              <div className="relative h-24 w-full overflow-hidden">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/app-subj-notes.jpg"
+                  alt="My Private Notes"
+                  className="h-full w-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+                <span className="absolute left-2.5 top-2 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/45 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-md">
+                  <Lock className="h-2.5 w-2.5" />
+                  1 Free PDF
+                </span>
+              </div>
+              <div className="p-3">
+                <div className="truncate text-[13px] font-bold">Private Notes</div>
+                <div className="mt-0.5 truncate text-[11px]" style={{ color: "var(--ob-muted)" }}>
+                  Sign in to upload PDF
+                </div>
+              </div>
+            </Link>
+          )}
+        </section>
+
+        {/* Expandable Private Notes Upload & Manager */}
+        {user && showPrivateDrawer && (
+          <div className="anim-enter">
+            <StudentPrivateNotesCard
+              variant="mobile"
+              onUploaded={() => void loadData(true)}
+            />
+          </div>
         )}
 
-        {/* Private Subjects Row (if user has uploaded private notes) */}
+        {/* Private Subjects Row (when user has uploaded private notes) */}
         {user && privateSubjects.length > 0 && (
-          <div className="anim-enter d-1 space-y-2.5">
+          <section className="anim-enter d-1 space-y-2.5">
             <div className="flex items-center justify-between px-0.5">
               <h2
                 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider"
-                style={{ color: "var(--s8-muted)" }}
+                style={{ color: "var(--ob-muted)" }}
               >
-                <Lock className="h-3.5 w-3.5" style={{ color: "var(--s8-sage)" }} />
+                <Lock className="h-3.5 w-3.5" style={{ color: "var(--ob-ok)" }} />
                 My Private Notes
               </h2>
               <Link
                 href="/notes"
-                className="text-xs font-semibold"
-                style={{ color: "var(--s8-sage)" }}
+                className="text-xs font-bold"
+                style={{ color: "var(--ob-text)" }}
               >
                 Manage →
               </Link>
@@ -590,60 +593,40 @@ export function MobileHomeView() {
                   <Link
                     key={`priv-${s.name}`}
                     href={`/quiz/new?subject=${encodeURIComponent(s.name)}`}
-                    className="tap-btn w-[192px] shrink-0 snap-start space-y-2.5 rounded-[22px] p-3.5"
+                    className="tap-btn w-[172px] shrink-0 snap-start overflow-hidden rounded-[20px]"
                     style={{
-                      backgroundColor: "var(--s8-surface)",
-                      border: "1px solid var(--s8-sage-border)",
+                      backgroundColor: "var(--ob-card)",
+                      border: "1px solid var(--ob-border)",
                     }}
                   >
-                    <div className="flex items-center justify-between">
-                      <span
-                        className="flex h-9 w-9 items-center justify-center rounded-xl text-sm"
-                        style={{
-                          backgroundColor: "var(--s8-sage-soft)",
-                          color: "var(--s8-sage)",
-                        }}
-                      >
-                        🔒
-                      </span>
-                      <span
-                        className="rounded-lg px-2 py-0.5 text-xs font-bold"
-                        style={{
-                          backgroundColor: "var(--s8-sage-soft)",
-                          color: "var(--s8-sage)",
-                        }}
-                      >
+                    <div className="relative h-16 w-full overflow-hidden">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src="/images/app-subj-notes.jpg"
+                        alt={s.displayName}
+                        className="h-full w-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                      <span className="absolute bottom-1.5 right-2 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-bold text-emerald-300 backdrop-blur-sm">
                         {subStat ? `${pct}%` : "Private"}
                       </span>
                     </div>
-                    <div className="line-clamp-2 min-h-[34px] text-xs font-bold leading-snug">
-                      {s.displayName}
-                    </div>
-                    <div className="space-y-1">
-                      <div className="text-xs" style={{ color: "var(--s8-muted)" }}>
-                        {s.topics.length} {s.topics.length === 1 ? "topic" : "topics"}
+                    <div className="p-2.5 space-y-1">
+                      <div className="line-clamp-2 min-h-[30px] text-xs font-bold leading-snug">
+                        {s.displayName}
                       </div>
-                      <div
-                        className="h-1.5 w-full overflow-hidden rounded-full"
-                        style={{ backgroundColor: "var(--s8-elevated)" }}
-                      >
-                        <div
-                          className="h-full rounded-full"
-                          style={{
-                            width: `${subStat ? Math.max(8, pct) : 45}%`,
-                            backgroundColor: "var(--s8-sage)",
-                          }}
-                        />
+                      <div className="text-[11px]" style={{ color: "var(--ob-muted)" }}>
+                        {s.topics.length} {s.topics.length === 1 ? "topic" : "topics"}
                       </div>
                     </div>
                   </Link>
                 );
               })}
             </div>
-          </div>
+          </section>
         )}
 
-        {/* Featured Subjects Stacked Artwork Cards */}
+        {/* Featured Subjects 2-Column Visual Grid */}
         <section className="anim-enter d-2 space-y-2.5">
           <div className="flex items-center justify-between px-0.5">
             <h2
@@ -669,58 +652,69 @@ export function MobileHomeView() {
           </div>
 
           {subjectsLoading ? (
-            <div className="space-y-2.5">
-              {[0, 1].map((i) => (
+            <div className="grid grid-cols-2 gap-3">
+              {[0, 1, 2, 3].map((i) => (
                 <div
                   key={i}
-                  className="h-24 animate-pulse rounded-[22px]"
+                  className="h-36 animate-pulse rounded-[22px]"
                   style={{ backgroundColor: "var(--ob-soft)" }}
                 />
               ))}
             </div>
           ) : (
-            <div className="space-y-2.5">
-              {publicSubjects.slice(0, 4).map((s) => {
+            <div className="grid grid-cols-2 gap-3">
+              {publicSubjects.slice(0, 4).map((s, idx) => {
                 const subStat = subjectAvgMap[s.name];
                 const pct = subStat ? Math.round(subStat.sum / subStat.count) : null;
+                const coverSrc = getSubjectImage(s.name, idx);
                 return (
                   <Link
                     key={s.name}
                     href={`/quiz/new?subject=${encodeURIComponent(s.name)}`}
-                    className="tap-btn flex items-center justify-between gap-3 rounded-[22px] p-3.5"
+                    className="tap-btn overflow-hidden rounded-[22px]"
                     style={{
                       backgroundColor: "var(--ob-card)",
                       border: "1px solid var(--ob-border)",
                     }}
                   >
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-bold">{s.displayName}</div>
-                      <div className="mt-0.5 text-xs" style={{ color: "var(--ob-muted)" }}>
-                        {s.topics.length} {s.topics.length === 1 ? "topic" : "topics"}
-                        {pct !== null ? ` · ${pct}% mastery` : " · Official Syllabus"}
+                    <div className="relative h-24 w-full overflow-hidden">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={coverSrc}
+                        alt={s.displayName}
+                        className="h-full w-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+                      <span className="absolute right-2 top-2 rounded-full border border-white/20 bg-black/50 px-2 py-0.5 text-[10px] font-bold tabular-nums text-white backdrop-blur-md">
+                        {pct !== null ? `${pct}%` : "Syllabus"}
+                      </span>
+                    </div>
+                    <div className="p-3 space-y-2">
+                      <div className="line-clamp-2 min-h-[34px] text-[13px] font-bold leading-snug">
+                        {s.displayName}
+                      </div>
+                      <div className="space-y-1">
+                        <div className="text-[11px]" style={{ color: "var(--ob-muted)" }}>
+                          {s.topics.length} {s.topics.length === 1 ? "topic" : "topics"}
+                        </div>
+                        <div
+                          className="h-1 w-full overflow-hidden rounded-full"
+                          style={{ backgroundColor: "var(--ob-soft)" }}
+                        >
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${pct !== null ? Math.max(10, pct) : 25}%`,
+                              backgroundColor:
+                                pct !== null ? "var(--ob-ok)" : "var(--ob-muted)",
+                            }}
+                          />
+                        </div>
                       </div>
                     </div>
-                    <SubjAstroArt size={78} />
                   </Link>
                 );
               })}
-
-              <Link
-                href="/notes"
-                className="tap-btn flex items-center justify-between gap-3 rounded-[22px] p-3.5"
-                style={{
-                  backgroundColor: "var(--ob-card)",
-                  border: "1px solid var(--ob-border)",
-                }}
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-bold">My Private Notes PDF</div>
-                  <div className="mt-0.5 text-xs" style={{ color: "var(--ob-muted)" }}>
-                    1 free PDF · Upload &amp; listen as podcast
-                  </div>
-                </div>
-                <SubjNotesArt size={78} />
-              </Link>
             </div>
           )}
         </section>
@@ -729,21 +723,21 @@ export function MobileHomeView() {
         <section
           className="anim-enter d-3 rounded-[22px] p-4 space-y-2.5"
           style={{
-            backgroundColor: "var(--s8-surface)",
-            border: "1px solid var(--s8-border)",
+            backgroundColor: "var(--ob-card)",
+            border: "1px solid var(--ob-border)",
           }}
         >
           <div className="flex items-center justify-between">
             <h2
               className="text-xs font-bold uppercase tracking-wider"
-              style={{ color: "var(--s8-muted)" }}
+              style={{ color: "var(--ob-muted)" }}
             >
               Recent Practice
             </h2>
             <Link
               href="/leaderboard"
-              className="text-xs font-semibold"
-              style={{ color: "var(--s8-sage)" }}
+              className="text-xs font-bold"
+              style={{ color: "var(--ob-ok)" }}
             >
               {unlockedBadgeCount}/11 Badges →
             </Link>
@@ -751,15 +745,15 @@ export function MobileHomeView() {
 
           {!user ? (
             <div className="flex items-center justify-between gap-3 pt-1">
-              <p className="text-xs" style={{ color: "var(--s8-muted)" }}>
+              <p className="text-xs" style={{ color: "var(--ob-muted)" }}>
                 Sign in to save your streak, XP, and score history.
               </p>
               <Link
                 href="/login"
-                className="tap-btn inline-flex min-h-[40px] shrink-0 items-center rounded-xl px-4 text-xs font-bold"
+                className="tap-btn inline-flex min-h-[40px] shrink-0 items-center rounded-full px-4 text-xs font-extrabold"
                 style={{
-                  backgroundColor: "var(--s8-primary)",
-                  color: "var(--s8-primary-fg)",
+                  backgroundColor: "var(--ob-pill)",
+                  color: "var(--ob-pill-fg)",
                 }}
               >
                 Log in
@@ -768,14 +762,14 @@ export function MobileHomeView() {
           ) : historyLoading ? (
             <div
               className="h-16 animate-pulse rounded-xl"
-              style={{ backgroundColor: "var(--s8-elevated)" }}
+              style={{ backgroundColor: "var(--ob-soft)" }}
             />
           ) : recent.length === 0 ? (
-            <p className="py-1 text-xs" style={{ color: "var(--s8-muted)" }}>
+            <p className="py-1 text-xs" style={{ color: "var(--ob-muted)" }}>
               No attempts yet. Start a Practice Quiz above to track scores here.
             </p>
           ) : (
-            <div className="divide-y" style={{ borderColor: "var(--s8-border)" }}>
+            <div className="divide-y" style={{ borderColor: "var(--ob-border)" }}>
               {recent.slice(0, 3).map((item) => {
                 const pct = Math.round(item.score_percentage);
                 const good = pct >= 70;
@@ -787,21 +781,21 @@ export function MobileHomeView() {
                   >
                     <div className="min-w-0 pr-2">
                       <div className="truncate font-semibold">{item.topic}</div>
-                      <div style={{ color: "var(--s8-muted)" }}>
+                      <div style={{ color: "var(--ob-muted)" }}>
                         {item.correct_count}/{item.total_questions} Qs · {item.difficulty}
                       </div>
                     </div>
                     <span
-                      className="shrink-0 rounded-xl px-2.5 py-1 font-bold tabular-nums"
+                      className="shrink-0 rounded-full px-2.5 py-1 font-bold tabular-nums"
                       style={
                         good
                           ? {
-                              backgroundColor: "var(--s8-ok-soft)",
-                              color: "var(--s8-ok)",
+                              backgroundColor: "var(--ob-ok-soft)",
+                              color: "var(--ob-ok)",
                             }
                           : {
-                              backgroundColor: "var(--s8-sage-soft)",
-                              color: "var(--s8-sage)",
+                              backgroundColor: "var(--ob-soft)",
+                              color: "var(--ob-text)",
                             }
                       }
                     >

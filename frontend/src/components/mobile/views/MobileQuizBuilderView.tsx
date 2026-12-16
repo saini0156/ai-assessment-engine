@@ -22,7 +22,7 @@ import { getSession, saveSession } from "@/lib/session";
 import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
 import type { TutorLanguage, QuizConfigResponse } from "@/types";
 import { MobileBottomNav } from "@/components/mobile/MobileShell";
-import { LanguageFlag, SubjAstroArt, SubjNotesArt } from "@/components/mobile/ObsidianArt";
+import { LanguageFlag } from "@/components/mobile/ObsidianArt";
 import { MobileDropdown } from "@/components/mobile/MobileDropdown";
 
 const LEVELS = ["Easy", "Medium", "Hard"];
@@ -553,138 +553,74 @@ function MobileQuizBuilderInner() {
             </div>
           )}
 
-          {/* Choose subjects to learn: tappable artwork cards */}
-          <div className="space-y-2.5">
-            <h1 className="text-xl font-bold leading-tight">
-              Choose subjects to learn:
-            </h1>
+          {useCustomLanguage && (
+            <input
+              id="m-language"
+              type="text"
+              value={customLanguage}
+              onChange={(e) => {
+                userChangedLang.current = true;
+                setCustomLanguage(e.target.value);
+              }}
+              maxLength={40}
+              placeholder="Custom language (e.g. Marathi, Tamil)"
+              className="h-11 w-full rounded-full px-4 text-xs focus:outline-none"
+              style={{
+                backgroundColor: "var(--ob-soft)",
+                border: "1px solid var(--ob-border)",
+                color: "var(--ob-text)",
+              }}
+            />
+          )}
 
-            <div className="space-y-2">
-              {entries.slice(0, 6).map((e) => {
-                const on = e.name === subject;
-                return (
-                  <button
-                    key={e.name}
-                    type="button"
-                    onClick={() => handleSubjectChange(e.name)}
-                    className="tap-btn relative flex w-full items-center justify-between overflow-hidden rounded-[22px] p-3.5 text-left"
-                    style={{
-                      backgroundColor: "var(--ob-card)",
-                      border: on
-                        ? "1.5px solid var(--ob-border-hi)"
-                        : "1px solid var(--ob-border)",
-                    }}
-                  >
-                    <div className="z-10 min-w-0 pr-2 space-y-1">
-                      <div className="truncate text-sm font-bold">
-                        {e.isPrivate ? `🔒 ${e.displayName}` : e.displayName}
-                      </div>
-                      <div className="text-xs" style={{ color: "var(--ob-muted)" }}>
-                        {e.isPrivate
-                          ? "Private PDF Notes"
-                          : `Official Syllabus · ${e.topics.length} Topics`}
-                      </div>
-                    </div>
-                    <div className="-mr-2">
-                      {e.isPrivate ? <SubjNotesArt size={78} /> : <SubjAstroArt size={78} />}
-                    </div>
-                    <span
-                      className="absolute bottom-3 right-3 flex h-7 w-7 items-center justify-center rounded-full text-xs font-black"
-                      style={
-                        on
-                          ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
-                          : { backgroundColor: "var(--ob-soft)", color: "var(--ob-text)" }
-                      }
-                    >
-                      {on ? "✓" : "+"}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {entries.length > 6 && (
-              <MobileDropdown
-                id="m-subject"
-                icon={<BookOpen className="h-4 w-4" strokeWidth={1.6} />}
-                value={subject}
-                options={entries.map((e) => ({
-                  value: e.name,
-                  label: e.isPrivate ? `🔒 ${e.displayName}` : e.displayName,
-                }))}
-                onChange={handleSubjectChange}
-                disabled={loadingSubjects || entries.length === 0}
-                placeholder="All subjects…"
-                triggerClassName="h-12"
-              />
-            )}
-          </div>
-
-          {/* Language Picker Rows (English / Hindi / Hinglish with circular flags) */}
-          <div className="space-y-2.5">
-            <h2 className="text-base font-bold leading-tight">
-              Language &amp; Session Setup
-            </h2>
-
-            <div className="space-y-2">
-              {languageOptions
-                .filter((l) => l.value !== CUSTOM_LANGUAGE && l.value !== "Auto")
-                .slice(0, 4)
-                .map((l) => {
-                  const on = selectedLang === l.value;
-                  return (
-                    <button
-                      key={l.value}
-                      type="button"
-                      onClick={() => {
-                        userChangedLang.current = true;
-                        setUseCustomLanguage(false);
-                        setLanguage(l.value);
-                      }}
-                      className="tap-btn flex min-h-[46px] w-full items-center justify-between rounded-full pl-4 pr-2.5 text-xs font-semibold"
-                      style={{
-                        backgroundColor: "var(--ob-card)",
-                        border: on
-                          ? "1.5px solid var(--ob-border-hi)"
-                          : "1px solid var(--ob-border)",
-                      }}
-                    >
-                      <span>{l.label}</span>
-                      <LanguageFlag code={l.value} />
-                    </button>
-                  );
-                })}
-            </div>
-
-            {useCustomLanguage && (
-              <input
-                id="m-language"
-                type="text"
-                value={customLanguage}
-                onChange={(e) => {
-                  userChangedLang.current = true;
-                  setCustomLanguage(e.target.value);
-                }}
-                maxLength={40}
-                placeholder="Custom language (e.g. Marathi, Tamil)"
-                className="h-11 w-full rounded-full px-4 text-xs focus:outline-none"
-                style={{
-                  backgroundColor: "var(--ob-soft)",
-                  border: "1px solid var(--ob-border)",
-                  color: "var(--ob-text)",
-                }}
-              />
-            )}
-          </div>
-
-          {/* Topic & Session Setup Card */}
+          {/* Subject, Topic & Session Setup Card */}
           <div
-            className="space-y-3 rounded-[24px] p-4"
+            className="space-y-3.5 rounded-[24px] p-4"
             style={{
               backgroundColor: "var(--ob-card)",
               border: "1px solid var(--ob-border)",
             }}
           >
+            <div>
+              <div className="flex items-center justify-between">
+                <label htmlFor="m-subject" className="block text-xs font-bold" style={{ color: "var(--ob-muted)" }}>
+                  Subject
+                </label>
+                {selectedEntry?.isPrivate && (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                    style={{
+                      backgroundColor: "var(--ob-warn-soft)",
+                      color: "var(--ob-warn)",
+                    }}
+                  >
+                    🔒 My Private Notes
+                  </span>
+                )}
+              </div>
+              <div className="mt-1.5">
+                <MobileDropdown
+                  id="m-subject"
+                  icon={<BookOpen className="h-4 w-4" strokeWidth={1.6} />}
+                  value={subject}
+                  options={entries.map((e) => ({
+                    value: e.name,
+                    label: e.isPrivate ? `🔒 ${e.displayName}` : e.displayName,
+                  }))}
+                  onChange={handleSubjectChange}
+                  disabled={loadingSubjects || entries.length === 0}
+                  placeholder={
+                    loadingSubjects
+                      ? "Loading subjects..."
+                      : entries.length === 0
+                        ? "No subjects available"
+                        : "Select subject"
+                  }
+                  triggerClassName="h-12"
+                />
+              </div>
+            </div>
+
             <div>
               <label htmlFor="m-topic" className="block text-xs font-bold" style={{ color: "var(--ob-muted)" }}>
                 Topic
@@ -707,7 +643,7 @@ function MobileQuizBuilderInner() {
                   }}
                   disabled={loadingSubjects || topicDetails.length === 0}
                   placeholder="No topics available"
-                  triggerClassName="h-11"
+                  triggerClassName="h-12"
                 />
               </div>
             </div>
@@ -762,8 +698,8 @@ function MobileQuizBuilderInner() {
                   {estMinutes} min limit
                 </span>
               </div>
-              <div className="grid grid-cols-4 gap-1.5 text-xs">
-                {Array.from(new Set([10, ...(quizConfig?.presets ?? [30, 45, 60])])).map((num) => (
+              <div className="grid grid-cols-3 gap-1.5 text-xs">
+                {(quizConfig?.presets ?? [30, 45, 60]).map((num) => (
                   <button
                     key={num}
                     type="button"
