@@ -373,7 +373,7 @@ export function MobileProfileView() {
             </p>
             <Link
               href="/login"
-              className="mt-4 inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-slate-700 px-6 text-xs font-semibold text-white"
+              className="mt-4 inline-flex min-h-[44px] h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 px-6 text-xs font-semibold text-white hover:bg-black dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400"
             >
               <LogIn className="h-3.5 w-3.5" strokeWidth={1.6} />
               Log in
@@ -834,6 +834,15 @@ export function MobileProfileView() {
           </p>
           <div className="divide-y divide-slate-100">
             <ThemeToggle variant="row" />
+            {user && (
+              <Link
+                href="/profile#privacy-data-heading"
+                className="flex min-h-[44px] items-center justify-between px-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+              >
+                <span>Download My Data &amp; Delete Account</span>
+                <ChevronRight className="h-4 w-4 text-slate-400" strokeWidth={1.75} />
+              </Link>
+            )}
             {[
               { href: "/faq", label: "Help & FAQ" },
               { href: "/privacy-policy", label: "Privacy Policy" },

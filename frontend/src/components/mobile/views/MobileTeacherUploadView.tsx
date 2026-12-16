@@ -78,6 +78,7 @@ export function MobileTeacherUploadView() {
 
   // Admin PDF Manager & Uploaded Subjects parity with Desktop
   const [panelTab, setPanelTab] = useState<"documents" | "subjects">("documents");
+  const [docVisibilityFilter, setDocVisibilityFilter] = useState<"all" | "public" | "private">("all");
   const [subjects, setSubjects] = useState<SubjectEntry[]>([]);
   const [loadingSubjects, setLoadingSubjects] = useState(false);
   const [subjectsError, setSubjectsError] = useState<string | null>(null);
@@ -564,7 +565,36 @@ export function MobileTeacherUploadView() {
                 </div>
               )}
 
-              <div>
+              <div className="space-y-2">
+                <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 text-[11px] font-semibold">
+                  {(
+                    [
+                      { id: "all", label: `All (${documents.length})` },
+                      {
+                        id: "public",
+                        label: `Public (${documents.filter((d) => !d.is_private).length})`,
+                      },
+                      {
+                        id: "private",
+                        label: `Private (${documents.filter((d) => !!d.is_private).length})`,
+                      },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setDocVisibilityFilter(f.id)}
+                      className={`min-h-[34px] rounded-lg transition-colors ${
+                        docVisibilityFilter === f.id
+                          ? "bg-slate-900 text-white"
+                          : "text-slate-600"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
                 <select
                   aria-label="Filter documents by subject"
                   value={docSubjectFilter}
@@ -595,7 +625,13 @@ export function MobileTeacherUploadView() {
                     />
                   ))}
                 </div>
-              ) : documents.length === 0 ? (
+              ) : documents.filter((d) =>
+                  docVisibilityFilter === "public"
+                    ? !d.is_private
+                    : docVisibilityFilter === "private"
+                      ? !!d.is_private
+                      : true
+                ).length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-[#f7f8fa] p-4 text-center">
                   <HardDrive className="mx-auto h-5 w-5 text-slate-400" />
                   <p className="mt-1.5 text-xs font-medium text-slate-700">
@@ -604,7 +640,15 @@ export function MobileTeacherUploadView() {
                 </div>
               ) : (
                 <ul className="space-y-2">
-                  {documents.map((doc) => {
+                  {documents
+                    .filter((d) =>
+                      docVisibilityFilter === "public"
+                        ? !d.is_private
+                        : docVisibilityFilter === "private"
+                          ? !!d.is_private
+                          : true
+                    )
+                    .map((doc) => {
                     const isDownloading = downloadingId === doc.id;
                     const isDeleting = deletingId === doc.id;
                     const dateLabel = formatDocDate(doc.created_at);
@@ -621,6 +665,15 @@ export function MobileTeacherUploadView() {
                             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
                               <span className="rounded bg-white px-1.5 py-0.5 font-medium text-slate-700">
                                 {doc.subject}
+                              </span>
+                              <span
+                                className={`rounded px-1.5 py-0.5 font-semibold ${
+                                  doc.is_private
+                                    ? "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                                    : "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                                }`}
+                              >
+                                {doc.is_private ? "🔒 Private" : "Public"}
                               </span>
                               {typeof doc.file_size_bytes === "number" && doc.file_size_bytes > 0 && (
                                 <span>{formatDocSize(doc.file_size_bytes)}</span>

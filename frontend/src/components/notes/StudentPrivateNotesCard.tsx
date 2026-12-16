@@ -1,0 +1,466 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Crown,
+  Download,
+  FileText,
+  Loader2,
+  Lock,
+  Phone,
+  Plus,
+  Sparkles,
+  Trash2,
+  UploadCloud,
+} from "lucide-react";
+import { apiClient, ApiError } from "@/lib/api";
+import { getSession } from "@/lib/session";
+import type { SyllabusDocument, UploadQuotaResponse } from "@/types";
+
+const ACCEPTED = [".pdf", ".txt"];
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const isAccepted = (f: File) =>
+  ACCEPTED.some((ext) => f.name.toLowerCase().endsWith(ext));
+
+const formatSize = (bytes?: number | null) => {
+  if (!bytes || bytes <= 0) return "";
+  return bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+export function StudentPrivateNotesCard({
+  variant = "mobile",
+  onUploaded,
+}: {
+  variant?: "desktop" | "mobile";
+  onUploaded?: () => void;
+}) {
+  const [quota, setQuota] = useState<UploadQuotaResponse | null>(null);
+  const [docs, setDocs] = useState<SyllabusDocument[]>([]);
+  const [featureUnavailable, setFeatureUnavailable] = useState(false);
+
+  const [showForm, setShowForm] = useState(false);
+  const [subject, setSubject] = useState("");
+  const [phone, setPhone] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
+  const [hitUpgradeLimit, setHitUpgradeLimit] = useState(false);
+  const [upgradeNotice, setUpgradeNotice] = useState(false);
+
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [docsError, setDocsError] = useState<string | null>(null);
+
+  const loadNotesState = useCallback(async () => {
+    const session = getSession();
+    if (!session?.access_token) return;
+
+    const [quotaRes, docsRes] = await Promise.allSettled([
+      apiClient.getUploadQuota(),
+      apiClient.getMyDocuments(),
+    ]);
+
+    if (quotaRes.status === "fulfilled") {
+      setQuota(quotaRes.value);
+      setFeatureUnavailable(false);
+    } else if (
+      quotaRes.reason instanceof ApiError &&
+      (quotaRes.reason.status === 404 || quotaRes.reason.status === 405)
+    ) {
+      setFeatureUnavailable(true);
+      return;
+    }
+
+    if (docsRes.status === "fulfilled") {
+      setDocs(Array.isArray(docsRes.value) ? docsRes.value : []);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadNotesState();
+  }, [loadNotesState]);
+
+  if (featureUnavailable || !quota) {
+    return null;
+  }
+
+  const needsUpgrade =
+    hitUpgradeLimit || (!quota.can_upload_free && quota.free_upload_used);
+  const isDesktop = variant === "desktop";
+
+  const handleUpload = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setUploadError(null);
+    setUploadSuccess(null);
+
+    const cleanSubject = subject.trim();
+    if (!cleanSubject) {
+      setUploadError("Please enter a subject name for your notes.");
+      return;
+    }
+    if (!file) {
+      setUploadError("Please select a PDF or text file.");
+      return;
+    }
+
+    let cleanPhone: string | undefined;
+    if (!quota.has_phone) {
+      const digits = phone.replace(/\D/g, "");
+      if (!/^\d{10}$/.test(digits)) {
+        setUploadError("Please enter a valid 10-digit mobile number.");
+        return;
+      }
+      cleanPhone = digits;
+    }
+
+    setUploading(true);
+    try {
+      const res = await apiClient.uploadMyPdf(cleanSubject, file, cleanPhone);
+      setUploadSuccess(
+        `Uploaded "${res.subject || cleanSubject}" privately. Ready for quizzes!`
+      );
+      setSubject("");
+      setFile(null);
+      setPhone("");
+      setShowForm(false);
+      await loadNotesState();
+      onUploaded?.();
+    } catch (err: any) {
+      if (err instanceof ApiError && err.status === 402) {
+        setHitUpgradeLimit(true);
+        setShowForm(false);
+      } else {
+        setUploadError(err?.message || "Failed to upload private notes.");
+      }
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleDownload = async (doc: SyllabusDocument) => {
+    setDownloadingId(doc.id);
+    setDocsError(null);
+    try {
+      const url = await apiClient.getSyllabusDocumentDownloadUrl(doc.id);
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (err: any) {
+      setDocsError(err?.message || "Could not get download link.");
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const handleDelete = async (doc: SyllabusDocument) => {
+    setDeletingId(doc.id);
+    setDocsError(null);
+    try {
+      await apiClient.deleteSyllabusDocument(doc.id);
+      await loadNotesState();
+      onUploaded?.();
+    } catch (err: any) {
+      setDocsError(err?.message || "Failed to delete note.");
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  return (
+    <section
+      aria-label="My Private Notes"
+      className={
+        isDesktop
+          ? "rounded-2xl border border-stone-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+          : "rounded-2xl border border-slate-900/[0.08] bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      }
+    >
+      {/* Header + Free Upload Badge / Action */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-0.5 text-[10px] font-semibold text-white dark:bg-amber-500/20 dark:text-amber-300">
+              <Lock className="h-3 w-3" />
+              My Private Notes
+            </span>
+            {quota.can_upload_free && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                <Sparkles className="h-3 w-3" />
+                1 Free PDF Upload
+              </span>
+            )}
+            {needsUpgrade && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                <Crown className="h-3 w-3" />
+                Pro Required
+              </span>
+            )}
+          </div>
+          <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
+            Upload your own study notes PDF for private AI-powered quizzes only
+            you can see.
+          </p>
+        </div>
+
+        {quota.can_upload_free && (
+          <button
+            type="button"
+            onClick={() => {
+              setShowForm((s) => !s);
+              setUploadError(null);
+            }}
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition hover:bg-black dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {showForm ? "Close" : "Upload My Notes"}
+          </button>
+        )}
+      </div>
+
+      {/* Upload Success */}
+      {uploadSuccess && (
+        <div
+          role="status"
+          className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{uploadSuccess}</span>
+        </div>
+      )}
+
+      {/* Upgrade Plan CTA when Free Quota Used or 402 */}
+      {needsUpgrade && (
+        <div className="mt-3 flex flex-col justify-between gap-3 rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/60 p-3.5 dark:border-amber-500/30 dark:from-amber-950/50 dark:to-slate-900 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-slate-950">
+              <Crown className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="text-xs font-bold text-slate-900 dark:text-white">
+                Free PDF upload limit reached
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                {quota.reason ||
+                  "You used your 1 free private PDF upload. Upgrade to Pro for unlimited private notes."}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setUpgradeNotice((v) => !v)}
+            className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-amber-400"
+          >
+            Upgrade to Pro (₹50/mo)
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {upgradeNotice && needsUpgrade && (
+        <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+          Pro Plan (₹50/mo) checkout is coming shortly. Need instant access for
+          your exams? Email{" "}
+          <a
+            href="mailto:support@kpnexora.com?subject=KP%20Nexora%20Pro%20Upgrade"
+            className="font-semibold underline dark:text-amber-400"
+          >
+            support@kpnexora.com
+          </a>
+          .
+        </div>
+      )}
+
+      {/* Upload Form */}
+      {showForm && quota.can_upload_free && (
+        <form
+          onSubmit={handleUpload}
+          className="mt-3.5 space-y-3 rounded-xl border border-slate-200 bg-[#f7f8fa] p-3.5 dark:border-slate-700 dark:bg-slate-800/60"
+        >
+          <div>
+            <label
+              htmlFor={`pn-subject-${variant}`}
+              className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+            >
+              Subject / Title
+            </label>
+            <input
+              id={`pn-subject-${variant}`}
+              type="text"
+              required
+              maxLength={100}
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              placeholder="e.g. Organic Chemistry Notes"
+              className="mt-1 h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none dark:border-slate-600 dark:bg-slate-900 dark:text-white"
+            />
+          </div>
+
+          {!quota.has_phone && (
+            <div>
+              <label
+                htmlFor={`pn-phone-${variant}`}
+                className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Mobile number (10 digits, required once for free upload)
+              </label>
+              <div className="relative mt-1">
+                <Phone className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  id={`pn-phone-${variant}`}
+                  type="tel"
+                  inputMode="numeric"
+                  required
+                  maxLength={14}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="9876543210"
+                  className="h-10 w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none dark:border-slate-600 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+          )}
+
+          <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-4 text-center transition hover:border-slate-700 dark:border-slate-600 dark:bg-slate-900">
+            <UploadCloud className="h-5 w-5 text-slate-500 dark:text-amber-400" />
+            <p className="mt-1.5 text-xs font-semibold text-slate-900 dark:text-white">
+              {file ? file.name : "Choose PDF or TXT file"}
+            </p>
+            <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+              {file
+                ? formatSize(file.size)
+                : "Max 10 MB, max 150 pages · Visible only to you"}
+            </p>
+            <input
+              type="file"
+              accept=".pdf,.txt"
+              className="hidden"
+              onChange={(e) => {
+                const picked = e.target.files?.[0];
+                if (!picked) return;
+                if (!isAccepted(picked)) {
+                  setUploadError("Only .pdf and .txt files are supported.");
+                  return;
+                }
+                if (picked.size > MAX_FILE_BYTES) {
+                  setUploadError("File exceeds 10 MB limit.");
+                  return;
+                }
+                setFile(picked);
+                setUploadError(null);
+              }}
+            />
+          </label>
+
+          {uploadError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
+            >
+              {uploadError}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={uploading || !file || !subject.trim()}
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 text-xs font-semibold text-white transition hover:bg-black dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 disabled:opacity-50"
+          >
+            {uploading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Uploading &amp; extracting topics...
+              </>
+            ) : (
+              <>
+                <UploadCloud className="h-4 w-4" />
+                Upload Private Notes
+              </>
+            )}
+          </button>
+        </form>
+      )}
+
+      {/* My Uploaded Notes List */}
+      {docs.length > 0 && (
+        <div className="mt-3.5 space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            My Uploaded Notes ({docs.length})
+          </p>
+
+          {docsError && (
+            <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+              {docsError}
+            </p>
+          )}
+
+          <ul className="space-y-2">
+            {docs.map((doc) => {
+              const busy = downloadingId === doc.id || deletingId === doc.id;
+              return (
+                <li
+                  key={doc.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-[#f7f8fa] px-3 py-2.5 dark:border-slate-700 dark:bg-slate-800/70"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-slate-700 shadow-sm dark:bg-slate-900 dark:text-amber-400">
+                      <FileText className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">
+                        {doc.filename}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                        {doc.subject}
+                        {doc.file_size_bytes ? ` · ${formatSize(doc.file_size_bytes)}` : ""}
+                        {doc.page_count ? ` · ${doc.page_count}p` : ""}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Link
+                      href={`/quiz/new?subject=${encodeURIComponent(doc.subject)}`}
+                      className="inline-flex min-h-[34px] items-center rounded-lg bg-slate-900 px-2.5 text-[11px] font-semibold text-white hover:bg-black dark:bg-amber-500 dark:text-slate-950"
+                    >
+                      Quiz
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => handleDownload(doc)}
+                      disabled={busy}
+                      aria-label={`Download ${doc.filename}`}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 disabled:opacity-50"
+                    >
+                      {downloadingId === doc.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Download className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(doc)}
+                      disabled={busy}
+                      aria-label={`Delete ${doc.filename}`}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300 disabled:opacity-50"
+                    >
+                      {deletingId === doc.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}

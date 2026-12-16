@@ -23,6 +23,7 @@ import { getSession, saveSession } from "@/lib/session";
 import { ResponsiveView } from "@/components/mobile/ResponsiveView";
 import { MobileEditProfileView } from "@/components/mobile/views/MobileEditProfileView";
 import { TopicMasterySection } from "@/components/insights/TopicMasterySection";
+import { GdprPrivacySection } from "@/components/profile/GdprPrivacySection";
 import type { AuthUser, QuizInsightsResponse, TutorLanguage } from "@/types";
 
 const FALLBACK_LANGUAGES: TutorLanguage[] = [
@@ -478,7 +479,7 @@ function DesktopProfilePage() {
           <button
             type="submit"
             disabled={savingProfile}
-            className="inline-flex items-center gap-2 rounded-xl bg-black px-6 py-3 text-sm font-semibold text-white transition hover:bg-stone-800 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-black px-6 py-3 text-sm font-semibold text-white transition hover:bg-stone-800 dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 disabled:opacity-60"
           >
             {savingProfile ? (
               <>
@@ -674,6 +675,8 @@ function DesktopProfilePage() {
           </p>
         </form>
       </div>
+
+      <GdprPrivacySection variant="desktop" />
     </div>
   );
 }

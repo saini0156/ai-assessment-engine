@@ -149,6 +149,7 @@ function DesktopUploadPdfPage() {
 
   // Admin PDF Manager (Supabase Storage documents & storage stats)
   const [rightTab, setRightTab] = useState<"subjects" | "documents">("subjects");
+  const [docVisibilityFilter, setDocVisibilityFilter] = useState<"all" | "public" | "private">("all");
   const [documents, setDocuments] = useState<SyllabusDocument[]>([]);
   const [loadingDocs, setLoadingDocs] = useState(true);
   const [docsError, setDocsError] = useState<string | null>(null);
@@ -793,9 +794,17 @@ function DesktopUploadPdfPage() {
             </>
           )}
 
-          {rightTab === "documents" && (
+          {rightTab === "documents" && (() => {
+            const visibleDocuments = documents.filter((doc) => {
+              if (docVisibilityFilter === "public") return !doc.is_private;
+              if (docVisibilityFilter === "private") return !!doc.is_private;
+              return true;
+            });
+            const publicDocCount = documents.filter((d) => !d.is_private).length;
+            const privateDocCount = documents.filter((d) => !!d.is_private).length;
+            return (
             <div className="flex min-h-0 flex-1 flex-col gap-3">
-              {/* Storage stats + subject filter bar */}
+              {/* Storage stats + visibility tabs + subject filter bar */}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5">
                 <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-600">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-neutral-900">
@@ -813,26 +822,51 @@ function DesktopUploadPdfPage() {
                   </span>
                 </div>
 
-                <select
-                  aria-label="Filter documents by subject"
-                  value={docSubjectFilter}
-                  onChange={(e) => setDocSubjectFilter(e.target.value)}
-                  className="h-8 rounded-lg border border-neutral-300 bg-neutral-50 px-2.5 text-xs font-medium text-neutral-800 outline-none focus:border-neutral-900"
-                >
-                  <option value="">All subjects</option>
-                  {Array.from(
-                    new Set([
-                      ...subjects.map((s) => s.name),
-                      ...documents.map((d) => d.subject).filter(Boolean),
-                    ])
-                  )
-                    .sort((a, b) => a.localeCompare(b))
-                    .map((subj) => (
-                      <option key={subj} value={subj}>
-                        {subj}
-                      </option>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-lg border border-neutral-200 bg-neutral-100 p-0.5 text-xs font-semibold">
+                    {(
+                      [
+                        { id: "all", label: `All (${documents.length})` },
+                        { id: "public", label: `Public (${publicDocCount})` },
+                        { id: "private", label: `Student Private (${privateDocCount})` },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setDocVisibilityFilter(f.id)}
+                        className={`rounded-md px-2.5 py-1 transition ${
+                          docVisibilityFilter === f.id
+                            ? "bg-neutral-900 text-white"
+                            : "text-neutral-600 hover:text-neutral-900"
+                        }`}
+                      >
+                        {f.label}
+                      </button>
                     ))}
-                </select>
+                  </div>
+
+                  <select
+                    aria-label="Filter documents by subject"
+                    value={docSubjectFilter}
+                    onChange={(e) => setDocSubjectFilter(e.target.value)}
+                    className="h-8 rounded-lg border border-neutral-300 bg-neutral-50 px-2.5 text-xs font-medium text-neutral-800 outline-none focus:border-neutral-900"
+                  >
+                    <option value="">All subjects</option>
+                    {Array.from(
+                      new Set([
+                        ...subjects.map((s) => s.name),
+                        ...documents.map((d) => d.subject).filter(Boolean),
+                      ])
+                    )
+                      .sort((a, b) => a.localeCompare(b))
+                      .map((subj) => (
+                        <option key={subj} value={subj}>
+                          {subj}
+                        </option>
+                      ))}
+                  </select>
+                </div>
               </div>
 
               {loadingDocs && documents.length === 0 ? (
@@ -851,7 +885,7 @@ function DesktopUploadPdfPage() {
                 >
                   {docsError}
                 </div>
-              ) : documents.length === 0 ? (
+              ) : visibleDocuments.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-8 text-center">
                   <FileText className="mx-auto h-7 w-7 text-neutral-400" />
                   <p className="mt-2 text-sm font-semibold text-neutral-800">
@@ -860,12 +894,14 @@ function DesktopUploadPdfPage() {
                   <p className="mt-1 text-xs text-neutral-500">
                     {docSubjectFilter
                       ? `No documents uploaded for "${docSubjectFilter}".`
-                      : "Upload a syllabus PDF on the left to store and manage it here."}
+                      : docVisibilityFilter === "private"
+                        ? "No student private PDFs match this filter."
+                        : "Upload a syllabus PDF on the left to store and manage it here."}
                   </p>
                 </div>
               ) : (
                 <ul className="space-y-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
-                  {documents.map((doc) => {
+                  {visibleDocuments.map((doc) => {
                     const isDownloading = downloadingId === doc.id;
                     const isDeleting = deletingId === doc.id;
                     const dateLabel = formatDocDate(doc.created_at);
@@ -885,6 +921,15 @@ function DesktopUploadPdfPage() {
                             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-500">
                               <span className="rounded-md bg-neutral-100 px-2 py-0.5 font-semibold text-neutral-700">
                                 {doc.subject}
+                              </span>
+                              <span
+                                className={`rounded-md px-2 py-0.5 font-semibold ${
+                                  doc.is_private
+                                    ? "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                                    : "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                                }`}
+                              >
+                                {doc.is_private ? "🔒 Student Private" : "Public"}
                               </span>
                               {typeof doc.file_size_bytes === "number" && doc.file_size_bytes > 0 && (
                                 <span>{formatSize(doc.file_size_bytes)}</span>
@@ -931,7 +976,8 @@ function DesktopUploadPdfPage() {
                 </ul>
               )}
             </div>
-          )}
+            );
+          })()}
         </section>
       </div>
 

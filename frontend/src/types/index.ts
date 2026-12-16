@@ -29,6 +29,16 @@ export interface SyllabusDocument {
   chunk_count?: number | null;
   text_kb?: number | null;
   created_at?: string | null;
+  is_private?: boolean;
+}
+
+export interface UploadQuotaResponse {
+  can_upload_free: boolean;
+  free_upload_used: boolean;
+  has_phone: boolean;
+  is_admin: boolean;
+  private_documents_count: number;
+  reason?: string | null;
 }
 
 export interface SyllabusStorageStats {

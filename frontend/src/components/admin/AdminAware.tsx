@@ -13,6 +13,10 @@ const MOBILE_APP_PREFIXES = [
   "/quiz",
   "/leaderboard",
   "/history",
+  "/faq",
+  "/privacy-policy",
+  "/terms",
+  "/cookie-policy",
 ];
 
 function isMobileAppRoute(pathname: string): boolean {

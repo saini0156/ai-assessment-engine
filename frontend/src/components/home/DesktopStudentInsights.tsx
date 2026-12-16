@@ -7,16 +7,19 @@ import { ArrowRight, CheckCircle2, Loader2, Sparkles, Wrench } from "lucide-reac
 import { getSession } from "@/lib/session";
 import { fetchInsightsWithFallback } from "@/lib/insightsFallback";
 import { startFixMistakesQuiz } from "@/lib/fixMistakes";
+import { StudentPrivateNotesCard } from "@/components/notes/StudentPrivateNotesCard";
 import type { QuizInsightsResponse } from "@/types";
 
 export function DesktopStudentInsights() {
   const router = useRouter();
+  const [loggedIn, setLoggedIn] = useState(false);
   const [insights, setInsights] = useState<QuizInsightsResponse | null>(null);
   const [startingFix, setStartingFix] = useState(false);
   const [fixMessage, setFixMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!getSession()?.access_token) return;
+    setLoggedIn(true);
     let cancelled = false;
     fetchInsightsWithFallback()
       .then((res) => {
@@ -30,9 +33,9 @@ export function DesktopStudentInsights() {
     };
   }, []);
 
-  if (!insights) return null;
+  if (!loggedIn) return null;
 
-  const accuracy = Math.round(insights.overall_accuracy_pct * 10) / 10;
+  const accuracy = insights ? Math.round(insights.overall_accuracy_pct * 10) / 10 : 0;
 
   const handleFixMistakes = async () => {
     setStartingFix(true);
@@ -52,39 +55,41 @@ export function DesktopStudentInsights() {
       className="mx-auto max-w-6xl space-y-4 px-4 pt-2 sm:px-6 lg:px-8"
     >
       {/* Top Stats Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-center gap-3 sm:gap-5">
-          <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3.5 py-2 text-sm font-bold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
-            <span aria-hidden="true">🔥</span>
-            <span className="tabular-nums">{insights.current_streak_days} Day Streak</span>
+      {insights && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-5">
+            <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3.5 py-2 text-sm font-bold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
+              <span aria-hidden="true">🔥</span>
+              <span className="tabular-nums">{insights.current_streak_days} Day Streak</span>
+            </div>
+
+            <div className="flex items-center gap-2 rounded-xl bg-indigo-50 px-3.5 py-2 text-sm font-bold text-indigo-900 dark:bg-indigo-500/15 dark:text-indigo-200">
+              <span aria-hidden="true">⭐</span>
+              <span className="tabular-nums">{insights.total_xp} XP</span>
+            </div>
+
+            <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3.5 py-2 text-sm font-bold text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200">
+              <span aria-hidden="true">🏅</span>
+              <span>{insights.tier}</span>
+            </div>
+
+            <div className="flex items-center gap-2 rounded-xl bg-stone-100 px-3.5 py-2 text-sm font-bold text-stone-900 dark:bg-slate-800 dark:text-white">
+              <span className="tabular-nums">{accuracy}% Accuracy</span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl bg-indigo-50 px-3.5 py-2 text-sm font-bold text-indigo-900 dark:bg-indigo-500/15 dark:text-indigo-200">
-            <span aria-hidden="true">⭐</span>
-            <span className="tabular-nums">{insights.total_xp} XP</span>
-          </div>
-
-          <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3.5 py-2 text-sm font-bold text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200">
-            <span aria-hidden="true">🏅</span>
-            <span>{insights.tier}</span>
-          </div>
-
-          <div className="flex items-center gap-2 rounded-xl bg-stone-100 px-3.5 py-2 text-sm font-bold text-stone-900 dark:bg-slate-800 dark:text-white">
-            <span className="tabular-nums">{accuracy}% Accuracy</span>
-          </div>
+          <Link
+            href="/history"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-700 transition hover:text-black dark:text-slate-200 dark:hover:text-white"
+          >
+            <span>Topic Mastery &amp; History</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
         </div>
-
-        <Link
-          href="/history"
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-700 transition hover:text-black dark:text-slate-200 dark:hover:text-white"
-        >
-          <span>Topic Mastery &amp; History</span>
-          <ArrowRight className="h-4 w-4" />
-        </Link>
-      </div>
+      )}
 
       {/* 1-Click Fix My Mistakes Highlight Card */}
-      {insights.mistake_bank_count > 0 && (
+      {insights && insights.mistake_bank_count > 0 && (
         <div className="flex flex-col justify-between gap-4 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 via-orange-50/70 to-white p-5 shadow-sm dark:border-amber-500/30 dark:from-amber-950/60 dark:via-slate-900 dark:to-slate-900 sm:flex-row sm:items-center sm:px-6">
           <div className="flex items-start gap-3.5">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-sm">
@@ -129,6 +134,10 @@ export function DesktopStudentInsights() {
           <span>{fixMessage}</span>
         </div>
       )}
+
+      <div id="private-notes">
+        <StudentPrivateNotesCard variant="desktop" />
+      </div>
     </section>
   );
 }

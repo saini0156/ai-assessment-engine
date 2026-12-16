@@ -241,3 +241,26 @@ html.dark :is(.hover\:bg-red-50, .hover\:bg-rose-50):not([class*="dark:hover:bg-
 :where(html.dark) :is(.ring-stone-200, .ring-violet-100, .ring-violet-200, .ring-emerald-100, .ring-emerald-200, .ring-black\/5) {
   --tw-ring-color: rgba(148, 163, 184, 0.22);
 }
+
+/* Native app feel on mobile viewports & horizontal strips: hide bulky browser scrollbars */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (max-width: 639px) {
+  html,
+  body,
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+}

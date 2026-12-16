@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Clock,
   Loader2,
+  Lock,
   Play,
   RefreshCw,
   ShieldCheck,
@@ -18,6 +19,7 @@ import {
   User,
   Wrench,
 } from "lucide-react";
+import { StudentPrivateNotesCard } from "@/components/notes/StudentPrivateNotesCard";
 import { apiClient } from "@/lib/api";
 import { startFixMistakesQuiz } from "@/lib/fixMistakes";
 import { fetchInsightsWithFallback } from "@/lib/insightsFallback";
@@ -54,8 +56,8 @@ const SHOWCASE_CARDS = [
     icon: Target,
   },
   {
-    title: "Role-verified uploads",
-    desc: "Admin-protected PDF uploads keep shared subjects and history separated.",
+    title: "Private & shared study notes",
+    desc: "Upload your own private notes PDF or study from shared curriculum subjects.",
     img: "/images/highlight-security.webp",
     tag: "Account safe",
     icon: ShieldCheck,
@@ -615,12 +617,73 @@ export function MobileHomeView() {
               </div>
               <Link
                 href="/login"
-                className="shrink-0 rounded-xl bg-slate-700 px-3.5 py-2 text-xs font-semibold text-white"
+                className="inline-flex min-h-[44px] shrink-0 items-center rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-black dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400"
               >
                 Log in
               </Link>
             </div>
           ) : null}
+
+          {/* Student Private Notes Upload & Quota Card */}
+          {user && (
+            <StudentPrivateNotesCard
+              variant="mobile"
+              onUploaded={() => loadData(true)}
+            />
+          )}
+
+          {/* My Private Notes Subjects (when present) */}
+          {user && subjects.some((s) => s.isPrivate) && (
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
+                  <Lock className="h-3.5 w-3.5 text-amber-500" strokeWidth={2} />
+                  My Private Notes
+                </h2>
+                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                  Private
+                </span>
+              </div>
+              <div className="no-scrollbar -mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1 overscroll-x-contain">
+                {subjects
+                  .filter((s) => s.isPrivate)
+                  .map((s) => {
+                    const subStat = subjectAvgMap[s.name];
+                    const subAvg = subStat
+                      ? Math.round(subStat.sum / subStat.count)
+                      : null;
+                    return (
+                      <Link
+                        key={`priv-${s.name}`}
+                        href={`/quiz/new?subject=${encodeURIComponent(s.name)}`}
+                        className="relative flex min-h-[96px] w-44 shrink-0 flex-col justify-between overflow-hidden rounded-2xl border border-amber-300/70 bg-amber-50/40 p-3.5 pl-4 shadow-sm transition-colors dark:border-amber-500/35 dark:bg-amber-950/25 active:scale-[0.99]"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-amber-500"
+                        />
+                        <div className="flex items-center justify-between">
+                          <Lock className="h-4 w-4 text-amber-600 dark:text-amber-400" strokeWidth={1.75} />
+                          {subAvg !== null && (
+                            <span className="text-[11px] font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+                              {subAvg}% avg
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-2">
+                          <p className="line-clamp-2 text-xs font-semibold leading-snug text-slate-900 dark:text-white">
+                            {s.displayName}
+                          </p>
+                          <p className="mt-0.5 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                            {s.topics.length} {s.topics.length === 1 ? "topic" : "topics"}
+                          </p>
+                        </div>
+                      </Link>
+                    );
+                  })}
+              </div>
+            </section>
+          )}
 
           {/* Subjects */}
           <section className="space-y-2.5">
@@ -654,9 +717,11 @@ export function MobileHomeView() {
                   />
                 ))}
               </div>
-            ) : subjects.length > 0 ? (
+            ) : subjects.filter((s) => !s.isPrivate).length > 0 ? (
               <div className="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1 overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {subjects.map((s) => {
+                {subjects
+                  .filter((s) => !s.isPrivate)
+                  .map((s) => {
                   const subStat = subjectAvgMap[s.name];
                   const subAvg = subStat
                     ? Math.round(subStat.sum / subStat.count)
@@ -695,9 +760,13 @@ export function MobileHomeView() {
                   );
                 })}
               </div>
-            ) : (
+            ) : subjects.length === 0 ? (
               <p className="text-xs text-slate-500">
                 {subjectsError || "No subjects available yet."}
+              </p>
+            ) : (
+              <p className="text-xs text-slate-500">
+                All your subjects appear under My Private Notes above.
               </p>
             )}
           </section>
@@ -762,35 +831,27 @@ export function MobileHomeView() {
             )}
           </section>
 
-          {/* Visual Study Highlights */}
+          {/* Visual Study Highlights (simplified compact cards) */}
           <section className="space-y-2.5">
             <h2 className="text-sm font-semibold text-slate-900">Built for exam prep</h2>
-            <div className="flex gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1">
               {SHOWCASE_CARDS.map((card) => (
                 <div
                   key={card.title}
-                  className="w-56 shrink-0 overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-white"
+                  className="w-52 shrink-0 rounded-2xl border border-slate-900/[0.08] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
                 >
-                  <div className="h-24 w-full bg-slate-100">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={card.img}
-                      alt={card.title}
-                      className="h-full w-full object-cover"
-                    />
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                      <card.icon className="h-3.5 w-3.5" strokeWidth={1.7} />
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-500">{card.tag}</span>
                   </div>
-                  <div className="p-3">
-                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
-                      <card.icon className="h-3.5 w-3.5" strokeWidth={1.6} />
-                      <span>{card.tag}</span>
-                    </div>
-                    <p className="mt-1 text-xs font-semibold text-slate-900">
-                      {card.title}
-                    </p>
-                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
-                      {card.desc}
-                    </p>
-                  </div>
+                  <p className="mt-2 text-xs font-semibold text-slate-900">
+                    {card.title}
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
+                    {card.desc}
+                  </p>
                 </div>
               ))}
             </div>

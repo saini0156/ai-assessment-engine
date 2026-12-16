@@ -12,6 +12,7 @@ export type SubjectEntry = {
   displayName: string;
   topics: string[];
   details: TopicDetail[];
+  isPrivate: boolean;
 };
 
 const toTopic = (t: any): string =>
@@ -47,7 +48,8 @@ const toDetails = (arr: any): TopicDetail[] =>
 const makeEntry = (
   name: string,
   displayName: string,
-  rawTopics: any
+  rawTopics: any,
+  isPrivate = false
 ): SubjectEntry => {
   const details = toDetails(rawTopics);
   return {
@@ -55,6 +57,7 @@ const makeEntry = (
     displayName: displayName || name,
     details,
     topics: details.map((d) => d.name),
+    isPrivate,
   };
 };
 
@@ -68,7 +71,9 @@ export function normalizeSubjects(raw: any): SubjectEntry[] {
           typeof s === "string" ? s : s?.name ?? s?.subject ?? s?.title ?? "";
         const displayName =
           typeof s === "object" && s?.display_name ? String(s.display_name) : name;
-        return makeEntry(name, displayName, s?.topics);
+        const isPrivate =
+          typeof s === "object" ? Boolean(s?.is_private ?? s?.private) : false;
+        return makeEntry(name, displayName, s?.topics, isPrivate);
       })
       .filter((s) => s.name);
   }

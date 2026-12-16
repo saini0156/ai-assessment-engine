@@ -308,8 +308,26 @@ function MobileQuizBuilderInner() {
   const sourceNote = { notes: "From syllabus PDF", hybrid: "Notes + AI", ai: "AI generated" }[mode];
   const choiceClass = (on: boolean) =>
     `h-11 rounded-xl border text-xs font-semibold tabular-nums transition-colors ${
-      on ? "border-slate-700 bg-slate-700 text-white" : "border-slate-900/10 bg-[#f7f8fa] text-slate-700"
+      on
+        ? "border-slate-900 bg-slate-900 text-white dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-200"
+        : "border-slate-900/10 bg-[#f7f8fa] text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200"
     }`;
+
+  const shortLangTag = (val: string) => {
+    const c = val.trim();
+    if (!c || c === "Auto") return "Auto";
+    if (/^english$/i.test(c)) return "EN";
+    if (/^hindi$/i.test(c)) return "HI";
+    if (/^hinglish$/i.test(c)) return "HG";
+    if (/^spanish$/i.test(c)) return "ES";
+    if (/^tamil$/i.test(c)) return "TA";
+    if (/^telugu$/i.test(c)) return "TE";
+    if (/^kannada$/i.test(c)) return "KN";
+    if (/^marathi$/i.test(c)) return "MR";
+    if (/^gujarati$/i.test(c)) return "GU";
+    if (/^bengali$/i.test(c)) return "BN";
+    return c.slice(0, 4).toUpperCase();
+  };
 
   const languageOptions = [
     ...languages.map((l) => ({
@@ -336,10 +354,13 @@ function MobileQuizBuilderInner() {
         }}
         aria-expanded={showLanguagePicker}
         aria-haspopup="listbox"
-        aria-label="Select quiz language"
-        className="flex h-11 min-w-[44px] items-center justify-center rounded-xl border border-white/30 bg-slate-950/35 px-2.5 text-white backdrop-blur-md active:scale-95"
+        aria-label={`Select quiz language (current: ${activeLanguage})`}
+        className="flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/30 bg-slate-950/45 px-2.5 text-white backdrop-blur-md active:scale-95"
       >
-        <Languages className="h-4 w-4" strokeWidth={1.6} />
+        <Languages className="h-3.5 w-3.5 shrink-0" strokeWidth={1.7} />
+        <span className="text-[11px] font-semibold tracking-wide">
+          {shortLangTag(activeLanguage)}
+        </span>
       </button>
 
       {showLanguagePicker &&
@@ -440,13 +461,25 @@ function MobileQuizBuilderInner() {
             )}
 
             <div>
-              <label htmlFor="m-subject" className="block text-xs font-semibold text-slate-700">Subject</label>
+              <div className="flex items-center justify-between">
+                <label htmlFor="m-subject" className="block text-xs font-semibold text-slate-700">
+                  Subject
+                </label>
+                {selectedEntry?.isPrivate && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                    🔒 My Private Notes
+                  </span>
+                )}
+              </div>
               <div className="mt-2">
                 <MobileDropdown
                   id="m-subject"
                   icon={<BookOpen className="h-4 w-4" strokeWidth={1.6} />}
                   value={subject}
-                  options={entries.map((e) => ({ value: e.name, label: e.displayName }))}
+                  options={entries.map((e) => ({
+                    value: e.name,
+                    label: e.isPrivate ? `🔒 ${e.displayName}` : e.displayName,
+                  }))}
                   onChange={handleSubjectChange}
                   disabled={loadingSubjects || entries.length === 0}
                   placeholder={
@@ -575,7 +608,7 @@ function MobileQuizBuilderInner() {
             <button
               type="submit"
               disabled={!subject || !topic || (useCustomLanguage && !customLanguage.trim())}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-700 text-sm font-semibold text-white active:scale-[0.99] disabled:opacity-50"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 text-sm font-semibold text-white transition-colors hover:bg-black active:scale-[0.99] dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 disabled:opacity-50"
             >
               Generate &amp; start quiz
               <ArrowRight className="h-4 w-4" strokeWidth={1.75} />

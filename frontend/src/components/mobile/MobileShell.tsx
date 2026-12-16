@@ -58,7 +58,7 @@ export function MobileTopBar({
           </button>
         )}
         {title ? (
-          <h1 className="truncate text-[15px] font-semibold text-slate-900">
+          <h1 className="truncate text-[15px] font-semibold text-slate-900 dark:text-white">
             {title}
           </h1>
         ) : (
@@ -107,7 +107,11 @@ export function EmbeddedTopBanner({
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-b from-slate-950/75 via-slate-950/60 to-slate-950/85"
+            className="absolute inset-0 bg-gradient-to-b from-slate-950/80 via-slate-950/65 to-slate-950/92"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-slate-950/90 via-slate-950/55 to-transparent"
           />
         </>
       ) : (
