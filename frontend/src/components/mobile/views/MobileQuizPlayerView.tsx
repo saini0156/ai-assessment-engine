@@ -18,6 +18,7 @@ import {
 import { apiClient, ApiError } from "@/lib/api";
 import { saveResultLocally } from "@/lib/resultsCache";
 import { MathText } from "@/components/ui/MathText";
+import { AstroBannerArt } from "@/components/mobile/ObsidianArt";
 import type { PublicQuestion, QuizGenerateResponse } from "@/types";
 
 const SECONDS_PER_QUESTION = 30;
@@ -271,89 +272,90 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
   const nextUnanswered =
     unansweredIndices.find((i) => i > currentIndex) ?? unansweredIndices[0];
 
+  const optionEntries = Object.entries(currentQ.options);
+  const hasLongOptions = optionEntries.some(([, label]) => label.length > 48);
+  const progressPct = Math.max(4, Math.min(100, Math.round(((currentIndex + 1) / total) * 100)));
+
   return (
     <div className="flex flex-1 flex-col">
-      <header
-        className="sticky top-0 z-20 backdrop-blur-md"
-        style={{
-          backgroundColor: "var(--s8-surface)",
-          borderBottom: "1px solid var(--s8-border)",
-        }}
-      >
-        <div className="flex h-14 items-center justify-between gap-2 px-4">
-          <button
-            type="button"
-            onClick={() => setShowPalette(true)}
-            className="tap-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold tabular-nums"
-            style={{
-              backgroundColor: "var(--s8-elevated)",
-              color: "var(--s8-text)",
-              border: "1px solid var(--s8-border)",
-            }}
-          >
-            <LayoutGrid className="h-3.5 w-3.5" style={{ color: "var(--s8-sage)" }} strokeWidth={1.8} />
-            {currentIndex + 1}/{total}
-          </button>
+      {/* Obsidian Minimal Top Bar: Palette/Exit | Thin Progress Bar | Monospace Timer */}
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-3 px-4 backdrop-blur-md" style={{ backgroundColor: "var(--ob-dock)" }}>
+        <button
+          type="button"
+          onClick={() => setShowPalette(true)}
+          className="tap-btn flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-bold tabular-nums"
+          style={{
+            backgroundColor: "var(--ob-soft)",
+            color: "var(--ob-text)",
+          }}
+        >
+          <LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.9} />
+          {currentIndex + 1}/{total}
+        </button>
 
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: "var(--ob-soft)" }}>
           <div
-            role="timer"
-            aria-label="Time remaining"
-            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1 font-mono text-xs font-bold tabular-nums"
-            style={
-              timeLeft < 60
-                ? {
-                    backgroundColor: "var(--s8-danger-soft)",
-                    color: "var(--s8-danger)",
-                  }
-                : {
-                    backgroundColor: "var(--s8-elevated)",
-                    color: "var(--s8-text)",
-                    border: "1px solid var(--s8-border)",
-                  }
-            }
-          >
-            <Timer className="h-3.5 w-3.5" strokeWidth={1.7} />
-            {formatTime(timeLeft)}
-          </div>
+            className="h-full rounded-full transition-all duration-300"
+            style={{ width: `${progressPct}%`, backgroundColor: "var(--ob-text)" }}
+          />
         </div>
 
-        {/* Segmented Progress Bar (Theme 08) */}
-        <div className="flex gap-1 px-4 pb-2.5">
-          {Array.from({ length: Math.min(12, total) }).map((_, i) => {
-            const stepIndex = Math.floor(((currentIndex + 1) / total) * Math.min(12, total));
-            const filled = i < Math.max(1, stepIndex);
-            return (
-              <div
-                key={i}
-                className="h-1.5 flex-1 rounded-full transition-all"
-                style={{
-                  backgroundColor: filled ? "var(--s8-sage)" : "var(--s8-border)",
-                }}
-              />
-            );
-          })}
+        <div
+          role="timer"
+          aria-label="Time remaining"
+          className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-semibold tabular-nums"
+          style={{ color: timeLeft < 60 ? "var(--ob-danger)" : "var(--ob-muted)" }}
+        >
+          <Timer className="h-3.5 w-3.5" strokeWidth={1.7} />
+          {formatTime(timeLeft)}
         </div>
       </header>
 
-      <div className="flex flex-1 flex-col justify-between gap-4 px-4 pb-5 pt-4">
+      <div className="flex flex-1 flex-col justify-between gap-4 px-4 pb-5 pt-2">
         <div className="space-y-4">
-          <div
-            className="anim-enter rounded-[22px] p-4"
-            style={{
-              backgroundColor: "var(--s8-surface)",
-              border: "1px solid var(--s8-border)",
-            }}
-          >
-            <p className="mb-1.5 text-xs font-semibold" style={{ color: "var(--s8-sage)" }}>
-              {quizData.topic}
-            </p>
-            <h2 className="text-[15px] font-bold leading-relaxed">
-              <MathText text={currentQ.question} />
-            </h2>
+          {/* Question Title + Stacked Obsidian Card Deck */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="truncate font-semibold" style={{ color: "var(--ob-muted)" }}>
+                {quizData.topic}
+              </span>
+              {isFlagged && (
+                <span
+                  className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                  style={{ backgroundColor: "var(--ob-warn-soft)", color: "var(--ob-warn)" }}
+                >
+                  Flagged
+                </span>
+              )}
+            </div>
+
+            <div className="relative pb-2.5">
+              <div
+                className="absolute inset-x-6 bottom-0 h-5 rounded-[22px] opacity-40"
+                style={{ backgroundColor: "var(--ob-card)", border: "1px solid var(--ob-border)" }}
+              />
+              <div
+                className="absolute inset-x-3 bottom-1.5 h-5 rounded-[22px] opacity-70"
+                style={{ backgroundColor: "var(--ob-card)", border: "1px solid var(--ob-border)" }}
+              />
+              <div
+                className="anim-enter relative space-y-3 rounded-[24px] p-3.5"
+                style={{
+                  backgroundColor: "var(--ob-card)",
+                  border: "1px solid var(--ob-border)",
+                }}
+              >
+                <AstroBannerArt className="h-24 w-full rounded-[16px]" />
+                <h2 className="text-[15px] font-bold leading-relaxed">
+                  <MathText text={currentQ.question} />
+                </h2>
+              </div>
+            </div>
           </div>
 
-          <div className="space-y-2.5">
-            {Object.entries(currentQ.options).map(([key, label]) => {
+          {/* 2-col crisp grid (or 1-col for long sentences) */}
+          <div className={`grid gap-2.5 ${hasLongOptions ? "grid-cols-1" : "grid-cols-2"}`}>
+            {optionEntries.map(([key, label]) => {
               const selected = answers[currentQ.id] === key;
               return (
                 <button
@@ -361,60 +363,62 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
                   type="button"
                   onClick={() => setAnswer(currentQ.id, key)}
                   aria-pressed={selected}
-                  className="tap-btn flex min-h-[52px] w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition-colors"
+                  className="tap-btn flex min-h-[48px] items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-xs font-bold transition-colors"
                   style={
                     selected
                       ? {
-                          backgroundColor: "var(--s8-sage-soft)",
-                          border: "1.5px solid var(--s8-sage)",
+                          backgroundColor: "var(--ob-pill)",
+                          color: "var(--ob-pill-fg)",
                         }
                       : {
-                          backgroundColor: "var(--s8-surface)",
-                          border: "1px solid var(--s8-border)",
+                          backgroundColor: "var(--ob-card)",
+                          border: "1px solid var(--ob-border)",
+                          color: "var(--ob-text)",
                         }
                   }
                 >
                   <span
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-xs font-bold"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold"
                     style={
                       selected
                         ? {
-                            backgroundColor: "var(--s8-primary)",
-                            color: "var(--s8-primary-fg)",
+                            backgroundColor: "var(--ob-bg)",
+                            color: "var(--ob-text)",
                           }
                         : {
-                            backgroundColor: "var(--s8-elevated)",
-                            color: "var(--s8-text)",
-                            border: "1px solid var(--s8-border)",
+                            backgroundColor: "var(--ob-soft)",
+                            color: "var(--ob-text)",
                           }
                     }
                   >
                     {selected ? "✓" : key}
                   </span>
-                  <span className="flex-1 text-sm font-medium">
+                  <span className="min-w-0 flex-1 leading-snug">
                     <MathText text={label} />
                   </span>
-                  {selected && (
-                    <Check className="h-4 w-4 shrink-0" style={{ color: "var(--s8-sage)" }} strokeWidth={2.2} />
-                  )}
                 </button>
               );
             })}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
             <button
               type="button"
               onClick={() => toggleFlag(currentQ.id)}
               aria-pressed={isFlagged}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+              className="tap-btn inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-semibold transition-colors"
+              style={
                 isFlagged
-                  ? "border-amber-300 bg-amber-50 text-amber-800"
-                  : "border-slate-900/10 bg-white text-slate-600"
-              }`}
+                  ? { backgroundColor: "var(--ob-warn-soft)", color: "var(--ob-warn)" }
+                  : {
+                      backgroundColor: "var(--ob-card)",
+                      border: "1px solid var(--ob-border)",
+                      color: "var(--ob-muted)",
+                    }
+              }
             >
               <Flag className="h-3.5 w-3.5" strokeWidth={1.6} />
-              Flag for review
+              Flag
             </button>
 
             <div className="flex items-center gap-3">
@@ -422,7 +426,8 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
                 <button
                   type="button"
                   onClick={() => setAnswer(currentQ.id, null)}
-                  className="text-xs font-medium text-slate-500 underline underline-offset-4"
+                  className="font-semibold underline underline-offset-4"
+                  style={{ color: "var(--ob-muted)" }}
                 >
                   Clear
                 </button>
@@ -430,16 +435,23 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
               <button
                 type="button"
                 onClick={() => setFeedbackOpen((o) => !o)}
-                className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
+                className="inline-flex items-center gap-1 font-semibold"
+                style={{ color: "var(--ob-muted)" }}
               >
                 <MessageSquare className="h-3.5 w-3.5" strokeWidth={1.6} />
-                Feedback
+                Report
               </button>
             </div>
           </div>
 
           {feedbackOpen && (
-            <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-3.5">
+            <div
+              className="rounded-2xl p-3.5"
+              style={{
+                backgroundColor: "var(--ob-card)",
+                border: "1px solid var(--ob-border)",
+              }}
+            >
               <textarea
                 value={feedbackDrafts[currentQ.id] || ""}
                 onChange={(e) => {
@@ -450,10 +462,15 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
                 rows={2}
                 maxLength={1000}
                 placeholder="Report an issue with this question"
-                className="w-full rounded-xl border border-slate-900/10 bg-[#f7f8fa] p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:bg-white focus:outline-none"
+                className="w-full rounded-xl p-2.5 text-xs focus:outline-none"
+                style={{
+                  backgroundColor: "var(--ob-soft)",
+                  border: "1px solid var(--ob-border)",
+                  color: "var(--ob-text)",
+                }}
               />
               <div className="mt-2 flex items-center justify-between">
-                <span className="text-[11px] tabular-nums text-slate-500">
+                <span className="text-[11px] tabular-nums" style={{ color: "var(--ob-muted)" }}>
                   {feedbackStatus[currentQ.id] === "success"
                     ? "Feedback sent"
                     : feedbackStatus[currentQ.id] === "error"
@@ -467,7 +484,11 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
                     !!feedbackSending[currentQ.id]
                   }
                   onClick={() => handleSubmitFeedback(currentQ.id)}
-                  className="rounded-xl bg-slate-700 px-3.5 py-1.5 text-xs font-medium text-white disabled:opacity-40"
+                  className="tap-btn rounded-full px-3.5 py-1.5 text-xs font-bold disabled:opacity-40"
+                  style={{
+                    backgroundColor: "var(--ob-pill)",
+                    color: "var(--ob-pill-fg)",
+                  }}
                 >
                   {feedbackSending[currentQ.id] ? "Sending..." : "Send"}
                 </button>
@@ -476,17 +497,17 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
           )}
         </div>
 
-        <div className="space-y-2.5 pt-3" style={{ borderTop: "1px solid var(--s8-border)" }}>
+        <div className="space-y-2 pt-3" style={{ borderTop: "1px solid var(--ob-border)" }}>
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
               disabled={currentIndex === 0}
-              className="tap-btn flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl text-xs font-semibold disabled:opacity-40"
+              className="tap-btn flex min-h-[46px] items-center justify-center gap-1.5 rounded-full text-xs font-bold disabled:opacity-40"
               style={{
-                backgroundColor: "var(--s8-surface)",
-                color: "var(--s8-text)",
-                border: "1px solid var(--s8-border)",
+                backgroundColor: "var(--ob-soft)",
+                color: "var(--ob-text)",
+                border: "1px solid var(--ob-border)",
               }}
             >
               <ArrowLeft className="h-4 w-4" strokeWidth={1.8} />
@@ -499,10 +520,10 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
                 if (currentIndex < total - 1) setCurrentIndex((i) => i + 1);
                 else setShowConfirmModal(true);
               }}
-              className="tap-btn flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl text-xs font-bold"
+              className="tap-btn flex min-h-[46px] items-center justify-center gap-1.5 rounded-full text-xs font-extrabold"
               style={{
-                backgroundColor: "var(--s8-primary)",
-                color: "var(--s8-primary-fg)",
+                backgroundColor: "var(--ob-pill)",
+                color: "var(--ob-pill-fg)",
               }}
             >
               {currentIndex < total - 1 ? (
@@ -523,11 +544,11 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
             type="button"
             onClick={() => setShowConfirmModal(true)}
             disabled={submitting}
-            className="tap-btn flex h-11 w-full items-center justify-center rounded-2xl text-xs font-bold tabular-nums"
+            className="tap-btn flex min-h-[42px] w-full items-center justify-center rounded-full text-xs font-bold tabular-nums"
             style={{
-              backgroundColor: "var(--s8-sage-soft)",
-              color: "var(--s8-sage)",
-              border: "1px solid var(--s8-sage-border)",
+              backgroundColor: "var(--ob-card)",
+              color: "var(--ob-text)",
+              border: "1px solid var(--ob-border)",
             }}
           >
             Submit quiz ({answeredCount}/{total})

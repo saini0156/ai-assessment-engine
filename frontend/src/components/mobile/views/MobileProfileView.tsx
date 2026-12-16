@@ -322,10 +322,10 @@ export function MobileProfileView() {
                   />
                 ) : (
                   <span
-                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-base font-extrabold"
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-base font-extrabold"
                     style={{
-                      backgroundColor: "var(--s8-primary)",
-                      color: "var(--s8-primary-fg)",
+                      backgroundColor: "var(--ob-pill)",
+                      color: "var(--ob-pill-fg)",
                     }}
                   >
                     {user.name.charAt(0).toUpperCase()}
@@ -335,7 +335,8 @@ export function MobileProfileView() {
                   <p className="truncate text-sm font-bold">
                     {user.name}
                   </p>
-                  <p className="truncate text-xs" style={{ color: "var(--s8-muted)" }}>
+                  <p className="truncate text-xs" style={{ color: "var(--ob-muted)" }}>
+                    {insights ? `${insights.total_xp.toLocaleString()} XP · ` : ""}
                     {user.email}
                   </p>
                 </div>
@@ -343,13 +344,23 @@ export function MobileProfileView() {
 
               <div className="flex shrink-0 items-center gap-1.5">
                 <Link
+                  href="/plans"
+                  className="tap-btn inline-flex min-h-[38px] items-center rounded-full px-3 text-xs font-extrabold"
+                  style={{
+                    backgroundColor: "var(--ob-pill)",
+                    color: "var(--ob-pill-fg)",
+                  }}
+                >
+                  Go Pro
+                </Link>
+                <Link
                   href="/profile"
                   aria-label="Edit profile"
-                  className="tap-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
+                  className="tap-btn inline-flex min-h-[38px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold"
                   style={{
-                    backgroundColor: "var(--s8-elevated)",
-                    color: "var(--s8-text)",
-                    border: "1px solid var(--s8-border)",
+                    backgroundColor: "var(--ob-soft)",
+                    color: "var(--ob-text)",
+                    border: "1px solid var(--ob-border)",
                   }}
                 >
                   <Pencil className="h-3.5 w-3.5" strokeWidth={1.6} />
@@ -358,14 +369,14 @@ export function MobileProfileView() {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="tap-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
+                  aria-label="Log out"
+                  className="tap-btn inline-flex min-h-[38px] items-center justify-center rounded-full px-2.5 text-xs font-semibold"
                   style={{
-                    backgroundColor: "var(--s8-danger-soft)",
-                    color: "var(--s8-danger)",
+                    backgroundColor: "var(--ob-danger-soft)",
+                    color: "var(--ob-danger)",
                   }}
                 >
                   <LogOut className="h-3.5 w-3.5" strokeWidth={1.6} />
-                  Log out
                 </button>
               </div>
             </div>

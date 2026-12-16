@@ -141,11 +141,11 @@ export function MobileSignupView() {
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Full name"
                 autoComplete="name"
-                className="h-11 w-full rounded-2xl pl-10 pr-4 text-sm focus:outline-none"
+                className="h-11 w-full rounded-full pl-10 pr-4 text-sm focus:outline-none"
                 style={{
-                  backgroundColor: "var(--s8-elevated)",
-                  border: "1px solid var(--s8-border)",
-                  color: "var(--s8-text)",
+                  backgroundColor: "var(--ob-soft)",
+                  border: "1px solid var(--ob-border)",
+                  color: "var(--ob-text)",
                 }}
               />
             </div>
@@ -153,7 +153,7 @@ export function MobileSignupView() {
             <div className="relative">
               <Mail
                 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
-                style={{ color: "var(--s8-muted)" }}
+                style={{ color: "var(--ob-muted)" }}
                 strokeWidth={1.6}
               />
               <input
@@ -163,11 +163,11 @@ export function MobileSignupView() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Email address"
                 autoComplete="email"
-                className="h-11 w-full rounded-2xl pl-10 pr-4 text-sm focus:outline-none"
+                className="h-11 w-full rounded-full pl-10 pr-4 text-sm focus:outline-none"
                 style={{
-                  backgroundColor: "var(--s8-elevated)",
-                  border: "1px solid var(--s8-border)",
-                  color: "var(--s8-text)",
+                  backgroundColor: "var(--ob-soft)",
+                  border: "1px solid var(--ob-border)",
+                  color: "var(--ob-text)",
                 }}
               />
             </div>
@@ -175,7 +175,7 @@ export function MobileSignupView() {
             <div className="relative">
               <Lock
                 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
-                style={{ color: "var(--s8-muted)" }}
+                style={{ color: "var(--ob-muted)" }}
                 strokeWidth={1.6}
               />
               <input
@@ -186,11 +186,11 @@ export function MobileSignupView() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password (12+ chars, A-z, 0-9, !@#)"
                 autoComplete="new-password"
-                className="h-11 w-full rounded-2xl pl-10 pr-11 text-sm focus:outline-none"
+                className="h-11 w-full rounded-full pl-10 pr-11 text-sm focus:outline-none"
                 style={{
-                  backgroundColor: "var(--s8-elevated)",
-                  border: "1px solid var(--s8-border)",
-                  color: "var(--s8-text)",
+                  backgroundColor: "var(--ob-soft)",
+                  border: "1px solid var(--ob-border)",
+                  color: "var(--ob-text)",
                 }}
               />
               <button
@@ -198,7 +198,7 @@ export function MobileSignupView() {
                 onClick={() => setShowPw((s) => !s)}
                 aria-label={showPw ? "Hide password" : "Show password"}
                 className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center"
-                style={{ color: "var(--s8-muted)" }}
+                style={{ color: "var(--ob-muted)" }}
               >
                 {showPw ? (
                   <EyeOff className="h-4 w-4" strokeWidth={1.6} />
@@ -211,7 +211,7 @@ export function MobileSignupView() {
             <div className="relative">
               <Lock
                 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
-                style={{ color: "var(--s8-muted)" }}
+                style={{ color: "var(--ob-muted)" }}
                 strokeWidth={1.6}
               />
               <input
@@ -221,11 +221,11 @@ export function MobileSignupView() {
                 onChange={(e) => setConfirm(e.target.value)}
                 placeholder="Confirm password"
                 autoComplete="new-password"
-                className="h-11 w-full rounded-2xl pl-10 pr-11 text-sm focus:outline-none"
+                className="h-11 w-full rounded-full pl-10 pr-11 text-sm focus:outline-none"
                 style={{
-                  backgroundColor: "var(--s8-elevated)",
-                  border: "1px solid var(--s8-border)",
-                  color: "var(--s8-text)",
+                  backgroundColor: "var(--ob-soft)",
+                  border: "1px solid var(--ob-border)",
+                  color: "var(--ob-text)",
                 }}
               />
               <button
@@ -259,10 +259,10 @@ export function MobileSignupView() {
             <button
               type="submit"
               disabled={loading}
-              className="tap-btn flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-sm font-bold disabled:opacity-60"
+              className="tap-btn flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-extrabold disabled:opacity-60"
               style={{
-                backgroundColor: "var(--s8-primary)",
-                color: "var(--s8-primary-fg)",
+                backgroundColor: "var(--ob-pill)",
+                color: "var(--ob-pill-fg)",
               }}
             >
               {loading ? (

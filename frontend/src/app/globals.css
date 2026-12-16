@@ -266,48 +266,94 @@ html.dark :is(.hover\:bg-red-50, .hover\:bg-rose-50):not([class*="dark:hover:bg-
 }
 
 /* =========================================================================
-   Theme 08: Sage & Charcoal Tokens & Tactile Animations (Mobile & Admin)
+   Obsidian Dark (#11100F) & Ivory Light (#F6F4F0) Mobile Design System
+   (Also aliases --s8-* variables so every mobile surface stays unified)
    ========================================================================= */
 :root {
-  --s8-bg: #F7F8F6;
-  --s8-surface: #FFFFFF;
-  --s8-elevated: #EDF1EE;
-  --s8-border: #E1E5DF;
-  --s8-text: #1A2320;
-  --s8-muted: #5C6B64;
-  --s8-primary: #2F3E46;
-  --s8-primary-fg: #FFFFFF;
-  --s8-sage: #52796F;
-  --s8-sage-soft: rgba(82, 121, 111, 0.12);
-  --s8-sage-border: rgba(82, 121, 111, 0.28);
-  --s8-ok: #16A34A;
-  --s8-ok-soft: rgba(22, 163, 74, 0.12);
-  --s8-warn: #D97706;
-  --s8-warn-soft: rgba(217, 119, 6, 0.12);
-  --s8-danger: #DC2626;
-  --s8-danger-soft: rgba(220, 38, 38, 0.10);
-  --s8-dock: rgba(255, 255, 255, 0.94);
+  --ob-bg: #F6F4F0;
+  --ob-card: #FFFFFF;
+  --ob-soft: #ECE8E1;
+  --ob-border: rgba(24, 22, 20, 0.11);
+  --ob-border-hi: rgba(24, 22, 20, 0.60);
+  --ob-text: #151412;
+  --ob-muted: #6E6862;
+  --ob-pill: #181614;
+  --ob-pill-fg: #FFFFFF;
+  --ob-ok: #16A34A;
+  --ob-ok-soft: rgba(22, 163, 74, 0.14);
+  --ob-warn: #D97706;
+  --ob-warn-soft: rgba(217, 119, 6, 0.14);
+  --ob-danger: #DC2626;
+  --ob-danger-soft: rgba(220, 38, 38, 0.12);
+  --ob-dock: rgba(255, 255, 255, 0.94);
+
+  --s8-bg: var(--ob-bg);
+  --s8-surface: var(--ob-card);
+  --s8-elevated: var(--ob-soft);
+  --s8-border: var(--ob-border);
+  --s8-text: var(--ob-text);
+  --s8-muted: var(--ob-muted);
+  --s8-primary: var(--ob-pill);
+  --s8-primary-fg: var(--ob-pill-fg);
+  --s8-sage: var(--ob-ok);
+  --s8-sage-soft: var(--ob-ok-soft);
+  --s8-sage-border: var(--ob-border-hi);
+  --s8-ok: var(--ob-ok);
+  --s8-ok-soft: var(--ob-ok-soft);
+  --s8-warn: var(--ob-warn);
+  --s8-warn-soft: var(--ob-warn-soft);
+  --s8-danger: var(--ob-danger);
+  --s8-danger-soft: var(--ob-danger-soft);
+  --s8-dock: var(--ob-dock);
 }
 
 html.dark {
-  --s8-bg: #090D16;
-  --s8-surface: #111827;
-  --s8-elevated: #1A2234;
-  --s8-border: #25324B;
-  --s8-text: #F8FAFC;
-  --s8-muted: #94A3B8;
-  --s8-primary: #34D399;
-  --s8-primary-fg: #032219;
-  --s8-sage: #5EEAD4;
-  --s8-sage-soft: rgba(94, 234, 212, 0.12);
-  --s8-sage-border: rgba(94, 234, 212, 0.28);
-  --s8-ok: #4ADE80;
-  --s8-ok-soft: rgba(74, 222, 128, 0.16);
-  --s8-warn: #FBBF24;
-  --s8-warn-soft: rgba(251, 191, 36, 0.16);
-  --s8-danger: #F87171;
-  --s8-danger-soft: rgba(248, 113, 113, 0.16);
-  --s8-dock: rgba(17, 24, 39, 0.94);
+  --ob-bg: #11100F;
+  --ob-card: #24211F;
+  --ob-soft: #1C1917;
+  --ob-border: rgba(255, 255, 255, 0.14);
+  --ob-border-hi: rgba(255, 255, 255, 0.65);
+  --ob-text: #FFFFFF;
+  --ob-muted: #A8A29E;
+  --ob-pill: #FFFFFF;
+  --ob-pill-fg: #121110;
+  --ob-ok: #4ADE80;
+  --ob-ok-soft: rgba(74, 222, 128, 0.18);
+  --ob-warn: #FBBF24;
+  --ob-warn-soft: rgba(251, 191, 36, 0.16);
+  --ob-danger: #F87171;
+  --ob-danger-soft: rgba(248, 113, 113, 0.16);
+  --ob-dock: rgba(24, 22, 20, 0.94);
+
+  --s8-bg: var(--ob-bg);
+  --s8-surface: var(--ob-card);
+  --s8-elevated: var(--ob-soft);
+  --s8-border: var(--ob-border);
+  --s8-text: var(--ob-text);
+  --s8-muted: var(--ob-muted);
+  --s8-primary: var(--ob-pill);
+  --s8-primary-fg: var(--ob-pill-fg);
+  --s8-sage: var(--ob-ok);
+  --s8-sage-soft: var(--ob-ok-soft);
+  --s8-sage-border: var(--ob-border-hi);
+  --s8-ok: var(--ob-ok);
+  --s8-ok-soft: var(--ob-ok-soft);
+  --s8-warn: var(--ob-warn);
+  --s8-warn-soft: var(--ob-warn-soft);
+  --s8-danger: var(--ob-danger);
+  --s8-danger-soft: var(--ob-danger-soft);
+  --s8-dock: var(--ob-dock);
+}
+
+@media (max-width: 639px) {
+  body {
+    background-color: var(--ob-bg);
+    color: var(--ob-text);
+  }
+  html.dark body {
+    background-color: #11100F;
+    color: #FFFFFF;
+  }
 }
 
 .tap-btn {

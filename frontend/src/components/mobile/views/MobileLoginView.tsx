@@ -123,11 +123,11 @@ export function MobileLoginView() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Email address"
                 autoComplete="email"
-                className="h-12 w-full rounded-2xl pl-10 pr-4 text-sm focus:outline-none"
+                className="h-12 w-full rounded-full pl-10 pr-4 text-sm focus:outline-none"
                 style={{
-                  backgroundColor: "var(--s8-elevated)",
-                  border: "1px solid var(--s8-border)",
-                  color: "var(--s8-text)",
+                  backgroundColor: "var(--ob-soft)",
+                  border: "1px solid var(--ob-border)",
+                  color: "var(--ob-text)",
                 }}
               />
             </div>
@@ -145,11 +145,11 @@ export function MobileLoginView() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password"
                 autoComplete="current-password"
-                className="h-12 w-full rounded-2xl pl-10 pr-11 text-sm focus:outline-none"
+                className="h-12 w-full rounded-full pl-10 pr-11 text-sm focus:outline-none"
                 style={{
-                  backgroundColor: "var(--s8-elevated)",
-                  border: "1px solid var(--s8-border)",
-                  color: "var(--s8-text)",
+                  backgroundColor: "var(--ob-soft)",
+                  border: "1px solid var(--ob-border)",
+                  color: "var(--ob-text)",
                 }}
               />
               <button
@@ -193,10 +193,10 @@ export function MobileLoginView() {
             <button
               type="submit"
               disabled={loading}
-              className="tap-btn flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-sm font-bold disabled:opacity-60"
+              className="tap-btn flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-extrabold disabled:opacity-60"
               style={{
-                backgroundColor: "var(--s8-primary)",
-                color: "var(--s8-primary-fg)",
+                backgroundColor: "var(--ob-pill)",
+                color: "var(--ob-pill-fg)",
               }}
             >
               {loading ? (

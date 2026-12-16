@@ -213,13 +213,19 @@ export default function FeedbackPage() {
   return (
     <div className="mx-auto max-w-[1400px]">
       {/* Theme 08 Mobile View */}
-      <div className="space-y-3.5 md:hidden">
-        <div className="flex items-center justify-between">
+      <div className="space-y-3 md:hidden">
+        <div
+          className="anim-enter flex items-center justify-between gap-2 rounded-[22px] p-4"
+          style={{
+            backgroundColor: "var(--s8-surface)",
+            border: "1px solid var(--s8-border)",
+          }}
+        >
           <div>
-            <h1 className="text-lg font-extrabold tracking-tight" style={{ color: "var(--s8-text)" }}>
+            <h1 className="text-sm font-bold" style={{ color: "var(--s8-text)" }}>
               Feedback Queue
             </h1>
-            <p className="text-[11px]" style={{ color: "var(--s8-muted)" }}>
+            <p className="text-xs" style={{ color: "var(--s8-muted)" }}>
               {loading
                 ? "Loading reports..."
                 : `${pendingItems.length} Pending · ${resolvedItems.length} Resolved`}
@@ -231,7 +237,7 @@ export default function FeedbackPage() {
             aria-label="Refresh feedback"
             className="tap-btn flex h-9 w-9 items-center justify-center rounded-xl"
             style={{
-              backgroundColor: "var(--s8-surface)",
+              backgroundColor: "var(--s8-elevated)",
               border: "1px solid var(--s8-border)",
               color: "var(--s8-text)",
             }}
@@ -363,8 +369,8 @@ export default function FeedbackPage() {
                       className="shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold"
                       style={
                         resolved
-                          ? { backgroundColor: "var(--s8-sage-soft)", color: "var(--s8-sage)" }
-                          : { backgroundColor: "rgba(245, 158, 11, 0.14)", color: "#D97706" }
+                          ? { backgroundColor: "var(--s8-ok-soft)", color: "var(--s8-ok)" }
+                          : { backgroundColor: "var(--s8-warn-soft)", color: "var(--s8-warn)" }
                       }
                     >
                       {resolved ? "Resolved" : "Pending"}

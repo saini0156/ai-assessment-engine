@@ -21,10 +21,8 @@ import { apiClient, ApiError } from "@/lib/api";
 import { getSession, saveSession } from "@/lib/session";
 import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
 import type { TutorLanguage, QuizConfigResponse } from "@/types";
-import {
-  MobileBottomNav,
-  MobileTopBar,
-} from "@/components/mobile/MobileShell";
+import { MobileBottomNav } from "@/components/mobile/MobileShell";
+import { LanguageFlag, SubjAstroArt, SubjNotesArt } from "@/components/mobile/ObsidianArt";
 import { MobileDropdown } from "@/components/mobile/MobileDropdown";
 
 const LEVELS = ["Easy", "Medium", "Hard"];
@@ -277,24 +275,52 @@ function MobileQuizBuilderInner() {
   if (generating) {
     return (
       <div className="flex flex-1 flex-col">
-        <MobileTopBar title="Quiz builder" backHref="/" />
+        <div className="flex items-center justify-between px-4 pt-3 pb-1">
+          <Link
+            href="/"
+            aria-label="Back to Home"
+            className="tap-btn flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold"
+            style={{
+              backgroundColor: "var(--ob-soft)",
+              color: "var(--ob-text)",
+            }}
+          >
+            ←
+          </Link>
+          <span className="text-xs font-bold" style={{ color: "var(--ob-muted)" }}>
+            Building quiz
+          </span>
+          <div className="w-9" />
+        </div>
         <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-slate-900/[0.08] bg-white shadow-sm">
-            <Loader2 className="h-7 w-7 animate-spin text-slate-700" strokeWidth={1.75} />
+          <div
+            className="flex h-16 w-16 items-center justify-center rounded-2xl shadow-sm"
+            style={{
+              backgroundColor: "var(--ob-card)",
+              border: "1px solid var(--ob-border)",
+              color: "var(--ob-text)",
+            }}
+          >
+            <Loader2 className="h-7 w-7 animate-spin" strokeWidth={1.75} />
           </div>
 
-          <h2 className="mt-5 text-lg font-semibold text-slate-900">Building your quiz</h2>
-          <p className="mt-1 max-w-xs text-xs tabular-nums text-slate-600">
+          <h2 className="mt-5 text-lg font-bold">Building your quiz</h2>
+          <p className="mt-1 max-w-xs text-xs tabular-nums" style={{ color: "var(--ob-muted)" }}>
             {selectedEntry?.displayName || subject} ·{" "}
             {topicDetails.find((d) => d.name === topic)?.displayName || topic} ·{" "}
             {count} {difficulty} questions
           </p>
 
-          <div className="mt-7 w-full max-w-xs space-y-2.5 rounded-2xl border border-slate-900/[0.08] bg-white p-4">
-            <div className="h-3 w-3/4 rounded bg-slate-200" />
-            <div className="h-2.5 w-full rounded bg-slate-100" />
-            <div className="h-2.5 w-5/6 rounded bg-slate-100" />
-            <div className="h-2.5 w-2/3 rounded bg-slate-100" />
+          <div
+            className="mt-7 w-full max-w-xs space-y-2.5 rounded-[22px] p-4"
+            style={{
+              backgroundColor: "var(--ob-card)",
+              border: "1px solid var(--ob-border)",
+            }}
+          >
+            <div className="h-3 w-3/4 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
+            <div className="h-2.5 w-full animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
+            <div className="h-2.5 w-5/6 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
           </div>
         </div>
         <MobileBottomNav />
@@ -418,95 +444,252 @@ function MobileQuizBuilderInner() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <MobileTopBar
-        title={`Quiz Builder · ${shortLangTag(activeLanguage)}`}
-        backHref="/"
-        rightSlot={languageButton}
-      />
-
-      <div className="flex flex-1 flex-col gap-3 p-4 pb-6">
-        <form
-          onSubmit={handleStartQuiz}
-          className="anim-enter flex flex-1 flex-col rounded-[24px] p-4"
+      {/* Obsidian Top Header */}
+      <div className="flex items-center justify-between px-4 pt-3 pb-1">
+        <Link
+          href="/"
+          aria-label="Back to Home"
+          className="tap-btn flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold"
           style={{
-            backgroundColor: "var(--s8-surface)",
-            border: "1px solid var(--s8-border)",
+            backgroundColor: "var(--ob-soft)",
+            color: "var(--ob-text)",
           }}
         >
-          <div className="flex flex-col gap-4">
-            {subjectsError && (
-              <div
-                role="alert"
-                className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-900"
-              >
-                <span>{subjectsError}</span>
-                <button
-                  type="button"
-                  onClick={() => setSubjectsAttempt((n) => n + 1)}
-                  className="min-h-[36px] shrink-0 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900"
-                >
-                  Retry
-                </button>
-              </div>
-            )}
+          ←
+        </Link>
+        <span className="text-xs font-bold" style={{ color: "var(--ob-muted)" }}>
+          Quiz Builder · {shortLangTag(activeLanguage)}
+        </span>
+        <button
+          type="button"
+          onClick={() => setShowLanguagePicker((open) => !open)}
+          aria-label="Select quiz language"
+          className="tap-btn flex h-9 items-center gap-1.5 rounded-full px-2.5 text-xs font-bold"
+          style={{
+            backgroundColor: "var(--ob-card)",
+            border: "1px solid var(--ob-border)",
+            color: "var(--ob-text)",
+          }}
+        >
+          <LanguageFlag code={activeLanguage} />
+          <span>{shortLangTag(activeLanguage)}</span>
+        </button>
+      </div>
 
-            {useCustomLanguage && (
-              <div>
-                <label htmlFor="m-language" className="block text-xs font-semibold text-slate-700">
-                  Custom language name
-                </label>
-                <input
-                  id="m-language"
-                  type="text"
-                  value={customLanguage}
-                  onChange={(e) => {
+      {showLanguagePicker &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-[1px]"
+              onClick={() => setShowLanguagePicker(false)}
+              aria-hidden="true"
+            />
+            <ul
+              role="listbox"
+              aria-label="Select language"
+              style={{
+                top: 64,
+                right: 16,
+                backgroundColor: "var(--ob-card)",
+                border: "1px solid var(--ob-border)",
+                color: "var(--ob-text)",
+              }}
+              className="fixed z-[70] max-h-64 w-56 overflow-y-auto rounded-2xl py-1.5 shadow-2xl"
+            >
+              {languageOptions.map((o) => (
+                <li
+                  key={o.value}
+                  role="option"
+                  aria-selected={selectedLang === o.value}
+                  onClick={() => {
                     userChangedLang.current = true;
-                    setCustomLanguage(e.target.value);
+                    if (o.value === CUSTOM_LANGUAGE) {
+                      setUseCustomLanguage(true);
+                    } else {
+                      setUseCustomLanguage(false);
+                      setLanguage(o.value);
+                    }
+                    setShowLanguagePicker(false);
                   }}
-                  maxLength={40}
-                  placeholder="e.g. Dutch, Turkish"
-                  className="mt-2 h-12 w-full rounded-xl border border-slate-900/10 bg-[#f7f8fa] px-3 text-xs text-slate-900 focus:border-slate-700 focus:outline-none"
-                />
-              </div>
-            )}
-
-            <div>
-              <div className="flex items-center justify-between">
-                <label htmlFor="m-subject" className="block text-xs font-semibold text-slate-700">
-                  Subject
-                </label>
-                {selectedEntry?.isPrivate && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
-                    🔒 My Private Notes
-                  </span>
-                )}
-              </div>
-              <div className="mt-2">
-                <MobileDropdown
-                  id="m-subject"
-                  icon={<BookOpen className="h-4 w-4" strokeWidth={1.6} />}
-                  value={subject}
-                  options={entries.map((e) => ({
-                    value: e.name,
-                    label: e.isPrivate ? `🔒 ${e.displayName}` : e.displayName,
-                  }))}
-                  onChange={handleSubjectChange}
-                  disabled={loadingSubjects || entries.length === 0}
-                  placeholder={
-                    loadingSubjects
-                      ? "Loading subjects..."
-                      : entries.length === 0
-                        ? "No subjects available"
-                        : "Select subject"
+                  className="flex cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-semibold"
+                  style={
+                    selectedLang === o.value
+                      ? { backgroundColor: "var(--ob-soft)" }
+                      : undefined
                   }
-                  triggerClassName="h-12"
-                />
-              </div>
+                >
+                  <span className="truncate">{o.label}</span>
+                  {selectedLang === o.value && <Check className="h-4 w-4 shrink-0" />}
+                </li>
+              ))}
+            </ul>
+          </>,
+          document.body
+        )}
+
+      <div className="flex flex-1 flex-col gap-4 p-4 pb-6">
+        <form onSubmit={handleStartQuiz} className="anim-enter flex flex-1 flex-col gap-4">
+          {subjectsError && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 rounded-2xl p-3 text-xs font-medium"
+              style={{
+                backgroundColor: "var(--ob-warn-soft)",
+                color: "var(--ob-warn)",
+              }}
+            >
+              <span>{subjectsError}</span>
+              <button
+                type="button"
+                onClick={() => setSubjectsAttempt((n) => n + 1)}
+                className="min-h-[36px] shrink-0 rounded-full px-3 text-xs font-bold"
+                style={{
+                  backgroundColor: "var(--ob-pill)",
+                  color: "var(--ob-pill-fg)",
+                }}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {/* Choose subjects to learn: tappable artwork cards */}
+          <div className="space-y-2.5">
+            <h1 className="text-xl font-bold leading-tight">
+              Choose subjects to learn:
+            </h1>
+
+            <div className="space-y-2">
+              {entries.slice(0, 6).map((e) => {
+                const on = e.name === subject;
+                return (
+                  <button
+                    key={e.name}
+                    type="button"
+                    onClick={() => handleSubjectChange(e.name)}
+                    className="tap-btn relative flex w-full items-center justify-between overflow-hidden rounded-[22px] p-3.5 text-left"
+                    style={{
+                      backgroundColor: "var(--ob-card)",
+                      border: on
+                        ? "1.5px solid var(--ob-border-hi)"
+                        : "1px solid var(--ob-border)",
+                    }}
+                  >
+                    <div className="z-10 min-w-0 pr-2 space-y-1">
+                      <div className="truncate text-sm font-bold">
+                        {e.isPrivate ? `🔒 ${e.displayName}` : e.displayName}
+                      </div>
+                      <div className="text-xs" style={{ color: "var(--ob-muted)" }}>
+                        {e.isPrivate
+                          ? "Private PDF Notes"
+                          : `Official Syllabus · ${e.topics.length} Topics`}
+                      </div>
+                    </div>
+                    <div className="-mr-2">
+                      {e.isPrivate ? <SubjNotesArt size={78} /> : <SubjAstroArt size={78} />}
+                    </div>
+                    <span
+                      className="absolute bottom-3 right-3 flex h-7 w-7 items-center justify-center rounded-full text-xs font-black"
+                      style={
+                        on
+                          ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                          : { backgroundColor: "var(--ob-soft)", color: "var(--ob-text)" }
+                      }
+                    >
+                      {on ? "✓" : "+"}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
+            {entries.length > 6 && (
+              <MobileDropdown
+                id="m-subject"
+                icon={<BookOpen className="h-4 w-4" strokeWidth={1.6} />}
+                value={subject}
+                options={entries.map((e) => ({
+                  value: e.name,
+                  label: e.isPrivate ? `🔒 ${e.displayName}` : e.displayName,
+                }))}
+                onChange={handleSubjectChange}
+                disabled={loadingSubjects || entries.length === 0}
+                placeholder="All subjects…"
+                triggerClassName="h-12"
+              />
+            )}
+          </div>
+
+          {/* Language Picker Rows (English / Hindi / Hinglish with circular flags) */}
+          <div className="space-y-2.5">
+            <h2 className="text-base font-bold leading-tight">
+              Language &amp; Session Setup
+            </h2>
+
+            <div className="space-y-2">
+              {languageOptions
+                .filter((l) => l.value !== CUSTOM_LANGUAGE && l.value !== "Auto")
+                .slice(0, 4)
+                .map((l) => {
+                  const on = selectedLang === l.value;
+                  return (
+                    <button
+                      key={l.value}
+                      type="button"
+                      onClick={() => {
+                        userChangedLang.current = true;
+                        setUseCustomLanguage(false);
+                        setLanguage(l.value);
+                      }}
+                      className="tap-btn flex min-h-[46px] w-full items-center justify-between rounded-full pl-4 pr-2.5 text-xs font-semibold"
+                      style={{
+                        backgroundColor: "var(--ob-card)",
+                        border: on
+                          ? "1.5px solid var(--ob-border-hi)"
+                          : "1px solid var(--ob-border)",
+                      }}
+                    >
+                      <span>{l.label}</span>
+                      <LanguageFlag code={l.value} />
+                    </button>
+                  );
+                })}
+            </div>
+
+            {useCustomLanguage && (
+              <input
+                id="m-language"
+                type="text"
+                value={customLanguage}
+                onChange={(e) => {
+                  userChangedLang.current = true;
+                  setCustomLanguage(e.target.value);
+                }}
+                maxLength={40}
+                placeholder="Custom language (e.g. Marathi, Tamil)"
+                className="h-11 w-full rounded-full px-4 text-xs focus:outline-none"
+                style={{
+                  backgroundColor: "var(--ob-soft)",
+                  border: "1px solid var(--ob-border)",
+                  color: "var(--ob-text)",
+                }}
+              />
+            )}
+          </div>
+
+          {/* Topic & Session Setup Card */}
+          <div
+            className="space-y-3 rounded-[24px] p-4"
+            style={{
+              backgroundColor: "var(--ob-card)",
+              border: "1px solid var(--ob-border)",
+            }}
+          >
             <div>
-              <label htmlFor="m-topic" className="block text-xs font-semibold text-slate-700">Topic</label>
-              <div className="mt-2">
+              <label htmlFor="m-topic" className="block text-xs font-bold" style={{ color: "var(--ob-muted)" }}>
+                Topic
+              </label>
+              <div className="mt-1.5">
                 <MobileDropdown
                   id="m-topic"
                   icon={<Layers className="h-4 w-4" strokeWidth={1.6} />}
@@ -524,54 +707,63 @@ function MobileQuizBuilderInner() {
                   }}
                   disabled={loadingSubjects || topicDetails.length === 0}
                   placeholder="No topics available"
-                  triggerClassName="h-12"
+                  triggerClassName="h-11"
                 />
               </div>
             </div>
 
-            <div>
-              <span className="block text-xs font-semibold text-slate-700">Preparation mode</span>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsFullSyllabus(false);
-                    if (topic === "Full Syllabus") {
-                      setTopic(topicDetails[0]?.name ?? "");
-                    }
-                  }}
-                  aria-pressed={!isFullSyllabus}
-                  className={choiceClass(!isFullSyllabus)}
-                  style={choiceStyle(!isFullSyllabus)}
-                >
-                  Topic
-                </button>
-                <button
-                  type="button"
-                  disabled={topicDetails.length === 0}
-                  onClick={() => {
-                    setIsFullSyllabus(true);
-                    setTopic("Full Syllabus");
-                  }}
-                  aria-pressed={isFullSyllabus}
-                  className={`${choiceClass(isFullSyllabus)} disabled:opacity-40`}
-                  style={choiceStyle(isFullSyllabus)}
-                >
-                  Full Syllabus
-                </button>
-              </div>
+            {/* Topic vs Full Syllabus rounded pills */}
+            <div className="grid grid-cols-2 gap-1.5 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsFullSyllabus(false);
+                  if (topic === "Full Syllabus") {
+                    setTopic(topicDetails[0]?.name ?? "");
+                  }
+                }}
+                aria-pressed={!isFullSyllabus}
+                className="tap-btn min-h-[38px] rounded-full font-bold"
+                style={
+                  !isFullSyllabus
+                    ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                    : { backgroundColor: "var(--ob-soft)", color: "var(--ob-muted)" }
+                }
+              >
+                Topic
+              </button>
+              <button
+                type="button"
+                disabled={topicDetails.length === 0}
+                onClick={() => {
+                  setIsFullSyllabus(true);
+                  setTopic("Full Syllabus");
+                }}
+                aria-pressed={isFullSyllabus}
+                className="tap-btn min-h-[38px] rounded-full font-bold disabled:opacity-40"
+                style={
+                  isFullSyllabus
+                    ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                    : { backgroundColor: "var(--ob-soft)", color: "var(--ob-muted)" }
+                }
+              >
+                Full Syllabus
+              </button>
             </div>
 
+            {/* Count Presets */}
             <div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-700">Questions</span>
-                <span className="inline-flex items-center gap-1 text-[11px] tabular-nums text-slate-500">
+              <div className="mb-1.5 flex items-center justify-between text-xs">
+                <span className="font-bold" style={{ color: "var(--ob-muted)" }}>
+                  Questions
+                </span>
+                <span className="inline-flex items-center gap-1 tabular-nums" style={{ color: "var(--ob-muted)" }}>
                   <Clock className="h-3 w-3" strokeWidth={1.6} />
-                  {estMinutes} min limit (30s each)
+                  {estMinutes} min limit
                 </span>
               </div>
-              <div className="mt-2 grid grid-cols-3 gap-2.5">
-                {(quizConfig?.presets ?? [30, 45, 60]).map((num) => (
+              <div className="grid grid-cols-4 gap-1.5 text-xs">
+                {Array.from(new Set([10, ...(quizConfig?.presets ?? [30, 45, 60])])).map((num) => (
                   <button
                     key={num}
                     type="button"
@@ -580,39 +772,46 @@ function MobileQuizBuilderInner() {
                       if (aiQuestionCount > num) setAiQuestionCount(num);
                     }}
                     aria-pressed={count === num}
-                    className={choiceClass(count === num)}
-                    style={choiceStyle(count === num)}
+                    className="tap-btn min-h-[38px] rounded-full font-bold tabular-nums"
+                    style={
+                      count === num
+                        ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                        : { backgroundColor: "var(--ob-soft)", color: "var(--ob-muted)" }
+                    }
                   >
-                    {num}
+                    {num} Qs
                   </button>
                 ))}
               </div>
             </div>
 
-            <div>
-              <span className="block text-xs font-semibold text-slate-700">Difficulty</span>
-              <div className="mt-2 grid grid-cols-3 gap-2.5">
-                {LEVELS.map((lvl) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => setDifficulty(lvl)}
-                    aria-pressed={difficulty === lvl}
-                    className={choiceClass(difficulty === lvl)}
-                    style={choiceStyle(difficulty === lvl)}
-                  >
-                    {lvl}
-                  </button>
-                ))}
-              </div>
+            {/* Difficulty */}
+            <div className="grid grid-cols-3 gap-1.5 text-xs">
+              {LEVELS.map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => setDifficulty(lvl)}
+                  aria-pressed={difficulty === lvl}
+                  className="tap-btn min-h-[38px] rounded-full font-bold"
+                  style={
+                    difficulty === lvl
+                      ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                      : { backgroundColor: "var(--ob-soft)", color: "var(--ob-muted)" }
+                  }
+                >
+                  {lvl}
+                </button>
+              ))}
             </div>
 
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-700">Question source</span>
-                <span className="text-[11px] text-slate-400">{sourceNote}</span>
+            {/* Source */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]" style={{ color: "var(--ob-muted)" }}>
+                <span>Source</span>
+                <span>{sourceNote}</span>
               </div>
-              <div className="mt-2 grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-3 gap-1.5 text-xs">
                 {MODES.map((m) => (
                   <button
                     key={m.id}
@@ -623,8 +822,12 @@ function MobileQuizBuilderInner() {
                       else setShowAiOptionsModal(true);
                     }}
                     aria-pressed={mode === m.id}
-                    className={choiceClass(mode === m.id)}
-                    style={choiceStyle(mode === m.id)}
+                    className="tap-btn min-h-[38px] rounded-full font-bold"
+                    style={
+                      mode === m.id
+                        ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                        : { backgroundColor: "var(--ob-soft)", color: "var(--ob-muted)" }
+                    }
                   >
                     {m.label}
                   </button>
@@ -636,31 +839,41 @@ function MobileQuizBuilderInner() {
               <button
                 type="button"
                 onClick={() => setShowAiOptionsModal(true)}
-                className="flex w-full items-center gap-2 rounded-xl border border-slate-900/[0.08] bg-[#f7f8fa] px-3.5 py-2.5"
+                className="tap-btn flex w-full items-center gap-2 rounded-full px-3.5 py-2.5 text-xs font-semibold"
+                style={{
+                  backgroundColor: "var(--ob-soft)",
+                  border: "1px solid var(--ob-border)",
+                }}
               >
-                <Sparkles className="h-4 w-4 text-amber-600" strokeWidth={1.6} />
-                <span className="text-xs font-medium text-slate-800">Configure AI options</span>
-                <ChevronDown className="ml-auto h-3.5 w-3.5 text-slate-400" />
+                <Sparkles className="h-4 w-4 text-amber-500" strokeWidth={1.6} />
+                <span>Configure AI options</span>
+                <ChevronDown className="ml-auto h-3.5 w-3.5" style={{ color: "var(--ob-muted)" }} />
               </button>
             )}
-          </div>
 
-          <div className="mt-auto space-y-2.5 pt-5">
             {error && (
-              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs font-medium text-rose-700">
+              <div
+                role="alert"
+                className="rounded-2xl p-2.5 text-xs font-medium"
+                style={{
+                  backgroundColor: "var(--ob-danger-soft)",
+                  color: "var(--ob-danger)",
+                }}
+              >
                 {error}
               </div>
             )}
+
             <button
               type="submit"
               disabled={!subject || !topic || (useCustomLanguage && !customLanguage.trim())}
-              className="tap-btn flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-xs font-bold shadow-sm disabled:opacity-50"
+              className="tap-btn flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full text-xs font-extrabold disabled:opacity-50"
               style={{
-                backgroundColor: "var(--s8-primary)",
-                color: "var(--s8-primary-fg)",
+                backgroundColor: "var(--ob-pill)",
+                color: "var(--ob-pill-fg)",
               }}
             >
-              Start {count}-Q {shortLangTag(activeLanguage)} Quiz
+              Begin {count}-Q {shortLangTag(activeLanguage)} Quiz
               <ArrowRight className="h-4 w-4" strokeWidth={2} />
             </button>
           </div>

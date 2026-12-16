@@ -9,6 +9,7 @@ const MOBILE_APP_PREFIXES = [
   "/forgot-password",
   "/reset-password",
   "/profile",
+  "/plans",
   "/verify-email",
   "/quiz",
   "/notes",

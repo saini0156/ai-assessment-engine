@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   ChevronDown,
   ChevronUp,
@@ -8,9 +9,9 @@ import {
   Pause,
   Play,
   RefreshCw,
-  Volume2,
 } from "lucide-react";
 import { apiClient, ApiError } from "@/lib/api";
+import { AstroBannerArt } from "@/components/mobile/ObsidianArt";
 import type { PodcastDialogueLine, PodcastEpisodeResponse } from "@/types";
 
 const SPEEDS = [1, 1.25, 1.5] as const;
@@ -287,203 +288,185 @@ export function AudioPodcastPlayer({
     : "2-Host AI Podcast (Riya & Kabir)";
 
   return (
-    <div
-      className="anim-enter d-2 rounded-[24px] p-4 space-y-3"
-      style={{
-        backgroundColor: "var(--s8-sage-soft)",
-        color: "var(--s8-sage)",
-        border: "1px solid var(--s8-sage-border)",
-      }}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <svg className="shrink-0" width="54" height="54" viewBox="0 0 64 64" fill="none">
-          <circle cx="32" cy="32" r="28" fill="var(--s8-surface)" stroke="var(--s8-sage)" strokeWidth="1.6" />
-          <g className={playing ? "orbit-spin" : ""}>
-            <circle
-              cx="32"
-              cy="32"
-              r="20"
-              stroke="var(--s8-sage)"
-              strokeOpacity="0.35"
-              strokeWidth="1.4"
-              strokeDasharray="6 4"
-            />
-            <circle cx="32" cy="32" r="13" stroke="var(--s8-primary)" strokeOpacity="0.45" strokeWidth="1.2" />
-            <circle cx="48" cy="19" r="2.5" fill="var(--s8-sage)" />
-          </g>
-          <circle cx="32" cy="32" r="8" fill="var(--s8-primary)" />
-          <path d="M30 28.5l6 3.5-6 3.5v-7z" fill="var(--s8-primary-fg)" />
-        </svg>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 text-xs font-bold">
-            <Volume2 className="h-3.5 w-3.5 shrink-0" />
-            <span>AI Audio Podcast</span>
-          </div>
-          <div
-            className="truncate text-xs font-extrabold"
-            style={{ color: "var(--s8-text)" }}
-          >
-            {displayTitle}
-          </div>
-          <div className="truncate text-[11px] opacity-85">{subtitle}</div>
-        </div>
-
-        <button
-          type="button"
-          onClick={cycleSpeed}
-          className="tap-btn shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold"
-          style={{
-            backgroundColor: "var(--s8-surface)",
-            color: "var(--s8-text)",
-            border: "1px solid var(--s8-border)",
-          }}
-        >
-          {speed}x
-        </button>
-      </div>
-
-      {/* Language switch + Regenerate */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
-          className="inline-flex rounded-xl p-0.5 text-[11px] font-bold"
-          style={{
-            backgroundColor: "var(--s8-surface)",
-            border: "1px solid var(--s8-border)",
-          }}
-        >
-          {PODCAST_LANGUAGES.map((lang) => (
-            <button
-              key={lang}
-              type="button"
-              onClick={() => {
-                if (lang !== language) {
-                  stopAllPlayback();
-                  setLanguage(lang);
-                }
-              }}
-              className="tap-btn rounded-lg px-2.5 py-1 transition-colors"
-              style={
-                language === lang
-                  ? { backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }
-                  : { color: "var(--s8-muted)" }
-              }
-            >
-              {lang}
-            </button>
-          ))}
-        </div>
-
-        {episode && (
-          <button
-            type="button"
-            disabled={loadingAudio}
-            onClick={() => void loadAndPlay(true)}
-            className="tap-btn inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-bold disabled:opacity-50"
-            style={{
-              backgroundColor: "var(--s8-surface)",
-              color: "var(--s8-text)",
-              border: "1px solid var(--s8-border)",
-            }}
-          >
-            <RefreshCw className={`h-3 w-3 ${loadingAudio ? "animate-spin" : ""}`} />
-            Regenerate
-          </button>
-        )}
-      </div>
-
-      {errorMsg && (
-        <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-          {errorMsg}
-        </p>
-      )}
-
-      {/* Optional Focus Prompt for custom revision emphasis */}
-      <input
-        type="text"
-        maxLength={200}
-        value={focusPrompt}
-        onChange={(e) => setFocusPrompt(e.target.value)}
-        placeholder="Optional focus (e.g. formulas, definitions, traps)..."
-        className="w-full rounded-xl px-3 py-1.5 text-[11px] focus:outline-none"
+    <div className="space-y-4">
+      <div
+        className="anim-enter rounded-[24px] p-4 space-y-3.5"
         style={{
-          backgroundColor: "var(--s8-surface)",
-          color: "var(--s8-text)",
-          border: "1px solid var(--s8-border)",
+          backgroundColor: "var(--ob-card)",
+          border: "1px solid var(--ob-border)",
         }}
-      />
+      >
+        <AstroBannerArt className="h-32 w-full rounded-[18px]" />
 
-      {/* 20-bar animated equalizer */}
-      <div className="flex h-9 items-end justify-between gap-1 px-1">
-        {BAR_HEIGHTS.map((h, i) => {
-          const pctProgress = duration > 0 ? elapsed / duration : 0;
-          const activeBar = i / BAR_HEIGHTS.length <= pctProgress;
-          return (
-            <div
-              key={i}
-              className={`flex-1 rounded-full ${playing ? "eq-anim" : ""}`}
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-bold">{displayTitle}</div>
+            <div className="truncate text-xs" style={{ color: "var(--ob-muted)" }}>
+              {subtitle}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={cycleSpeed}
+              className="tap-btn rounded-full px-2.5 py-1 text-[11px] font-bold"
               style={{
-                height: `${h}%`,
-                animationDelay: `${(i % 6) * 0.12}s`,
-                backgroundColor:
-                  playing || activeBar ? "var(--s8-sage)" : "var(--s8-border)",
+                backgroundColor: "var(--ob-soft)",
+                color: "var(--ob-text)",
+                border: "1px solid var(--ob-border)",
               }}
-            />
-          );
-        })}
-      </div>
+            >
+              {speed}x
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadAndPlay(false)}
+              disabled={loadingAudio}
+              aria-label={playing ? "Pause podcast" : "Play podcast"}
+              className="tap-btn flex h-10 w-10 items-center justify-center rounded-full text-xs font-black disabled:opacity-60"
+              style={{
+                backgroundColor: "var(--ob-pill)",
+                color: "var(--ob-pill-fg)",
+              }}
+            >
+              {loadingAudio ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : playing ? (
+                <Pause className="h-4 w-4" />
+              ) : (
+                <Play className="h-4 w-4 ml-0.5" />
+              )}
+            </button>
+          </div>
+        </div>
 
-      <div className="flex items-center justify-between font-mono text-xs">
-        <span>{formatClock(elapsed)}</span>
-        <button
-          type="button"
-          onClick={() => void loadAndPlay(false)}
-          disabled={loadingAudio}
-          className="tap-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl px-6 font-sans text-xs font-bold disabled:opacity-60"
-          style={{
-            backgroundColor: "var(--s8-primary)",
-            color: "var(--s8-primary-fg)",
-          }}
-        >
-          {loadingAudio ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Preparing...
-            </>
-          ) : playing ? (
-            <>
-              <Pause className="h-3.5 w-3.5" />
-              Pause
-            </>
-          ) : (
-            <>
-              <Play className="h-3.5 w-3.5" />
-              Play
-            </>
+        {/* Equalizer */}
+        <div className="space-y-1.5">
+          <div className="flex h-7 items-end gap-1">
+            {BAR_HEIGHTS.map((h, i) => {
+              const pctProgress = duration > 0 ? elapsed / duration : 0;
+              const activeBar = i / BAR_HEIGHTS.length <= pctProgress;
+              return (
+                <div
+                  key={i}
+                  className={`flex-1 rounded-full ${playing ? "eq-anim" : ""}`}
+                  style={{
+                    height: `${h}%`,
+                    animationDelay: `${(i % 5) * 0.12}s`,
+                    backgroundColor:
+                      playing || activeBar ? "var(--ob-text)" : "var(--ob-border)",
+                  }}
+                />
+              );
+            })}
+          </div>
+          <div className="flex justify-between font-mono text-[10px]" style={{ color: "var(--ob-muted)" }}>
+            <span>{formatClock(elapsed)}</span>
+            <span>{formatClock(duration)}</span>
+          </div>
+        </div>
+
+        {/* Language switch + Regenerate */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            className="inline-flex rounded-full p-1 text-[11px] font-bold"
+            style={{ backgroundColor: "var(--ob-soft)" }}
+          >
+            {PODCAST_LANGUAGES.map((lang) => (
+              <button
+                key={lang}
+                type="button"
+                onClick={() => {
+                  if (lang !== language) {
+                    stopAllPlayback();
+                    setLanguage(lang);
+                  }
+                }}
+                className="tap-btn rounded-full px-2.5 py-1 transition-colors"
+                style={
+                  language === lang
+                    ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                    : { color: "var(--ob-muted)" }
+                }
+              >
+                {lang}
+              </button>
+            ))}
+          </div>
+
+          {episode && (
+            <button
+              type="button"
+              disabled={loadingAudio}
+              onClick={() => void loadAndPlay(true)}
+              className="tap-btn inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold disabled:opacity-50"
+              style={{
+                backgroundColor: "var(--ob-soft)",
+                color: "var(--ob-text)",
+                border: "1px solid var(--ob-border)",
+              }}
+            >
+              <RefreshCw className={`h-3 w-3 ${loadingAudio ? "animate-spin" : ""}`} />
+              Regenerate
+            </button>
           )}
-        </button>
-        <span>{formatClock(duration)}</span>
+        </div>
+
+        {errorMsg && (
+          <p className="text-[11px] font-semibold" style={{ color: "var(--ob-warn)" }}>
+            {errorMsg}
+          </p>
+        )}
+
+        <input
+          type="text"
+          maxLength={200}
+          value={focusPrompt}
+          onChange={(e) => setFocusPrompt(e.target.value)}
+          placeholder="Optional focus (e.g. formulas, definitions, traps)..."
+          className="w-full rounded-full px-3.5 py-2 text-[11px] focus:outline-none"
+          style={{
+            backgroundColor: "var(--ob-soft)",
+            color: "var(--ob-text)",
+            border: "1px solid var(--ob-border)",
+          }}
+        />
       </div>
 
-      {/* Key Takeaways & 2-Host Dialogue Preview */}
+      {/* PDF Concept Explanation & Upgrade Pro footer */}
       {episode && (episode.key_takeaways.length > 0 || episode.dialogue.length > 0) && (
         <div
-          className="space-y-2 rounded-2xl p-3"
+          className="space-y-2.5 rounded-[24px] p-4"
           style={{
-            backgroundColor: "var(--s8-surface)",
-            border: "1px solid var(--s8-border)",
-            color: "var(--s8-text)",
+            backgroundColor: "var(--ob-card)",
+            border: "1px solid var(--ob-border)",
           }}
         >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--ob-muted)" }}>
+              PDF Concept Explanation
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowScript((v) => !v)}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold"
+              style={{ color: "var(--ob-muted)" }}
+            >
+              {showScript ? "Collapse" : `All ${episode.dialogue.length} turns`}
+              {showScript ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+
           {episode.key_takeaways.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {episode.key_takeaways.slice(0, 4).map((t, idx) => (
                 <span
                   key={idx}
-                  className="rounded-lg px-2 py-0.5 text-[10px] font-semibold"
+                  className="rounded-full px-2.5 py-1 text-[10px] font-semibold"
                   style={{
-                    backgroundColor: "var(--s8-sage-soft)",
-                    color: "var(--s8-sage)",
+                    backgroundColor: "var(--ob-soft)",
+                    color: "var(--ob-text)",
                   }}
                 >
                   • {t}
@@ -493,49 +476,35 @@ export function AudioPodcastPlayer({
           )}
 
           {episode.dialogue.length > 0 && (
-            <div>
-              <button
-                type="button"
-                onClick={() => setShowScript((v) => !v)}
-                className="flex w-full items-center justify-between text-[11px] font-bold"
-                style={{ color: "var(--s8-muted)" }}
-              >
-                <span>2-Host Transcript ({episode.dialogue.length} turns)</span>
-                {showScript ? (
-                  <ChevronUp className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                )}
-              </button>
-
-              {showScript && (
-                <div className="mt-2 max-h-48 space-y-1.5 overflow-y-auto pr-1">
-                  {episode.dialogue.map((line, i) => (
-                    <div
-                      key={i}
-                      className="rounded-xl px-2.5 py-1.5 text-[11px] leading-relaxed"
-                      style={{
-                        backgroundColor:
-                          activeTurnIdx === i ? "var(--s8-sage-soft)" : "var(--s8-elevated)",
-                        border:
-                          activeTurnIdx === i
-                            ? "1px solid var(--s8-sage)"
-                            : "1px solid transparent",
-                      }}
-                    >
-                      <span
-                        className="mr-1.5 font-extrabold"
-                        style={{ color: "var(--s8-sage)" }}
-                      >
-                        {line.speaker}:
-                      </span>
-                      <span>{line.text}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
+            <div className={`space-y-1.5 ${showScript ? "max-h-56 overflow-y-auto pr-1" : ""}`}>
+              {(showScript ? episode.dialogue : episode.dialogue.slice(0, 3)).map((line, i) => {
+                const active = activeTurnIdx === i;
+                return (
+                  <div
+                    key={i}
+                    className="rounded-2xl p-2.5 text-xs leading-relaxed"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: "var(--ob-soft)",
+                            border: "1px solid var(--ob-border-hi)",
+                          }
+                        : { color: "var(--ob-muted)" }
+                    }
+                  >
+                    <b style={{ color: "var(--ob-text)" }}>{line.speaker}:</b> {line.text}
+                  </div>
+                );
+              })}
             </div>
           )}
+
+          <div className="flex items-center justify-between pt-1 text-xs">
+            <span style={{ color: "var(--ob-muted)" }}>Want more PDFs?</span>
+            <Link href="/plans" className="font-bold underline">
+              Upgrade Pro →
+            </Link>
+          </div>
         </div>
       )}
     </div>

@@ -4,13 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  BookOpen,
   ChevronRight,
   Loader2,
   Lock,
   Play,
   RefreshCw,
-  ShieldCheck,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import { computeLearnerBadges } from "@/lib/badges";
@@ -28,6 +26,7 @@ import {
   MobileBottomNav,
   MobileStudentHeader,
 } from "@/components/mobile/MobileShell";
+import { SubjAstroArt, SubjNotesArt } from "@/components/mobile/ObsidianArt";
 import { MobileFrame, useIsMobile } from "@/components/mobile/ResponsiveView";
 import { StudentPrivateNotesCard } from "@/components/notes/StudentPrivateNotesCard";
 
@@ -333,6 +332,10 @@ export function MobileHomeView() {
       : 68;
   const currentGuide = guideOpen ? GUIDE_STEPS[guideStep] : null;
 
+  const ringCircumference = 138.2;
+  const ringOffset =
+    ringCircumference - (Math.min(100, Math.max(0, readinessPct)) / 100) * ringCircumference;
+
   return (
     <div className="relative flex flex-1 flex-col">
       <MobileStudentHeader
@@ -346,75 +349,89 @@ export function MobileHomeView() {
       />
 
       <div className="flex-1 space-y-4 p-4 pb-6">
-        {/* Theme 08 Illustrated Hero Card */}
-        <div
-          className="anim-enter rounded-[24px] p-4 space-y-3.5"
-          style={{
-            backgroundColor: "var(--s8-surface)",
-            border: "1px solid var(--s8-border)",
-          }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0 space-y-1">
+        {/* Obsidian Greeting Row */}
+        <div className="anim-enter flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs" style={{ color: "var(--ob-muted)" }}>
+              Welcome back
+            </div>
+            <h1 className="truncate text-xl font-bold tracking-tight">
+              {user ? `Ready to learn, ${firstName}` : "Master any syllabus"}
+            </h1>
+          </div>
+          {insights && (
+            <div className="flex shrink-0 items-center gap-1.5 text-xs font-bold">
               <span
-                className="pulse-ring inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                className="rounded-full px-2.5 py-1 tabular-nums"
                 style={{
-                  backgroundColor: "var(--s8-sage-soft)",
-                  color: "var(--s8-sage)",
-                  border: "1px solid var(--s8-sage-border)",
+                  backgroundColor: "var(--ob-card)",
+                  border: "1px solid var(--ob-border)",
                 }}
               >
-                <span
-                  className="inline-block h-1.5 w-1.5 rounded-full"
-                  style={{ backgroundColor: "var(--s8-ok)" }}
-                />
-                {insights ? `${readinessPct}% Accuracy` : "Daily Goal Ready"}
+                {insights.tier}
               </span>
-              <h1 className="text-base font-extrabold leading-snug tracking-tight">
-                {user ? `Ready to level up, ${firstName}?` : "Master any syllabus fast"}
-              </h1>
-              <p className="text-xs leading-relaxed" style={{ color: "var(--s8-muted)" }}>
+            </div>
+          )}
+        </div>
+
+        {/* Hero Goal Card with Circular Ring + White Pill CTA */}
+        <div
+          className="anim-enter rounded-[24px] p-4 space-y-4"
+          style={{
+            backgroundColor: "var(--ob-card)",
+            border: "1px solid var(--ob-border)",
+          }}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <span className="text-xs font-semibold" style={{ color: "var(--ob-muted)" }}>
                 {insights
-                  ? `${insights.tier} · ${insights.total_quizzes} quizzes completed`
-                  : "Timed quizzes, private PDF notes & AI tutor help."}
-              </p>
+                  ? `Today's Goal · ${readinessPct}% (${insights.total_quizzes} quizzes)`
+                  : "Today's Goal · 30s / question"}
+              </span>
+              <div className="text-lg font-bold leading-snug">
+                Timed Practice &amp; Revision
+              </div>
             </div>
-            <StudyHeroArt />
-          </div>
 
-          {/* Progress Bar */}
-          <div className="space-y-1">
-            <div className="flex justify-between text-xs font-semibold">
-              <span style={{ color: "var(--s8-muted)" }}>Exam Readiness</span>
-              <span style={{ color: "var(--s8-sage)" }}>
-                {insights ? `${readinessPct}% overall` : "30s / question"}
+            <div className="relative flex h-14 w-14 shrink-0 items-center justify-center">
+              <svg className="h-14 w-14 -rotate-90" viewBox="0 0 56 56">
+                <circle
+                  cx="28"
+                  cy="28"
+                  r="22"
+                  fill="none"
+                  stroke="var(--ob-border)"
+                  strokeWidth="5"
+                />
+                <circle
+                  cx="28"
+                  cy="28"
+                  r="22"
+                  fill="none"
+                  stroke="var(--ob-text)"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                />
+              </svg>
+              <span className="absolute text-xs font-extrabold tabular-nums">
+                {readinessPct}%
               </span>
             </div>
-            <div
-              className="h-2 w-full overflow-hidden rounded-full"
-              style={{ backgroundColor: "var(--s8-elevated)" }}
-            >
-              <div
-                className="h-full rounded-full transition-all duration-700"
-                style={{
-                  width: `${readinessPct}%`,
-                  backgroundColor: "var(--s8-sage)",
-                }}
-              />
-            </div>
           </div>
 
-          {/* Hero Dual Action Buttons */}
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-2">
             <Link
               href="/quiz/new"
-              className="tap-btn flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-bold"
+              className="tap-btn flex min-h-[44px] items-center justify-center rounded-full px-3 text-xs font-extrabold"
               style={{
-                backgroundColor: "var(--s8-primary)",
-                color: "var(--s8-primary-fg)",
+                backgroundColor: "var(--ob-pill)",
+                color: "var(--ob-pill-fg)",
               }}
             >
-              Practice Quiz →
+              Quick Practice →
             </Link>
 
             {user && insights && insights.mistake_bank_count > 0 ? (
@@ -422,11 +439,11 @@ export function MobileHomeView() {
                 type="button"
                 onClick={handleFixMistakes}
                 disabled={startingFix}
-                className="tap-btn flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-semibold disabled:opacity-60"
+                className="tap-btn flex min-h-[44px] items-center justify-center rounded-full px-3 text-xs font-semibold disabled:opacity-60"
                 style={{
-                  backgroundColor: "var(--s8-sage-soft)",
-                  color: "var(--s8-sage)",
-                  border: "1px solid var(--s8-sage-border)",
+                  backgroundColor: "var(--ob-soft)",
+                  color: "var(--ob-text)",
+                  border: "1px solid var(--ob-border)",
                 }}
               >
                 {startingFix ? (
@@ -435,34 +452,62 @@ export function MobileHomeView() {
                   `Fix ${insights.mistake_bank_count} Weak`
                 )}
               </button>
-            ) : user?.role === "admin" ? (
-              <Link
-                href="/admin"
-                className="tap-btn flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-semibold"
-                style={{
-                  backgroundColor: "var(--s8-sage-soft)",
-                  color: "var(--s8-sage)",
-                  border: "1px solid var(--s8-sage-border)",
-                }}
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Admin Portal
-              </Link>
             ) : (
               <Link
-                href={user ? "/leaderboard" : "/login"}
-                className="tap-btn flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-semibold"
+                href={user?.role === "admin" ? "/admin" : user ? "/leaderboard" : "/login"}
+                className="tap-btn flex min-h-[44px] items-center justify-center rounded-full px-3 text-xs font-semibold"
                 style={{
-                  backgroundColor: "var(--s8-sage-soft)",
-                  color: "var(--s8-sage)",
-                  border: "1px solid var(--s8-sage-border)",
+                  backgroundColor: "var(--ob-soft)",
+                  color: "var(--ob-text)",
+                  border: "1px solid var(--ob-border)",
                 }}
               >
-                {user ? "Leaderboard" : "Sign In"}
+                {user?.role === "admin"
+                  ? "Admin Portal"
+                  : user
+                  ? "Leaderboard"
+                  : "Sign In"}
               </Link>
             )}
           </div>
         </div>
+
+        {/* Obsidian Audio Lesson Highlight Card */}
+        <Link
+          href="/notes"
+          className="anim-enter d-1 tap-btn flex w-full items-center justify-between gap-3 rounded-[24px] p-4 text-left"
+          style={{
+            backgroundColor: "var(--ob-card)",
+            border: "1px solid var(--ob-border)",
+          }}
+        >
+          <div className="min-w-0 space-y-1">
+            <span
+              className="inline-block rounded-full px-2.5 py-0.5 text-xs font-bold"
+              style={{
+                backgroundColor: "var(--ob-soft)",
+                border: "1px solid var(--ob-border)",
+              }}
+            >
+              🎧 Audio Lesson
+            </span>
+            <div className="truncate text-base font-bold">
+              Explain My PDF Podcast
+            </div>
+            <div className="truncate text-xs" style={{ color: "var(--ob-muted)" }}>
+              Official Syllabus + 1 Private PDF
+            </div>
+          </div>
+          <span
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-black"
+            style={{
+              backgroundColor: "var(--ob-pill)",
+              color: "var(--ob-pill-fg)",
+            }}
+          >
+            ▶
+          </span>
+        </Link>
 
         {fixMessage && (
           <div
@@ -598,144 +643,87 @@ export function MobileHomeView() {
           </div>
         )}
 
-        {/* Your Subjects Horizontal Snap Carousel */}
-        <section className="anim-enter d-1 space-y-2.5">
+        {/* Featured Subjects Stacked Artwork Cards */}
+        <section className="anim-enter d-2 space-y-2.5">
           <div className="flex items-center justify-between px-0.5">
             <h2
               className="text-xs font-bold uppercase tracking-wider"
-              style={{ color: "var(--s8-muted)" }}
+              style={{ color: "var(--ob-muted)" }}
             >
-              Your Subjects
+              Featured Subjects
             </h2>
             {subjectsError ? (
               <button
                 type="button"
                 onClick={() => void loadData(!!user)}
-                className="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold"
-                style={{ color: "var(--s8-sage)" }}
+                className="inline-flex min-h-[36px] items-center gap-1 text-xs font-bold"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Retry
               </button>
-            ) : subjects.length > 0 ? (
-              <Link
-                href="/quiz/new"
-                className="text-xs font-semibold"
-                style={{ color: "var(--s8-sage)" }}
-              >
-                All topics →
+            ) : (
+              <Link href="/quiz/new" className="text-xs font-bold">
+                Browse all →
               </Link>
-            ) : null}
+            )}
           </div>
 
           {subjectsLoading ? (
-            <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
-              {[0, 1, 2].map((i) => (
+            <div className="space-y-2.5">
+              {[0, 1].map((i) => (
                 <div
                   key={i}
-                  className="h-32 w-[192px] shrink-0 animate-pulse rounded-[22px]"
-                  style={{ backgroundColor: "var(--s8-elevated)" }}
+                  className="h-24 animate-pulse rounded-[22px]"
+                  style={{ backgroundColor: "var(--ob-soft)" }}
                 />
               ))}
             </div>
-          ) : publicSubjects.length > 0 ? (
-            <div className="no-scrollbar flex snap-x gap-3 overflow-x-auto pb-1">
-              {publicSubjects.map((s) => {
+          ) : (
+            <div className="space-y-2.5">
+              {publicSubjects.slice(0, 4).map((s) => {
                 const subStat = subjectAvgMap[s.name];
                 const pct = subStat ? Math.round(subStat.sum / subStat.count) : null;
                 return (
                   <Link
                     key={s.name}
                     href={`/quiz/new?subject=${encodeURIComponent(s.name)}`}
-                    className="tap-btn w-[192px] shrink-0 snap-start space-y-2.5 rounded-[22px] p-3.5"
+                    className="tap-btn flex items-center justify-between gap-3 rounded-[22px] p-3.5"
                     style={{
-                      backgroundColor: "var(--s8-surface)",
-                      border: "1px solid var(--s8-border)",
+                      backgroundColor: "var(--ob-card)",
+                      border: "1px solid var(--ob-border)",
                     }}
                   >
-                    <div className="flex items-center justify-between">
-                      <span
-                        className="flex h-9 w-9 items-center justify-center rounded-xl text-sm"
-                        style={{
-                          backgroundColor: "var(--s8-elevated)",
-                          border: "1px solid var(--s8-border)",
-                        }}
-                      >
-                        {subjectSymbol(s.name)}
-                      </span>
-                      <span
-                        className="rounded-lg px-2 py-0.5 text-xs font-bold tabular-nums"
-                        style={{
-                          backgroundColor: "var(--s8-sage-soft)",
-                          color: "var(--s8-sage)",
-                          border: "1px solid var(--s8-sage-border)",
-                        }}
-                      >
-                        {pct !== null ? `${pct}%` : `${s.topics.length}T`}
-                      </span>
-                    </div>
-
-                    <div className="line-clamp-2 min-h-[34px] text-xs font-bold leading-snug">
-                      {s.displayName}
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="text-xs" style={{ color: "var(--s8-muted)" }}>
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-bold">{s.displayName}</div>
+                      <div className="mt-0.5 text-xs" style={{ color: "var(--ob-muted)" }}>
                         {s.topics.length} {s.topics.length === 1 ? "topic" : "topics"}
-                      </div>
-                      <div
-                        className="h-1.5 w-full overflow-hidden rounded-full"
-                        style={{ backgroundColor: "var(--s8-elevated)" }}
-                      >
-                        <div
-                          className="h-full rounded-full"
-                          style={{
-                            width: `${pct !== null ? Math.max(8, pct) : 35}%`,
-                            backgroundColor: "var(--s8-sage)",
-                          }}
-                        />
+                        {pct !== null ? ` · ${pct}% mastery` : " · Official Syllabus"}
                       </div>
                     </div>
+                    <SubjAstroArt size={78} />
                   </Link>
                 );
               })}
-            </div>
-          ) : (
-            <div
-              className="rounded-[20px] p-4 text-xs"
-              style={{
-                backgroundColor: "var(--s8-surface)",
-                border: "1px solid var(--s8-border)",
-                color: "var(--s8-muted)",
-              }}
-            >
-              {subjectsError ||
-                (subjects.length > 0
-                  ? "All your subjects appear under My Private Notes above."
-                  : "No subjects available yet.")}
+
+              <Link
+                href="/notes"
+                className="tap-btn flex items-center justify-between gap-3 rounded-[22px] p-3.5"
+                style={{
+                  backgroundColor: "var(--ob-card)",
+                  border: "1px solid var(--ob-border)",
+                }}
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-bold">My Private Notes PDF</div>
+                  <div className="mt-0.5 text-xs" style={{ color: "var(--ob-muted)" }}>
+                    1 free PDF · Upload &amp; listen as podcast
+                  </div>
+                </div>
+                <SubjNotesArt size={78} />
+              </Link>
             </div>
           )}
         </section>
-
-        {/* Highlighted Audio Podcast Card (matching Theme 08 Vinyl Strip) */}
-        <Link
-          href="/notes"
-          className="anim-enter d-2 tap-btn flex w-full items-center gap-3 rounded-[24px] p-3.5"
-          style={{
-            backgroundColor: "var(--s8-sage-soft)",
-            color: "var(--s8-sage)",
-            border: "1px solid var(--s8-sage-border)",
-          }}
-        >
-          <NotesHighlightArt />
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="text-xs font-bold">🎧 PDF Notes → Audio Podcast</div>
-            <p className="truncate text-xs opacity-85" style={{ color: "var(--s8-text)" }}>
-              Listen to AI summaries or generate quick quizzes
-            </p>
-          </div>
-          <span className="shrink-0 text-sm font-bold">→</span>
-        </Link>
 
         {/* Recent Practice Card */}
         <section

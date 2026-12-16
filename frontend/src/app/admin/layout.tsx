@@ -208,14 +208,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 key={href}
                 href={href}
                 aria-current={on ? "page" : undefined}
-                className="tap-btn flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-semibold"
+                className="tap-btn flex min-h-[42px] flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-bold"
                 style={
                   on
                     ? {
-                        backgroundColor: "var(--s8-primary)",
-                        color: "var(--s8-primary-fg)",
+                        backgroundColor: "var(--ob-pill)",
+                        color: "var(--ob-pill-fg)",
                       }
-                    : { color: "var(--s8-muted)" }
+                    : { color: "var(--ob-muted)" }
                 }
               >
                 <Icon className="h-[18px] w-[18px]" strokeWidth={2} />
