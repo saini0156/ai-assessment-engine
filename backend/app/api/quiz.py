@@ -323,6 +323,8 @@ def get_my_quiz_insights(
 ):
     """Return student study streak, XP, tier, weak/strong topics, and pending mistake bank count."""
     if not db_service:
+        from app.services.db_service import DatabaseService
+        zero_badges = DatabaseService._build_learner_badges()
         return StudentInsightsResponse(
             current_streak_days=0,
             longest_streak_days=0,
@@ -332,6 +334,9 @@ def get_my_quiz_insights(
             total_questions_answered=0,
             overall_accuracy_pct=0.0,
             mistake_bank_count=0,
+            unlocked_badges_count=0,
+            total_badges_count=len(zero_badges),
+            badges=zero_badges,
             weak_topics=[],
             strong_topics=[],
         )

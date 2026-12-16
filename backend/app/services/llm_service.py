@@ -2132,5 +2132,171 @@ class LLMService:
 
         return translated
 
+    def generate_podcast_script(
+        self,
+        subject: str,
+        topic: Optional[str],
+        notes_text: str,
+        language: str = "Hinglish",
+        focus_prompt: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Generate a crisp 2-host educational study podcast script (Riya & Kabir)
+        from sampled notes text, using the shared Groq/Gemini pool with offline fallback.
+        """
+        safe_subject = sanitize_prompt_input(subject or "Study Notes", max_len=120)
+        safe_topic = sanitize_prompt_input(topic or "", max_len=150)
+        safe_notes = sanitize_prompt_input(notes_text or "", max_len=10500)
+        safe_focus = sanitize_prompt_input(focus_prompt or "", max_len=200)
+        lang_clean = (language or "Hinglish").strip() or "Hinglish"
+        lang_rules = self._build_tutor_language_rules(lang_clean, sample_text=safe_notes)
+        tier_order = self._get_tutor_tier_order(lang_clean, sample_text=safe_notes)
+
+        focus_line = f"Focus especially on: {safe_focus}\n" if safe_focus else ""
+        topic_label = safe_topic or safe_subject
+
+        prompt = (
+            "You are an engaging educational audio podcast writer for Indian exam students.\n"
+            f"Create a crisp 2-host revision podcast between 'Riya' (clear teacher voice) and "
+            f"'Kabir' (curious student voice asking smart clarifying questions).\n\n"
+            f"Subject: {safe_subject}\n"
+            f"Topic / Document: {topic_label}\n"
+            f"{focus_line}"
+            f"Language Rules:\n{lang_rules}\n\n"
+            "Constraints:\n"
+            "- Write 8 to 12 short, natural spoken turns alternating Riya and Kabir.\n"
+            "- Keep each spoken line clean plain text (no markdown, no asterisks, no LaTeX backslashes) so TTS reads it naturally.\n"
+            "- Include 3 to 5 concise exam takeaways.\n"
+            "- Ground every fact strictly in the notes below.\n\n"
+            "Output ONLY valid JSON in this exact structure:\n"
+            "{\n"
+            '  "title": "Short catchy episode title",\n'
+            '  "summary": "2-sentence episode overview",\n'
+            '  "key_takeaways": ["Takeaway 1", "Takeaway 2", "Takeaway 3"],\n'
+            '  "dialogue": [\n'
+            '    {"speaker": "Riya", "text": "..."},\n'
+            '    {"speaker": "Kabir", "text": "..."}\n'
+            "  ]\n"
+            "}\n\n"
+            f"STUDY NOTES:\n{safe_notes}"
+        )
+
+        for provider in tier_order:
+            raw_data = None
+            try:
+                if provider == "groq" and self.groq_pool.total_keys() > 0:
+                    raw_data = self._call_groq(
+                        prompt,
+                        system_message="Return ONLY valid JSON for an educational podcast script.",
+                        temperature=0.55,
+                    )
+                elif provider == "gemini" and len(self.gemini_keys) > 0:
+                    raw_data = self._call_gemini(prompt, temperature=0.55)
+                else:
+                    continue
+            except Exception as exc:
+                logger.warning("Podcast script via %s failed: %s", provider, exc)
+                continue
+
+            parsed = self._normalize_podcast_payload(raw_data, safe_subject, topic_label)
+            if parsed:
+                return parsed
+
+        return self._fallback_podcast_script(safe_subject, topic_label, safe_notes, lang_clean)
+
+    @staticmethod
+    def _normalize_podcast_payload(raw_data: Any, subject: str, topic_label: str) -> Optional[Dict[str, Any]]:
+        """Validate and sanitize LLM JSON output into the canonical podcast script schema."""
+        if not isinstance(raw_data, dict):
+            return None
+        raw_dialogue = raw_data.get("dialogue")
+        if not isinstance(raw_dialogue, list) or not raw_dialogue:
+            return None
+
+        dialogue: List[Dict[str, str]] = []
+        for idx, item in enumerate(raw_dialogue[:16]):
+            if not isinstance(item, dict):
+                continue
+            text = clean_math_text(str(item.get("text") or "").strip())
+            if not text:
+                continue
+            raw_speaker = str(item.get("speaker") or "").strip()
+            if raw_speaker.lower().startswith("k"):
+                speaker, voice_hint = "Kabir", "male"
+            elif raw_speaker.lower().startswith("r"):
+                speaker, voice_hint = "Riya", "female"
+            else:
+                speaker = "Riya" if idx % 2 == 0 else "Kabir"
+                voice_hint = "female" if idx % 2 == 0 else "male"
+            dialogue.append({"speaker": speaker, "text": text[:600], "voice_hint": voice_hint})
+
+        if len(dialogue) < 2:
+            return None
+
+        raw_takeaways = raw_data.get("key_takeaways")
+        takeaways: List[str] = []
+        if isinstance(raw_takeaways, list):
+            for t in raw_takeaways[:5]:
+                s = clean_math_text(str(t or "").strip())
+                if s:
+                    takeaways.append(s[:220])
+        if not takeaways:
+            takeaways = [f"Core concepts and exam revision highlights for {topic_label}."]
+
+        title = clean_math_text(str(raw_data.get("title") or "").strip()) or f"{topic_label} — Quick Audio Revision"
+        summary = clean_math_text(str(raw_data.get("summary") or "").strip()) or (
+            f"A 2-host audio revision covering key ideas from {subject}: {topic_label}."
+        )
+        return {
+            "title": title[:250],
+            "summary": summary[:600],
+            "key_takeaways": takeaways,
+            "dialogue": dialogue,
+        }
+
+    @staticmethod
+    def _fallback_podcast_script(subject: str, topic_label: str, notes_text: str, language: str) -> Dict[str, Any]:
+        """Deterministic offline/fallback 2-host podcast script derived directly from note lines."""
+        import re as _re
+        sentences = [
+            s.strip()
+            for s in _re.split(r"(?<=[.!?।])\s+|\n+", notes_text or "")
+            if len(s.strip()) >= 20
+        ]
+        highlights = sentences[:4] or [
+            f"{topic_label} builds the core foundation for {subject}.",
+            "Focus on definitions, cause-and-effect rules, and common MCQ traps.",
+        ]
+        is_hi = "hindi" in language.lower() or "hinglish" in language.lower()
+        if is_hi:
+            dialogue = [
+                {"speaker": "Riya", "voice_hint": "female", "text": f"Namaste! Aaj hum {subject} ke important topic {topic_label} ko 3 minute mein revise karenge."},
+                {"speaker": "Kabir", "voice_hint": "male", "text": "Great Riya! Exam ke liye sabse pehla aur zaroori concept kya yaad rakhna chahiye?"},
+                {"speaker": "Riya", "voice_hint": "female", "text": f"Sabse pehle yeh point dhyan rakho: {highlights[0][:260]}"},
+            ]
+            if len(highlights) > 1:
+                dialogue.append({"speaker": "Kabir", "voice_hint": "male", "text": f"Achha, aur iske aage jo key detail hai: {highlights[1][:240]} — ispar MCQs zaroor bante honge!"})
+            if len(highlights) > 2:
+                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Bilkul sahi Kabir! Ek aur golden rule note karo: {highlights[2][:260]}"})
+            dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": "Toh ab turant ek 10-question quick sprint solve karo taaki yeh concepts pakke ho jaayein!"})
+        else:
+            dialogue = [
+                {"speaker": "Riya", "voice_hint": "female", "text": f"Welcome back! Today we are doing a fast exam revision on {topic_label} from {subject}."},
+                {"speaker": "Kabir", "voice_hint": "male", "text": "Awesome! What is the first core idea students should lock in from these notes?"},
+                {"speaker": "Riya", "voice_hint": "female", "text": f"Start right here: {highlights[0][:260]}"},
+            ]
+            if len(highlights) > 1:
+                dialogue.append({"speaker": "Kabir", "voice_hint": "male", "text": f"That connects directly to the next point: {highlights[1][:240]}"})
+            if len(highlights) > 2:
+                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Exactly! And keep this key detail sharp for MCQs: {highlights[2][:260]}"})
+            dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": "Now jump into a 10-question practice sprint to lock in everything we just covered!"})
+
+        return {
+            "title": f"{topic_label} — Audio Revision",
+            "summary": f"Concise 2-host revision episode summarizing {topic_label} ({subject}).",
+            "key_takeaways": [h[:200] for h in highlights[:3]],
+            "dialogue": dialogue,
+        }
+
 
 llm_service = LLMService()
