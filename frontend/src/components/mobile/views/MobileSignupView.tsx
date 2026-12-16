@@ -8,7 +8,7 @@ import { apiClient } from "@/lib/api";
 import { validatePassword } from "@/lib/password";
 import { saveSession } from "@/lib/session";
 import { GoogleButton } from "@/components/auth/GoogleButton";
-import { EmbeddedTopBanner } from "@/components/mobile/MobileShell";
+import { MobileTopBar } from "@/components/mobile/MobileShell";
 
 function getRedirectTarget(): string {
   const target = new URLSearchParams(window.location.search).get("redirect");
@@ -87,20 +87,51 @@ export function MobileSignupView() {
 
   return (
     <div className="flex flex-1 flex-col pb-8">
-      <EmbeddedTopBanner
-        backHref={loginHref}
-        badge="Free account"
-        title="Create account"
-        subtitle="Save scores and get AI tutor explanations"
-        heightClass="h-40"
-      />
+      <MobileTopBar title="Create account" backHref={loginHref} />
 
-      <div className="relative z-10 -mt-4 flex flex-1 flex-col px-4">
-        <div className="rounded-2xl border border-white/80 bg-white/85 p-5 shadow-[0_8px_30px_rgba(15,23,42,0.06)] backdrop-blur-xl">
+      <div className="flex flex-1 flex-col justify-center gap-4 p-4">
+        <div
+          className="anim-enter rounded-[26px] p-5 space-y-4"
+          style={{
+            backgroundColor: "var(--s8-surface)",
+            border: "1px solid var(--s8-border)",
+          }}
+        >
+          <div className="space-y-1 text-center">
+            <svg className="float-art mx-auto" width="110" height="72" viewBox="0 0 120 76" fill="none">
+              <circle cx="60" cy="38" r="32" fill="var(--s8-sage-soft)" />
+              <path d="M26 48L48 26L74 42L96 20" stroke="var(--s8-sage)" strokeWidth="1.8" strokeDasharray="3 3" />
+              <circle cx="26" cy="48" r="4" fill="var(--s8-sage)" />
+              <circle cx="48" cy="26" r="5" fill="var(--s8-primary)" />
+              <circle cx="74" cy="42" r="4" fill="var(--s8-ok)" />
+              <circle cx="96" cy="20" r="3.5" fill="var(--s8-sage)" />
+            </svg>
+            <h1 className="text-base font-extrabold tracking-tight">
+              Join KP Nexora
+            </h1>
+            <p className="text-xs" style={{ color: "var(--s8-muted)" }}>
+              Save quiz scores, badges &amp; AI tutor explanations
+            </p>
+          </div>
+
+          <GoogleButton
+            text="signup_with"
+            onCredential={handleGoogle}
+            onError={setError}
+            disabled={loading}
+          />
+
+          <div className="flex items-center gap-3 text-[11px]" style={{ color: "var(--s8-muted)" }}>
+            <span className="h-px flex-1" style={{ backgroundColor: "var(--s8-border)" }} />
+            or create with email
+            <span className="h-px flex-1" style={{ backgroundColor: "var(--s8-border)" }} />
+          </div>
+
           <form onSubmit={handleSubmit} className="space-y-3">
             <div className="relative">
               <User
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
+                style={{ color: "var(--s8-muted)" }}
                 strokeWidth={1.6}
               />
               <input
@@ -110,13 +141,19 @@ export function MobileSignupView() {
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Full name"
                 autoComplete="name"
-                className="h-11 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-700"
+                className="h-11 w-full rounded-2xl pl-10 pr-4 text-sm focus:outline-none"
+                style={{
+                  backgroundColor: "var(--s8-elevated)",
+                  border: "1px solid var(--s8-border)",
+                  color: "var(--s8-text)",
+                }}
               />
             </div>
 
             <div className="relative">
               <Mail
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
+                style={{ color: "var(--s8-muted)" }}
                 strokeWidth={1.6}
               />
               <input
@@ -126,13 +163,19 @@ export function MobileSignupView() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Email address"
                 autoComplete="email"
-                className="h-11 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-700"
+                className="h-11 w-full rounded-2xl pl-10 pr-4 text-sm focus:outline-none"
+                style={{
+                  backgroundColor: "var(--s8-elevated)",
+                  border: "1px solid var(--s8-border)",
+                  color: "var(--s8-text)",
+                }}
               />
             </div>
 
             <div className="relative">
               <Lock
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
+                style={{ color: "var(--s8-muted)" }}
                 strokeWidth={1.6}
               />
               <input
@@ -143,13 +186,19 @@ export function MobileSignupView() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password (12+ chars, A-z, 0-9, !@#)"
                 autoComplete="new-password"
-                className="h-11 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-700"
+                className="h-11 w-full rounded-2xl pl-10 pr-11 text-sm focus:outline-none"
+                style={{
+                  backgroundColor: "var(--s8-elevated)",
+                  border: "1px solid var(--s8-border)",
+                  color: "var(--s8-text)",
+                }}
               />
               <button
                 type="button"
                 onClick={() => setShowPw((s) => !s)}
                 aria-label={showPw ? "Hide password" : "Show password"}
-                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-slate-400 hover:text-slate-700"
+                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center"
+                style={{ color: "var(--s8-muted)" }}
               >
                 {showPw ? (
                   <EyeOff className="h-4 w-4" strokeWidth={1.6} />
@@ -161,7 +210,8 @@ export function MobileSignupView() {
 
             <div className="relative">
               <Lock
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
+                style={{ color: "var(--s8-muted)" }}
                 strokeWidth={1.6}
               />
               <input
@@ -171,13 +221,19 @@ export function MobileSignupView() {
                 onChange={(e) => setConfirm(e.target.value)}
                 placeholder="Confirm password"
                 autoComplete="new-password"
-                className="h-11 w-full rounded-xl border border-slate-900/10 bg-white pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-700"
+                className="h-11 w-full rounded-2xl pl-10 pr-11 text-sm focus:outline-none"
+                style={{
+                  backgroundColor: "var(--s8-elevated)",
+                  border: "1px solid var(--s8-border)",
+                  color: "var(--s8-text)",
+                }}
               />
               <button
                 type="button"
                 onClick={() => setShowConfirmPw((s) => !s)}
                 aria-label={showConfirmPw ? "Hide confirm password" : "Show confirm password"}
-                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-slate-400 hover:text-slate-700"
+                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center"
+                style={{ color: "var(--s8-muted)" }}
               >
                 {showConfirmPw ? (
                   <EyeOff className="h-4 w-4" strokeWidth={1.6} />
@@ -190,7 +246,11 @@ export function MobileSignupView() {
             {error && (
               <div
                 role="alert"
-                className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700"
+                className="rounded-2xl p-3 text-xs font-semibold"
+                style={{
+                  backgroundColor: "var(--s8-danger-soft)",
+                  color: "var(--s8-danger)",
+                }}
               >
                 {error}
               </div>
@@ -199,7 +259,11 @@ export function MobileSignupView() {
             <button
               type="submit"
               disabled={loading}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 text-sm font-semibold text-white transition-colors hover:bg-black active:scale-[0.99] dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 disabled:opacity-60"
+              className="tap-btn flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-sm font-bold disabled:opacity-60"
+              style={{
+                backgroundColor: "var(--s8-primary)",
+                color: "var(--s8-primary-fg)",
+              }}
             >
               {loading ? (
                 <>
@@ -209,31 +273,19 @@ export function MobileSignupView() {
               ) : (
                 <>
                   Create account
-                  <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.85} />
                 </>
               )}
             </button>
-
-            <div className="flex items-center gap-3 py-1 text-[11px] text-slate-400">
-              <span className="h-px flex-1 bg-slate-200" />
-              or
-              <span className="h-px flex-1 bg-slate-200" />
-            </div>
-
-            <GoogleButton
-              text="signup_with"
-              onCredential={handleGoogle}
-              onError={setError}
-              disabled={loading}
-            />
           </form>
         </div>
 
-        <p className="mt-4 text-center text-xs text-slate-600">
+        <p className="text-center text-xs" style={{ color: "var(--s8-muted)" }}>
           Already have an account?{" "}
           <Link
             href={loginHref}
-            className="inline-flex min-h-[44px] items-center px-1.5 font-semibold text-slate-700 hover:underline"
+            className="inline-flex min-h-[44px] items-center px-1.5 font-bold hover:underline"
+            style={{ color: "var(--s8-sage)" }}
           >
             Log in
           </Link>

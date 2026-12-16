@@ -28,6 +28,10 @@ import {
   QuizConfigResponse,
   QuizInsightsResponse,
   FixMistakesRequest,
+  PodcastGenerateRequest,
+  PodcastEpisodeResponse,
+  PodcastEpisodeListItem,
+  PodcastLibraryResponse,
 } from "../types";
 
 import { getSession } from "./session";
@@ -671,6 +675,113 @@ export const apiClient = {
     invalidateApiCache("/syllabus/");
   },
 
+  /** Generate or fetch a cached 2-host Audio Podcast episode for a PDF document or subject/topic */
+  generatePodcast: async (
+    params: PodcastGenerateRequest
+  ): Promise<PodcastEpisodeResponse> => {
+    const res = await request<PodcastEpisodeResponse>(
+      "/podcast/generate",
+      {
+        method: "POST",
+        auth: true,
+        json: {
+          document_id: params.document_id ?? null,
+          subject: params.subject ?? null,
+          topic: params.topic ?? null,
+          language: params.language && params.language !== "Auto" ? params.language : "Hinglish",
+          focus_prompt: params.focus_prompt ?? null,
+          regenerate: Boolean(params.regenerate),
+        },
+      },
+      "Failed to generate audio podcast"
+    );
+    invalidateApiCache("/podcast/episodes");
+    invalidateApiCache("/podcast/library");
+    return res;
+  },
+
+  /** Structured Podcast Library (admin_podcasts + my_private_podcast + quota) */
+  getPodcastLibrary: (subject?: string): Promise<PodcastLibraryResponse> => {
+    const query = subject?.trim()
+      ? `?subject=${encodeURIComponent(subject.trim())}`
+      : "";
+    return cachedRequest<PodcastLibraryResponse>(
+      `/podcast/library${query}`,
+      { auth: true },
+      "Failed to load podcast library",
+      20_000
+    );
+  },
+
+  /** List cached podcast episodes accessible to the logged-in user */
+  listPodcastEpisodes: (params?: {
+    subject?: string;
+    document_id?: string;
+    scope?: "admin" | "mine" | "all";
+  }): Promise<PodcastEpisodeListItem[]> => {
+    const qs = new URLSearchParams();
+    if (params?.subject) qs.set("subject", params.subject);
+    if (params?.document_id) qs.set("document_id", params.document_id);
+    if (params?.scope) qs.set("scope", params.scope);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return cachedRequest<PodcastEpisodeListItem[]>(
+      `/podcast/episodes${suffix}`,
+      { auth: true },
+      "Failed to load podcast episodes",
+      30_000
+    );
+  },
+
+  /** Fetch full podcast script + fresh signed MP3 URL for an episode */
+  getPodcastEpisode: (episodeId: string): Promise<PodcastEpisodeResponse> =>
+    request<PodcastEpisodeResponse>(
+      `/podcast/episodes/${encodeURIComponent(episodeId)}`,
+      { auth: true },
+      "Failed to load podcast episode"
+    ),
+
+  /** Delete a cached podcast episode and its stored MP3 */
+  deletePodcastEpisode: async (
+    episodeId: string
+  ): Promise<{ status: string; episode_id: string; audio_deleted: boolean }> => {
+    const res = await request<{
+      status: string;
+      episode_id: string;
+      audio_deleted: boolean;
+    }>(
+      `/podcast/episodes/${encodeURIComponent(episodeId)}`,
+      { method: "DELETE", auth: true },
+      "Failed to delete podcast episode"
+    );
+    invalidateApiCache("/podcast/episodes");
+    invalidateApiCache("/podcast/library");
+    return res;
+  },
+
+  /** Backward-compatible helper delegating to POST /podcast/generate */
+  generateDocumentAudioPodcast: async (
+    documentId: string,
+    language = "Hinglish"
+  ): Promise<{ audio_url?: string | null; script?: string; duration_seconds?: number }> => {
+    const ep = await request<PodcastEpisodeResponse>(
+      "/podcast/generate",
+      {
+        method: "POST",
+        auth: true,
+        json: {
+          document_id: documentId,
+          language: language && language !== "Auto" ? language : "Hinglish",
+        },
+      },
+      "Audio podcast unavailable"
+    );
+    return {
+      audio_url: ep.audio_url ?? null,
+      script: ep.dialogue?.map((d) => `${d.speaker}: ${d.text}`).join(" ") || ep.summary,
+      duration_seconds: ep.audio_duration_seconds,
+    };
+  },
+
   /** Admin: Fetch storage stats (docs, chunks, text KB) */
   getSyllabusStorageStats: async (): Promise<SyllabusStorageStats> => {
     const raw = await cachedRequest<any>(
@@ -1116,6 +1227,16 @@ export const apiClient = {
       "Failed to load feedback",
       30_000
     ),
+
+  /** Admin: Mark a feedback item resolved */
+  resolveAdminFeedback: async (feedbackId: string): Promise<void> => {
+    await request<void>(
+      `/admin/feedback/${encodeURIComponent(feedbackId)}`,
+      { method: "PATCH", json: { status: "resolved" } },
+      "Failed to update feedback status"
+    );
+    invalidateApiCache("/admin/feedback");
+  },
 
   /** Admin: Change User Role */
   updateUserRole: async (

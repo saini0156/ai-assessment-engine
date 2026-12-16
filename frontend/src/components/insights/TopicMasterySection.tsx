@@ -12,6 +12,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { startFixMistakesQuiz } from "@/lib/fixMistakes";
+import { computeLearnerBadges } from "@/lib/badges";
 import type { QuizInsightsResponse, TopicMasteryItem } from "@/types";
 
 function TopicRow({
@@ -105,6 +106,10 @@ export function TopicMasterySection({
   const hasWeak = insights.weak_topics.length > 0;
   const hasStrong = insights.strong_topics.length > 0;
   const accuracy = Math.round(insights.overall_accuracy_pct * 10) / 10;
+  const badges = computeLearnerBadges(insights);
+  const unlockedCount =
+    insights.unlocked_badges_count ?? badges.filter((b) => b.unlocked).length;
+  const totalBadgesCount = insights.total_badges_count ?? badges.length;
 
   const startPractice = async (item: TopicMasteryItem) => {
     const key = `${item.subject}::${item.topic}`;
@@ -304,6 +309,55 @@ export function TopicMasterySection({
           </div>
         </div>
       )}
+
+      {/* Learner Badges (11 milestones from /quiz/insights) */}
+      <div
+        className={`rounded-2xl border bg-white ${
+          isMobile ? "border-slate-900/[0.08] p-4" : "border-stone-200 p-5 shadow-sm"
+        }`}
+      >
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-xs font-bold text-slate-900 sm:text-sm">
+              Learner Badges
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Milestones across streaks, accuracy &amp; XP
+            </p>
+          </div>
+          <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+            {unlockedCount}/{totalBadgesCount} Unlocked
+          </span>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
+          {badges.map((b) => (
+            <div
+              key={b.id}
+              title={b.description || b.name}
+              className={`rounded-xl border p-2.5 text-center transition ${
+                b.unlocked
+                  ? "border-emerald-200 bg-emerald-50/70"
+                  : "border-slate-900/[0.06] bg-[#f7f8fa] opacity-60"
+              }`}
+            >
+              <div className="text-xl leading-none">{b.icon}</div>
+              <p className="mt-1.5 truncate text-[11px] font-bold text-slate-900">
+                {b.name}
+              </p>
+              <span
+                className={`mt-1 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                  b.unlocked
+                    ? "bg-emerald-600 text-white"
+                    : "bg-slate-200/80 text-slate-600"
+                }`}
+              >
+                {b.unlocked ? "Unlocked" : b.progress}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
     </section>
   );
 }

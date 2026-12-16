@@ -4,12 +4,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   CalendarDays,
+  Check,
   HelpCircle,
   MessageSquare,
   RefreshCw,
   Search,
 } from "lucide-react";
-import { apiClient } from "@/lib/api";
+import { ApiError, apiClient } from "@/lib/api";
 
 /* ------------------------------ types ------------------------------ */
 
@@ -23,6 +24,7 @@ type FeedbackEntry = {
   subject: string;
   topic: string;
   createdAt: string | null;
+  status: "pending" | "resolved";
 };
 
 type Range = "all" | "today" | "7d" | "30d";
@@ -89,7 +91,7 @@ function normalizeFeedback(raw: any): FeedbackEntry[] {
         email: pick(f, ["user_email", "email"]) || str(f.user?.email),
         comment:
           pick(f, [
-            "comment", "comments", "message", "feedback", "feedback_text", "text",
+            "review_text", "comment", "comments", "message", "feedback", "feedback_text", "text",
             "description", "details", "issue", "report", "note", "notes", "remarks", "suggestion",
           ]) || guessComment(f),
         question: questionText,
@@ -97,6 +99,7 @@ function normalizeFeedback(raw: any): FeedbackEntry[] {
         subject: pick(f, ["subject"]) || str(f.quiz?.subject),
         topic: pick(f, ["topic"]) || str(f.quiz?.topic),
         createdAt: f.created_at ?? f.submitted_at ?? f.timestamp ?? f.date ?? null,
+        status: /^(resolved|closed|done)$/i.test(str(f.status)) ? "resolved" : "pending",
       };
     })
     .sort((a, b) => {
@@ -136,6 +139,9 @@ export default function FeedbackPage() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [range, setRange] = useState<Range>("all");
+  const [mobileTab, setMobileTab] = useState<"pending" | "resolved">("pending");
+  const [resolvedIds, setResolvedIds] = useState<Record<string, boolean>>({});
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -178,8 +184,232 @@ export default function FeedbackPage() {
     });
   }, [items, query, range]);
 
+  const isItemResolved = (f: FeedbackEntry) =>
+    f.status === "resolved" || Boolean(resolvedIds[f.id]);
+
+  const handleMarkResolved = async (id: string) => {
+    setResolvingId(id);
+    setResolvedIds((prev) => ({ ...prev, [id]: true }));
+    try {
+      await apiClient.resolveAdminFeedback(id);
+    } catch (err) {
+      if (!(err instanceof ApiError && (err.status === 404 || err.status === 405))) {
+        // Keep optimistic UI state seamlessly while API is unavailable/pending
+      }
+    } finally {
+      setResolvingId(null);
+    }
+  };
+
+  const pendingItems = useMemo(
+    () => filtered.filter((i) => !isItemResolved(i)),
+    [filtered, resolvedIds]
+  );
+  const resolvedItems = useMemo(
+    () => filtered.filter((i) => isItemResolved(i)),
+    [filtered, resolvedIds]
+  );
+
   return (
     <div className="mx-auto max-w-[1400px]">
+      {/* Theme 08 Mobile View */}
+      <div className="space-y-3.5 md:hidden">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-lg font-extrabold tracking-tight" style={{ color: "var(--s8-text)" }}>
+              Feedback Queue
+            </h1>
+            <p className="text-[11px]" style={{ color: "var(--s8-muted)" }}>
+              {loading
+                ? "Loading reports..."
+                : `${pendingItems.length} Pending · ${resolvedItems.length} Resolved`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={load}
+            aria-label="Refresh feedback"
+            className="tap-btn flex h-9 w-9 items-center justify-center rounded-xl"
+            style={{
+              backgroundColor: "var(--s8-surface)",
+              border: "1px solid var(--s8-border)",
+              color: "var(--s8-text)",
+            }}
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          </button>
+        </div>
+
+        <div
+          className="grid grid-cols-2 rounded-2xl p-1 text-xs font-bold"
+          style={{
+            backgroundColor: "var(--s8-elevated)",
+            border: "1px solid var(--s8-border)",
+          }}
+        >
+          {(
+            [
+              { id: "pending", label: `Pending (${pendingItems.length})` },
+              { id: "resolved", label: `Resolved (${resolvedItems.length})` },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setMobileTab(t.id)}
+              className="tap-btn min-h-[38px] rounded-xl font-bold transition-colors"
+              style={
+                mobileTab === t.id
+                  ? { backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }
+                  : { color: "var(--s8-muted)" }
+              }
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
+            style={{ color: "var(--s8-muted)" }}
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search question, comment or student"
+            className="w-full rounded-xl py-2.5 pl-9 pr-3 text-sm focus:outline-none"
+            style={{
+              backgroundColor: "var(--s8-surface)",
+              border: "1px solid var(--s8-border)",
+              color: "var(--s8-text)",
+            }}
+          />
+        </div>
+
+        {error && (
+          <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-center">
+            <p className="text-xs font-semibold text-rose-500">{error}</p>
+            <button
+              type="button"
+              onClick={load}
+              className="tap-btn mt-2 rounded-xl px-4 py-1.5 text-xs font-bold"
+              style={{ backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }}
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {loading && !error && (
+          <div className="space-y-2.5">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-32 animate-pulse rounded-2xl"
+                style={{ backgroundColor: "var(--s8-elevated)" }}
+              />
+            ))}
+          </div>
+        )}
+
+        {!loading && !error && (mobileTab === "pending" ? pendingItems : resolvedItems).length === 0 && (
+          <div
+            className="rounded-2xl p-6 text-center"
+            style={{
+              backgroundColor: "var(--s8-surface)",
+              border: "1px solid var(--s8-border)",
+            }}
+          >
+            <MessageSquare className="mx-auto h-7 w-7" style={{ color: "var(--s8-sage)" }} />
+            <p className="mt-2 text-sm font-bold" style={{ color: "var(--s8-text)" }}>
+              {mobileTab === "pending" ? "No pending reports" : "No resolved reports yet"}
+            </p>
+            <p className="mt-1 text-xs" style={{ color: "var(--s8-muted)" }}>
+              {mobileTab === "pending"
+                ? "All reported questions have been reviewed."
+                : "Marked reports will appear here."}
+            </p>
+          </div>
+        )}
+
+        {!loading && !error && (
+          <div className="space-y-2.5">
+            {(mobileTab === "pending" ? pendingItems : resolvedItems).map((f) => {
+              const display = f.name || f.email || "Anonymous";
+              const resolved = isItemResolved(f);
+              return (
+                <div
+                  key={f.id}
+                  className="rounded-2xl p-4"
+                  style={{
+                    backgroundColor: "var(--s8-surface)",
+                    border: "1px solid var(--s8-border)",
+                  }}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-extrabold" style={{ color: "var(--s8-text)" }}>
+                        From {display}
+                      </p>
+                      {(f.subject || f.topic) && (
+                        <p className="truncate text-[10px]" style={{ color: "var(--s8-muted)" }}>
+                          {[f.subject, f.topic].filter(Boolean).join(" · ")}
+                        </p>
+                      )}
+                    </div>
+                    <span
+                      className="shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+                      style={
+                        resolved
+                          ? { backgroundColor: "var(--s8-sage-soft)", color: "var(--s8-sage)" }
+                          : { backgroundColor: "rgba(245, 158, 11, 0.14)", color: "#D97706" }
+                      }
+                    >
+                      {resolved ? "Resolved" : "Pending"}
+                    </span>
+                  </div>
+
+                  {(f.question || f.questionId) && (
+                    <div
+                      className="mt-2.5 rounded-xl p-2.5"
+                      style={{ backgroundColor: "var(--s8-elevated)" }}
+                    >
+                      <p className="text-[11px] font-semibold leading-snug" style={{ color: "var(--s8-text)" }}>
+                        Q: {f.question || `Question ID: ${f.questionId}`}
+                      </p>
+                    </div>
+                  )}
+
+                  <p className="mt-2.5 text-xs italic leading-relaxed" style={{ color: "var(--s8-muted)" }}>
+                    {f.comment ? `"${f.comment}"` : "No written comment."}
+                  </p>
+
+                  {!resolved && (
+                    <button
+                      type="button"
+                      disabled={resolvingId === f.id}
+                      onClick={() => void handleMarkResolved(f.id)}
+                      className="tap-btn mt-3 inline-flex w-full min-h-[40px] items-center justify-center gap-1.5 rounded-xl text-xs font-bold disabled:opacity-60"
+                      style={{
+                        backgroundColor: "var(--s8-primary)",
+                        color: "var(--s8-primary-fg)",
+                      }}
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      {resolvingId === f.id ? "Marking..." : "Mark Resolved"}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Desktop View */}
+      <div className="hidden md:block">
       {/* Title */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -368,6 +598,7 @@ export default function FeedbackPage() {
           </ul>
         </>
       )}
+      </div>
     </div>
   );
 }

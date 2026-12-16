@@ -3,14 +3,17 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  CheckSquare,
   ChevronLeft,
+  FileText,
   Home,
-  ListChecks,
+  ShieldCheck,
   Trophy,
   User,
 } from "lucide-react";
 
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 /**
  * Shared KP Nexora logo + crisp wordmark for mobile headers and banners.
@@ -185,17 +188,132 @@ export function EmbeddedTopBanner({
   );
 }
 
+export function MobileStudentHeader({
+  streakDays,
+  totalXp,
+  isAdmin,
+  onOpenGuide,
+}: {
+  streakDays?: number;
+  totalXp?: number;
+  isAdmin?: boolean;
+  onOpenGuide?: () => void;
+}) {
+  return (
+    <header
+      className="sticky top-0 z-30 flex shrink-0 items-center justify-between gap-2 px-4 py-2.5 backdrop-blur-md"
+      style={{
+        backgroundColor: "var(--s8-surface)",
+        borderBottom: "1px solid var(--s8-border)",
+      }}
+    >
+      <Link href="/" className="flex min-w-0 items-center gap-2">
+        <span
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+          style={{
+            backgroundColor: "var(--s8-sage-soft)",
+            color: "var(--s8-primary)",
+          }}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <path
+              d="M8 6v12M8 12l6-6M10.5 10.5L16.5 18"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+        <span
+          className="truncate text-sm font-extrabold tracking-tight"
+          style={{ color: "var(--s8-text)" }}
+        >
+          KP Nexora
+        </span>
+      </Link>
+
+      <div className="flex shrink-0 items-center gap-1.5">
+        {isAdmin && (
+          <Link
+            href="/admin"
+            className="tap-btn inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold shadow-sm"
+            style={{
+              backgroundColor: "var(--s8-primary)",
+              color: "var(--s8-primary-fg)",
+            }}
+          >
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={2.1} />
+            <span>Admin</span>
+          </Link>
+        )}
+
+        {typeof streakDays === "number" && (
+          <span
+            className="inline-flex h-7 items-center rounded-full px-2 text-[11px] font-bold tabular-nums"
+            style={{
+              backgroundColor: "var(--s8-elevated)",
+              color: "var(--s8-text)",
+              border: "1px solid var(--s8-border)",
+            }}
+          >
+            🔥 {streakDays}d
+          </span>
+        )}
+
+        {typeof totalXp === "number" && (
+          <span
+            className="inline-flex h-7 items-center rounded-full px-2 text-[11px] font-bold tabular-nums"
+            style={{
+              backgroundColor: "var(--s8-sage-soft)",
+              color: "var(--s8-sage)",
+              border: "1px solid var(--s8-sage-border)",
+            }}
+          >
+            {totalXp.toLocaleString()} XP
+          </span>
+        )}
+
+        {onOpenGuide && (
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            title="App Guide"
+            aria-label="Open interactive app guide"
+            className="tap-btn flex h-8 w-8 items-center justify-center rounded-full text-xs font-extrabold"
+            style={{
+              backgroundColor: "var(--s8-elevated)",
+              color: "var(--s8-text)",
+              border: "1px solid var(--s8-border)",
+            }}
+          >
+            ?
+          </button>
+        )}
+
+        <ThemeToggle variant="s8" />
+      </div>
+    </header>
+  );
+}
+
 const TABS = [
   { href: "/", label: "Home", icon: Home, match: (p: string) => p === "/" },
   {
     href: "/quiz/new",
     label: "Quiz",
-    icon: ListChecks,
+    icon: CheckSquare,
     match: (p: string) => p.startsWith("/quiz"),
   },
   {
+    href: "/notes",
+    label: "Notes",
+    icon: FileText,
+    match: (p: string) => p.startsWith("/notes"),
+  },
+  {
     href: "/leaderboard",
-    label: "Leaderboard",
+    label: "Ranks",
     icon: Trophy,
     match: (p: string) => p.startsWith("/leaderboard"),
   },
@@ -210,50 +328,50 @@ const TABS = [
   },
 ];
 
-export function MobileBottomNav() {
+export function MobileBottomNav({
+  spotlightHref,
+}: {
+  spotlightHref?: string;
+} = {}) {
   const pathname = usePathname();
 
   return (
-    <div className="pointer-events-none sticky bottom-0 z-30 mt-auto px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5">
+    <div
+      className="pointer-events-none sticky bottom-0 z-30 mt-auto"
+      style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+    >
       <nav
         aria-label="Mobile navigation"
-        className="pointer-events-auto rounded-2xl border border-white/80 bg-white/80 shadow-[0_8px_28px_rgba(15,23,42,0.08)] backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/90"
+        className="pointer-events-auto grid grid-cols-5 gap-1 px-2 py-2 backdrop-blur-md"
+        style={{
+          backgroundColor: "var(--s8-dock)",
+          borderTop: "1px solid var(--s8-border)",
+        }}
       >
-        <ul className="grid grid-cols-4 px-1.5 py-1.5">
-          {TABS.map((tab) => {
-            const active = tab.match(pathname);
-            const Icon = tab.icon;
-            return (
-              <li key={tab.href} className="flex">
-                <Link
-                  href={tab.href}
-                  aria-current={active ? "page" : undefined}
-                  className="flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition-colors active:scale-95"
-                >
-                  <span
-                    className={`flex h-7 w-11 items-center justify-center rounded-xl transition-colors ${
-                      active
-                        ? "bg-slate-700 text-white shadow-sm dark:bg-amber-500 dark:text-slate-950"
-                        : "text-slate-500 dark:text-slate-400"
-                    }`}
-                  >
-                    <Icon
-                      className="h-[17px] w-[17px]"
-                      strokeWidth={active ? 2 : 1.6}
-                    />
-                  </span>
-                  <span
-                    className={`text-[10px] font-medium ${
-                      active ? "font-semibold text-slate-700 dark:text-amber-300" : "text-slate-500 dark:text-slate-400"
-                    }`}
-                  >
-                    {tab.label}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        {TABS.map((tab) => {
+          const active = tab.match(pathname);
+          const spotlight = spotlightHref === tab.href;
+          const Icon = tab.icon;
+          return (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              aria-current={active ? "page" : undefined}
+              className={`tap-btn ${spotlight ? "dock-spotlight" : ""} flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-semibold`}
+              style={
+                active
+                  ? {
+                      backgroundColor: "var(--s8-primary)",
+                      color: "var(--s8-primary-fg)",
+                    }
+                  : { color: "var(--s8-muted)" }
+              }
+            >
+              <Icon className="h-[18px] w-[18px]" strokeWidth={2} />
+              <span>{tab.label}</span>
+            </Link>
+          );
+        })}
       </nav>
     </div>
   );

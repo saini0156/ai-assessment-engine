@@ -10,24 +10,20 @@ import {
   UploadCloud,
   Library,
   Loader2,
-  LogOut,
-  Menu,
   MessageSquare,
-  X,
 } from "lucide-react";
-import { clearSession, getSession, saveSession } from "@/lib/session";
+import { getSession, saveSession } from "@/lib/session";
 import { apiClient } from "@/lib/api";
 import UserMenu from "@/components/admin/UserMenu";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
-import { MobileBottomNav } from "@/components/mobile/MobileShell";
 
 const links = [
-  { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/admin/users", label: "Users", icon: Users },
-  { href: "/admin/upload-pdf", label: "Upload PDF", icon: UploadCloud },
-  { href: "/admin/subjects", label: "Subjects", icon: Library },
-  { href: "/admin/feedback", label: "Feedback", icon: MessageSquare },
+  { href: "/admin", label: "Dashboard", shortLabel: "Overview", icon: LayoutDashboard },
+  { href: "/admin/upload-pdf", label: "Upload PDF", shortLabel: "PDFs", icon: UploadCloud },
+  { href: "/admin/subjects", label: "Subjects", shortLabel: "Subjects", icon: Library },
+  { href: "/admin/users", label: "Users", shortLabel: "Users", icon: Users },
+  { href: "/admin/feedback", label: "Feedback", shortLabel: "Reports", icon: MessageSquare },
 ];
 
 function Logo({ className }: { className?: string }) {
@@ -42,7 +38,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const router = useRouter();
   const pathname = usePathname();
   const [allowed, setAllowed] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
 
   // Session lives in the browser, so check it after mount.
   // Optimistically show the layout right away if cached role is admin, then verify with getMe().
@@ -83,28 +78,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     };
   }, [router]);
 
-  // Close the mobile drawer on route change
-  useEffect(() => {
-    setMenuOpen(false);
-  }, [pathname]);
-
-  // Lock body scroll and close on Esc while the drawer is open
-  useEffect(() => {
-    if (!menuOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = prev;
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [menuOpen]);
-
   if (!allowed) {
     return (
-      <div className="flex min-h-dvh items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-neutral-500" />
+      <div className="flex min-h-dvh items-center justify-center bg-[var(--s8-bg)]">
+        <Loader2 className="h-6 w-6 animate-spin" style={{ color: "var(--s8-sage)" }} />
       </div>
     );
   }
@@ -112,22 +89,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const isActive = (href: string) =>
     href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
 
-  const current = links.find((l) => isActive(l.href));
-  const mobileTitle = !current || current.href === "/admin" ? "Admin Dashboard" : current.label;
-
-  const handleLogout = async () => {
-    try {
-      await apiClient.logout();
-    } catch {
-      /* ignore */
-    }
-    clearSession();
-    setMenuOpen(false);
-    router.replace("/login");
-  };
-
   return (
-    <div className="flex min-h-dvh flex-col bg-neutral-50 dark:bg-[#0f172a] md:flex-row">
+    <div className="flex min-h-dvh flex-col bg-[var(--s8-bg)] text-[var(--s8-text)] md:flex-row md:bg-neutral-50 md:text-neutral-900 md:dark:bg-[#0f172a] md:dark:text-white">
       {/* ---------- Desktop sidebar ---------- */}
       <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-64 shrink-0 flex-col border-r border-neutral-200 bg-white md:flex">
         <div className="border-b border-neutral-200 px-6 py-5">
@@ -162,104 +125,105 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
       </aside>
 
-      {/* ---------- Mobile: top bar + slide-out drawer ---------- */}
-      <div className="md:hidden">
-        <div className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-neutral-200 bg-white px-4 dark:border-slate-800 dark:bg-slate-950">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMenuOpen(true)}
-              aria-label="Open menu"
-              aria-expanded={menuOpen}
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-neutral-800 hover:bg-neutral-100 dark:text-white dark:hover:bg-slate-800"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <span className="text-sm font-semibold text-black dark:text-white">{mobileTitle}</span>
+      {/* ---------- Theme 08 Mobile Admin Header ---------- */}
+      <header
+        className="sticky top-0 z-30 flex items-center justify-between gap-2 px-4 py-2.5 md:hidden"
+        style={{
+          backgroundColor: "var(--s8-surface)",
+          borderBottom: "1px solid var(--s8-border)",
+        }}
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Link
+            href="/admin"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-black"
+            style={{
+              backgroundColor: "var(--s8-primary)",
+              color: "var(--s8-primary-fg)",
+            }}
+          >
+            KP
+          </Link>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-extrabold leading-tight">
+              KP Admin
+            </div>
+            <div className="truncate text-[11px]" style={{ color: "var(--s8-muted)" }}>
+              {pathname}
+            </div>
           </div>
-
-          <ThemeToggle />
         </div>
 
-        {/* Backdrop */}
-        <div
-          onClick={() => setMenuOpen(false)}
-          aria-hidden="true"
-          className={`fixed inset-0 z-40 bg-black/50 transition-opacity duration-300 ${
-            menuOpen ? "opacity-100" : "pointer-events-none opacity-0"
-          }`}
-        />
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span
+            className="inline-flex h-7 items-center rounded-full px-2.5 text-[11px] font-bold"
+            style={{
+              backgroundColor: "var(--s8-ok-soft)",
+              color: "var(--s8-ok)",
+            }}
+          >
+            ● Online
+          </span>
+          <Link
+            href="/"
+            className="tap-btn inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold"
+            style={{
+              backgroundColor: "var(--s8-elevated)",
+              color: "var(--s8-text)",
+              border: "1px solid var(--s8-border)",
+            }}
+          >
+            <ArrowLeft className="h-3 w-3" />
+            App
+          </Link>
+          <ThemeToggle variant="s8" />
+        </div>
+      </header>
 
-        {/* Drawer */}
-        <aside
-          aria-label="Admin menu"
-          className={`fixed inset-y-0 left-0 z-50 flex w-[72%] max-w-xs flex-col bg-white shadow-2xl transition-transform duration-300 dark:border-r dark:border-slate-800 dark:bg-slate-950 ${
-            menuOpen ? "translate-x-0" : "-translate-x-full"
-          }`}
-        >
-          <div className="flex h-16 items-center justify-between border-b border-neutral-100 px-5 dark:border-slate-800">
-            <Logo className="h-10" />
-            <button
-              type="button"
-              onClick={() => setMenuOpen(false)}
-              aria-label="Close menu"
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-600 dark:text-slate-300"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-
-          <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-            {links.map(({ href, label, icon: Icon }) => (
-              <Link
-                key={href}
-                href={href}
-                onClick={() => setMenuOpen(false)}
-                aria-current={isActive(href) ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-colors ${
-                  isActive(href)
-                    ? "bg-black text-white dark:bg-white/15 dark:text-white"
-                    : "text-neutral-700 hover:bg-neutral-50 dark:text-slate-200 dark:hover:bg-slate-800"
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-              </Link>
-            ))}
-          </nav>
-
-          <div className="space-y-1 border-t border-neutral-100 px-3 py-3 dark:border-slate-800">
-            <Link
-              href="/"
-              onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-neutral-700 hover:bg-neutral-50 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back to website
-            </Link>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-red-600 hover:bg-red-50 dark:text-rose-400 dark:hover:bg-rose-500/15"
-            >
-              <LogOut className="h-4 w-4" />
-              Logout
-            </button>
-          </div>
-        </aside>
-      </div>
-
-      {/* pb-24 on mobile keeps content clear of the fixed bottom nav */}
-      <main className="min-w-0 flex-1 p-4 pb-24 sm:p-8 md:pb-8">
+      {/* pb-24 on mobile keeps content clear of the fixed 5-tab admin dock */}
+      <main className="min-w-0 flex-1 p-4 pb-24 sm:p-6 md:p-8 md:pb-8">
         <div className="mb-4 hidden items-center justify-end md:flex">
           <UserMenu />
         </div>
         {children}
       </main>
 
-      {/* Unified Mobile Bottom Nav for all mobile/tablet Admin routes */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 md:hidden">
-        <MobileBottomNav />
+      {/* Theme 08 Native 5-Tab Admin Bottom Dock */}
+      <div
+        className="fixed inset-x-0 bottom-0 z-30 md:hidden"
+        style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+      >
+        <nav
+          aria-label="Admin mobile navigation"
+          className="grid grid-cols-5 gap-1 px-2 py-2 backdrop-blur-md"
+          style={{
+            backgroundColor: "var(--s8-dock)",
+            borderTop: "1px solid var(--s8-border)",
+          }}
+        >
+          {links.map(({ href, shortLabel, icon: Icon }) => {
+            const on = isActive(href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={on ? "page" : undefined}
+                className="tap-btn flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-semibold"
+                style={
+                  on
+                    ? {
+                        backgroundColor: "var(--s8-primary)",
+                        color: "var(--s8-primary-fg)",
+                      }
+                    : { color: "var(--s8-muted)" }
+                }
+              >
+                <Icon className="h-[18px] w-[18px]" strokeWidth={2} />
+                <span>{shortLabel}</span>
+              </Link>
+            );
+          })}
+        </nav>
       </div>
     </div>
   );

@@ -1077,6 +1077,8 @@ export default function UsersPage() {
     }
   };
 
+  const [roleFilter, setRoleFilter] = useState<"all" | "student" | "admin">("all");
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
 
@@ -1088,6 +1090,11 @@ export default function UsersPage() {
         u.email.toLowerCase().includes(q)
     );
   }, [users, query]);
+
+  const mobileFiltered = useMemo(() => {
+    if (roleFilter === "all") return filtered;
+    return filtered.filter((u) => u.role === roleFilter);
+  }, [filtered, roleFilter]);
 
   const adminCount = users.filter(
     (u) => u.role === "admin"
@@ -1397,8 +1404,39 @@ export default function UsersPage() {
             </table>
           </div>
 
-          <ul className="mt-8 space-y-3 md:hidden">
-            {filtered.map((u) => (
+          {/* Mobile Role Filter Switcher */}
+          <div
+            className="mt-5 grid grid-cols-3 rounded-2xl p-1 text-xs font-bold md:hidden"
+            style={{
+              backgroundColor: "var(--s8-elevated)",
+              border: "1px solid var(--s8-border)",
+            }}
+          >
+            {(
+              [
+                { id: "all", label: `All (${filtered.length})` },
+                { id: "student", label: "Students" },
+                { id: "admin", label: "Admins" },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setRoleFilter(t.id)}
+                className="tap-btn min-h-[38px] rounded-xl font-bold transition-colors"
+                style={
+                  roleFilter === t.id
+                    ? { backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }
+                    : { color: "var(--s8-muted)" }
+                }
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <ul className="mt-3 space-y-2.5 md:hidden">
+            {mobileFiltered.map((u) => (
               <li key={u.id}>
                 <div
                   role="button"
@@ -1410,25 +1448,42 @@ export default function UsersPage() {
                       setSelected(u);
                     }
                   }}
-                  className="rounded-2xl border border-neutral-200 bg-white p-4 text-left transition active:bg-neutral-50"
+                  className="rounded-2xl p-4 text-left transition"
+                  style={{
+                    backgroundColor: "var(--s8-surface)",
+                    border: "1px solid var(--s8-border)",
+                  }}
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-sm font-bold text-white">
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold"
+                        style={
+                          u.role === "admin"
+                            ? { backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }
+                            : { backgroundColor: "var(--s8-elevated)", color: "var(--s8-text)" }
+                        }
+                      >
                         {u.name.trim().charAt(0).toUpperCase() || "U"}
                       </span>
 
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-neutral-900">
+                        <p className="truncate font-bold" style={{ color: "var(--s8-text)" }}>
                           {u.name}
                           {u.id === myId && (
-                            <span className="ml-2 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-semibold text-neutral-600">
+                            <span
+                              className="ml-2 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                              style={{
+                                backgroundColor: "var(--s8-sage-soft)",
+                                color: "var(--s8-sage)",
+                              }}
+                            >
                               You
                             </span>
                           )}
                         </p>
 
-                        <p className="truncate text-sm text-neutral-500">
+                        <p className="truncate text-xs" style={{ color: "var(--s8-muted)" }}>
                           {u.email}
                         </p>
                       </div>
@@ -1437,30 +1492,39 @@ export default function UsersPage() {
                     <RoleSelect user={u} />
                   </div>
 
-                  <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-                    <div className="rounded-lg bg-neutral-100 py-2">
-                      <p className="text-base font-extrabold text-neutral-900">
+                  <div className="mt-3.5 grid grid-cols-3 gap-2 text-center">
+                    <div
+                      className="rounded-xl py-2"
+                      style={{ backgroundColor: "var(--s8-elevated)" }}
+                    >
+                      <p className="text-sm font-extrabold tabular-nums" style={{ color: "var(--s8-text)" }}>
                         {u.quizzes_taken}
                       </p>
-                      <p className="text-[11px] text-neutral-500">
+                      <p className="text-[10px]" style={{ color: "var(--s8-muted)" }}>
                         Quizzes
                       </p>
                     </div>
 
-                    <div className="rounded-lg bg-neutral-100 py-2">
-                      <p className="text-base font-extrabold text-neutral-900">
+                    <div
+                      className="rounded-xl py-2"
+                      style={{ backgroundColor: "var(--s8-elevated)" }}
+                    >
+                      <p className="text-sm font-extrabold tabular-nums" style={{ color: "var(--s8-sage)" }}>
                         {formatAvg(u.avg_score)}
                       </p>
-                      <p className="text-[11px] text-neutral-500">
+                      <p className="text-[10px]" style={{ color: "var(--s8-muted)" }}>
                         Avg score
                       </p>
                     </div>
 
-                    <div className="rounded-lg bg-neutral-100 py-2">
-                      <p className="text-sm font-bold text-neutral-900">
+                    <div
+                      className="rounded-xl py-2"
+                      style={{ backgroundColor: "var(--s8-elevated)" }}
+                    >
+                      <p className="text-xs font-bold" style={{ color: "var(--s8-text)" }}>
                         {formatDate(u.last_active)}
                       </p>
-                      <p className="text-[11px] text-neutral-500">
+                      <p className="text-[10px]" style={{ color: "var(--s8-muted)" }}>
                         Last active
                       </p>
                     </div>
@@ -1474,11 +1538,12 @@ export default function UsersPage() {
                       type="button"
                       disabled={u.id === myId || savingId === u.id}
                       onClick={() => void handleStatusToggle(u)}
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold disabled:opacity-50 ${
+                      className="tap-btn inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold disabled:opacity-50"
+                      style={
                         u.is_active !== false
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                          : "border-red-200 bg-red-50 text-red-700"
-                      }`}
+                          ? { backgroundColor: "var(--s8-sage-soft)", color: "var(--s8-sage)" }
+                          : { backgroundColor: "rgba(239, 68, 68, 0.14)", color: "#EF4444" }
+                      }
                     >
                       {u.is_active !== false ? "Active" : "Suspended"}
                     </button>
@@ -1487,7 +1552,12 @@ export default function UsersPage() {
                       <button
                         type="button"
                         onClick={() => setEditTarget(u)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-50"
+                        className="tap-btn inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
+                        style={{
+                          backgroundColor: "var(--s8-elevated)",
+                          border: "1px solid var(--s8-border)",
+                          color: "var(--s8-text)",
+                        }}
                       >
                         <Pencil className="h-3.5 w-3.5" />
                         Edit
@@ -1498,7 +1568,12 @@ export default function UsersPage() {
                           <button
                             type="button"
                             onClick={() => setResetTarget(u)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-50"
+                            className="tap-btn inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
+                            style={{
+                              backgroundColor: "var(--s8-elevated)",
+                              border: "1px solid var(--s8-border)",
+                              color: "var(--s8-text)",
+                            }}
                           >
                             <KeyRound className="h-3.5 w-3.5" />
                             Password
@@ -1508,7 +1583,7 @@ export default function UsersPage() {
                             type="button"
                             onClick={() => setDeleteTarget(u)}
                             aria-label={`Delete ${u.name}`}
-                            className="inline-flex items-center justify-center rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-700"
+                            className="tap-btn inline-flex items-center justify-center rounded-xl border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-500"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>

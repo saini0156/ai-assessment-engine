@@ -1,0 +1,654 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { BookOpen, Headphones, Loader2, Lock, LogIn, Sparkles, Trash2 } from "lucide-react";
+import { apiClient } from "@/lib/api";
+import { fetchInsightsWithFallback } from "@/lib/insightsFallback";
+import { getSession, saveSession } from "@/lib/session";
+import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
+import { AudioPodcastPlayer } from "@/components/notes/AudioPodcastPlayer";
+import { StudentPrivateNotesCard } from "@/components/notes/StudentPrivateNotesCard";
+import { ResponsiveView } from "@/components/mobile/ResponsiveView";
+import {
+  MobileBottomNav,
+  MobileStudentHeader,
+} from "@/components/mobile/MobileShell";
+import type {
+  AuthUser,
+  PodcastEpisodeListItem,
+  PodcastEpisodeResponse,
+  PodcastLibraryResponse,
+  QuizInsightsResponse,
+  SyllabusDocument,
+} from "@/types";
+
+function NotesContent({ isMobile }: { isMobile: boolean }) {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [insights, setInsights] = useState<QuizInsightsResponse | null>(null);
+  const [allSubjects, setAllSubjects] = useState<SubjectEntry[]>([]);
+  const [privateSubjects, setPrivateSubjects] = useState<SubjectEntry[]>([]);
+  const publicSubjects = useMemo(
+    () => allSubjects.filter((s) => !s.isPrivate),
+    [allSubjects]
+  );
+  const [activeDoc, setActiveDoc] = useState<SyllabusDocument | null>(null);
+  const [activeSubjectKey, setActiveSubjectKey] = useState<string | undefined>(undefined);
+  const [library, setLibrary] = useState<PodcastLibraryResponse | null>(null);
+  const [libraryTab, setLibraryTab] = useState<"official" | "private">("official");
+  const [selectedEpisode, setSelectedEpisode] = useState<PodcastEpisodeResponse | null>(null);
+  const [deletingEpisodeId, setDeletingEpisodeId] = useState<string | null>(null);
+  const [libraryError, setLibraryError] = useState<string | null>(null);
+  const [checked, setChecked] = useState(false);
+
+  const refreshLibrary = useCallback(async () => {
+    try {
+      const lib = await apiClient.getPodcastLibrary();
+      setLibrary(lib);
+      if (lib.my_private_podcast && lib.admin_podcasts.length === 0) {
+        setLibraryTab("private");
+      }
+      return;
+    } catch {
+      /* Fallback to /podcast/episodes if /library is not yet deployed */
+    }
+    try {
+      const list = await apiClient.listPodcastEpisodes();
+      const safe = Array.isArray(list) ? list : [];
+      const adminList = safe.filter(
+        (e) => (e.source_type ?? (e.is_private ? "student_private" : "admin")) === "admin"
+      );
+      const mineItem =
+        safe.find(
+          (e) => (e.source_type ?? (e.is_private ? "student_private" : "admin")) === "student_private"
+        ) ?? null;
+      setLibrary({
+        admin_podcasts: adminList,
+        my_private_podcast: mineItem,
+        private_podcast_limit: 1,
+        private_podcasts_used: mineItem ? 1 : 0,
+        can_create_private_podcast: !mineItem,
+      });
+    } catch {
+      /* optional/unauthenticated */
+    }
+  }, []);
+
+  const loadNotesData = useCallback(async () => {
+    const session = getSession();
+    setUser(session?.user ?? null);
+    setChecked(true);
+
+    const subjTask = apiClient
+      .getSubjects()
+      .then((raw) => {
+        const normalized = normalizeSubjects(raw);
+        setAllSubjects(normalized);
+        setPrivateSubjects(normalized.filter((s) => s.isPrivate));
+      })
+      .catch(() => {});
+
+    if (!session?.access_token) {
+      setInsights(null);
+      setLibrary(null);
+      await subjTask;
+      return;
+    }
+
+    const meTask = apiClient
+      .getMe()
+      .then((me) => {
+        setUser(me);
+        saveSession({ ...session, user: me });
+      })
+      .catch(() => {});
+
+    const insTask = fetchInsightsWithFallback()
+      .then((res) => {
+        if (res) setInsights(res);
+      })
+      .catch(() => {});
+
+    await Promise.all([subjTask, meTask, insTask, refreshLibrary()]);
+  }, [refreshLibrary]);
+
+  useEffect(() => {
+    void loadNotesData();
+  }, [loadNotesData]);
+
+  const podcastTrack = useMemo(() => {
+    if (activeDoc) {
+      const matched = allSubjects.find(
+        (s) => s.name.toLowerCase() === activeDoc.subject.toLowerCase()
+      );
+      const summaries = matched?.details
+        .slice(0, 4)
+        .map((d) => `${d.displayName}. ${d.displaySummary}`)
+        .filter(Boolean)
+        .join(" ");
+      return {
+        documentId: activeDoc.id,
+        subjectKey: activeSubjectKey ?? activeDoc.subject,
+        title: activeDoc.filename,
+        subject: activeDoc.subject,
+        fallbackScript:
+          summaries ||
+          `Welcome to KP Nexora audio revision for ${activeDoc.subject}. Open any topic inside Quiz Builder to test what you remember.`,
+      };
+    }
+
+    const sampleSubject = privateSubjects[0] ?? allSubjects[0];
+    if (sampleSubject) {
+      const summaries = sampleSubject.details
+        .slice(0, 4)
+        .map((d) => `${d.displayName}. ${d.displaySummary}`)
+        .filter(Boolean)
+        .join(" ");
+      return {
+        documentId: undefined,
+        subjectKey: sampleSubject.name,
+        title: sampleSubject.displayName,
+        subject: sampleSubject.displayName,
+        fallbackScript:
+          summaries ||
+          `Welcome to KP Nexora audio revision for ${sampleSubject.displayName}. Covering ${sampleSubject.topics.length} syllabus topics.`,
+      };
+    }
+
+    return {
+      documentId: undefined,
+      subjectKey: undefined,
+      title: "KP Nexora Quick Audio Revision",
+      subject: "Syllabus Overview",
+      fallbackScript:
+        "Welcome to KP Nexora. Upload your study notes PDF to generate timed practice quizzes and listen to instant audio revision summaries.",
+    };
+  }, [activeDoc, activeSubjectKey, allSubjects, privateSubjects]);
+
+  const inner = (
+    <div className="space-y-4">
+      <div
+        className="anim-enter rounded-[22px] p-4 space-y-1.5"
+        style={{
+          backgroundColor: "var(--s8-surface)",
+          border: "1px solid var(--s8-border)",
+        }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold"
+            style={{
+              backgroundColor: "var(--s8-sage-soft)",
+              color: "var(--s8-sage)",
+              border: "1px solid var(--s8-sage-border)",
+            }}
+          >
+            <Lock className="h-3 w-3" />
+            Private Study Notes
+          </span>
+          <span
+            className="text-xs font-semibold"
+            style={{ color: "var(--s8-muted)" }}
+          >
+            Max 10 MB · 150 pgs
+          </span>
+        </div>
+        <h1 className="text-base font-extrabold tracking-tight">
+          Notes &amp; Audio Summaries
+        </h1>
+        <p className="text-xs leading-relaxed" style={{ color: "var(--s8-muted)" }}>
+          Upload private PDFs visible only to you, launch quizzes, or listen to topic audio summaries.
+        </p>
+      </div>
+
+      {!checked ? (
+        <div
+          className="h-32 animate-pulse rounded-[22px]"
+          style={{ backgroundColor: "var(--s8-elevated)" }}
+        />
+      ) : !user ? (
+        <div
+          className="anim-enter d-1 rounded-[22px] p-6 text-center space-y-3"
+          style={{
+            backgroundColor: "var(--s8-surface)",
+            border: "1px solid var(--s8-border)",
+          }}
+        >
+          <span
+            className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl"
+            style={{
+              backgroundColor: "var(--s8-sage-soft)",
+              color: "var(--s8-sage)",
+            }}
+          >
+            <Sparkles className="h-5 w-5" />
+          </span>
+          <div>
+            <h2 className="text-sm font-bold">Sign in to upload private notes</h2>
+            <p className="mt-1 text-xs" style={{ color: "var(--s8-muted)" }}>
+              Your personal PDFs, extracted topics, and audio summaries stay private to your account.
+            </p>
+          </div>
+          <Link
+            href="/login?redirect=/notes"
+            className="tap-btn inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl px-6 text-xs font-bold"
+            style={{
+              backgroundColor: "var(--s8-primary)",
+              color: "var(--s8-primary-fg)",
+            }}
+          >
+            <LogIn className="h-3.5 w-3.5" />
+            Log in
+          </Link>
+        </div>
+      ) : (
+        <>
+          <div className="anim-enter d-1">
+            <StudentPrivateNotesCard
+              variant={isMobile ? "mobile" : "desktop"}
+              onUploaded={() => void loadNotesData()}
+              onPlayPodcast={(doc) => {
+                setSelectedEpisode(null);
+                setActiveSubjectKey(doc.subject);
+                setActiveDoc(doc);
+              }}
+            />
+          </div>
+
+          {privateSubjects.length > 0 && (
+            <div className="anim-enter d-2 space-y-2.5">
+              <div
+                className="px-0.5 text-xs font-bold uppercase tracking-wider"
+                style={{ color: "var(--s8-muted)" }}
+              >
+                Your Private Subjects ({privateSubjects.length})
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {privateSubjects.map((s) => (
+                  <div
+                    key={s.name}
+                    className="space-y-2.5 rounded-[20px] p-3.5"
+                    style={{
+                      backgroundColor: "var(--s8-surface)",
+                      border: "1px solid var(--s8-border)",
+                    }}
+                  >
+                    <div className="flex items-center gap-3">
+                      <span
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                        style={{
+                          backgroundColor: "var(--s8-sage-soft)",
+                          color: "var(--s8-sage)",
+                        }}
+                      >
+                        <BookOpen className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold">
+                          {s.displayName}
+                        </p>
+                        <p
+                          className="text-[11px]"
+                          style={{ color: "var(--s8-muted)" }}
+                        >
+                          {s.topics.length}{" "}
+                          {s.topics.length === 1 ? "topic" : "topics"}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Link
+                        href={`/quiz/new?subject=${encodeURIComponent(s.name)}`}
+                        className="tap-btn flex min-h-[40px] items-center justify-center rounded-xl text-xs font-semibold"
+                        style={{
+                          backgroundColor: "var(--s8-elevated)",
+                          border: "1px solid var(--s8-border)",
+                        }}
+                      >
+                        📝 Generate Quiz
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedEpisode(null);
+                          setActiveSubjectKey(s.name);
+                          setActiveDoc({
+                            id: `subj-${s.name}`,
+                            subject: s.displayName,
+                            filename: `${s.displayName} Audio Summary`,
+                          });
+                        }}
+                        className="tap-btn flex min-h-[40px] items-center justify-center rounded-xl text-xs font-bold"
+                        style={{
+                          backgroundColor: "var(--s8-sage-soft)",
+                          color: "var(--s8-sage)",
+                          border: "1px solid var(--s8-sage-border)",
+                        }}
+                      >
+                        🎧 Play Podcast
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* AI Audio Summary Podcast Player */}
+      <AudioPodcastPlayer
+        documentId={
+          podcastTrack.documentId && !podcastTrack.documentId.startsWith("subj-")
+            ? podcastTrack.documentId
+            : undefined
+        }
+        subjectKey={podcastTrack.subjectKey}
+        title={podcastTrack.title}
+        subject={podcastTrack.subject}
+        fallbackScript={podcastTrack.fallbackScript}
+        initialEpisode={selectedEpisode}
+        onEpisodeLoaded={() => void refreshLibrary()}
+      />
+
+      {/* Podcast Library: Official Syllabus Podcasts | My Private PDF Podcast */}
+      {library && (
+        <div
+          className="anim-enter d-3 rounded-[22px] p-4 space-y-3"
+          style={{
+            backgroundColor: "var(--s8-surface)",
+            border: "1px solid var(--s8-border)",
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold">
+              <Headphones className="h-3.5 w-3.5" style={{ color: "var(--s8-sage)" }} />
+              Podcast Library
+            </span>
+            <span
+              className="rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+              style={{
+                backgroundColor: library.can_create_private_podcast
+                  ? "var(--s8-sage-soft)"
+                  : "rgba(245, 158, 11, 0.14)",
+                color: library.can_create_private_podcast ? "var(--s8-sage)" : "#D97706",
+              }}
+            >
+              Personal PDF Podcasts: {library.private_podcasts_used}/
+              {library.private_podcast_limit} used
+            </span>
+          </div>
+
+          <div
+            className="grid grid-cols-2 rounded-2xl p-1 text-[11px] font-bold"
+            style={{
+              backgroundColor: "var(--s8-elevated)",
+              border: "1px solid var(--s8-border)",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setLibraryTab("official")}
+              className="tap-btn min-h-[36px] rounded-xl px-2 transition-colors"
+              style={
+                libraryTab === "official"
+                  ? { backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }
+                  : { color: "var(--s8-muted)" }
+              }
+            >
+              Official Syllabus Podcasts ({library.admin_podcasts.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setLibraryTab("private")}
+              className="tap-btn min-h-[36px] rounded-xl px-2 transition-colors"
+              style={
+                libraryTab === "private"
+                  ? { backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }
+                  : { color: "var(--s8-muted)" }
+              }
+            >
+              My Private PDF Podcast ({library.my_private_podcast ? 1 : 0}/
+              {library.private_podcast_limit})
+            </button>
+          </div>
+
+          {libraryError && (
+            <p className="rounded-xl bg-rose-500/10 px-3 py-2 text-[11px] font-semibold text-rose-500">
+              {libraryError}
+            </p>
+          )}
+
+          {libraryTab === "official" ? (
+            <div className="space-y-3">
+              {library.admin_podcasts.length === 0 ? (
+                <p className="py-1.5 text-center text-xs" style={{ color: "var(--s8-muted)" }}>
+                  No official podcasts generated yet — tap any syllabus subject below and press Play to generate &amp; listen.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {library.admin_podcasts.map((ep: PodcastEpisodeListItem) => (
+                    <div
+                      key={ep.id}
+                      className="flex items-center justify-between gap-2 rounded-xl p-2.5"
+                      style={{
+                        backgroundColor: "var(--s8-elevated)",
+                        border:
+                          selectedEpisode?.id === ep.id
+                            ? "1.5px solid var(--s8-sage)"
+                            : "1px solid var(--s8-border)",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          apiClient
+                            .getPodcastEpisode(ep.id)
+                            .then((full) => {
+                              setActiveDoc(null);
+                              setSelectedEpisode(full);
+                            })
+                            .catch(() => {});
+                        }}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <p className="truncate text-xs font-bold">{ep.title}</p>
+                          <span
+                            className="shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-bold"
+                            style={{
+                              backgroundColor: "var(--s8-sage-soft)",
+                              color: "var(--s8-sage)",
+                            }}
+                          >
+                            Official
+                          </span>
+                        </div>
+                        <p className="truncate text-[10px]" style={{ color: "var(--s8-muted)" }}>
+                          {ep.subject} · {ep.language}
+                          {ep.audio_available ? " · Studio MP3" : ""}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete episode ${ep.title}`}
+                        disabled={deletingEpisodeId === ep.id}
+                        onClick={() => {
+                          setLibraryError(null);
+                          setDeletingEpisodeId(ep.id);
+                          apiClient
+                            .deletePodcastEpisode(ep.id)
+                            .then(() => {
+                              if (selectedEpisode?.id === ep.id) setSelectedEpisode(null);
+                              void refreshLibrary();
+                            })
+                            .catch((err: any) => {
+                              setLibraryError(
+                                err?.message ||
+                                  "Only Admins or the episode creator can delete this podcast."
+                              );
+                            })
+                            .finally(() => {
+                              setDeletingEpisodeId(null);
+                            });
+                        }}
+                        className="tap-btn rounded-lg p-1.5 text-rose-500 hover:bg-rose-500/10 disabled:opacity-50"
+                      >
+                        {deletingEpisodeId === ep.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {publicSubjects.length > 0 && (
+                <div className="space-y-1.5 pt-1" style={{ borderTop: "1px solid var(--s8-border)" }}>
+                  <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--s8-muted)" }}>
+                    Official Syllabus Subjects
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {publicSubjects.map((s) => {
+                      const active = activeSubjectKey === s.name && !selectedEpisode;
+                      return (
+                        <button
+                          key={s.name}
+                          type="button"
+                          onClick={() => {
+                            setSelectedEpisode(null);
+                            setActiveSubjectKey(s.name);
+                            setActiveDoc({
+                              id: `subj-${s.name}`,
+                              subject: s.displayName,
+                              filename: `${s.displayName} Audio Summary`,
+                            });
+                          }}
+                          className="tap-btn rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition"
+                          style={
+                            active
+                              ? {
+                                  backgroundColor: "var(--s8-primary)",
+                                  color: "var(--s8-primary-fg)",
+                                }
+                              : {
+                                  backgroundColor: "var(--s8-elevated)",
+                                  color: "var(--s8-text)",
+                                  border: "1px solid var(--s8-border)",
+                                }
+                          }
+                        >
+                          🎧 {s.displayName}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : !library.my_private_podcast ? (
+            <div
+              className="rounded-xl p-3 text-center text-xs"
+              style={{ backgroundColor: "var(--s8-elevated)", color: "var(--s8-muted)" }}
+            >
+              You haven&apos;t created your 1 free personal PDF podcast yet. Upload a private PDF above and tap{" "}
+              <strong style={{ color: "var(--s8-text)" }}>Audio</strong>!
+            </div>
+          ) : (
+            <div
+              className="flex items-center justify-between gap-2 rounded-xl p-3"
+              style={{
+                backgroundColor: "var(--s8-elevated)",
+                border:
+                  selectedEpisode?.id === library.my_private_podcast.id
+                    ? "1.5px solid var(--s8-sage)"
+                    : "1px solid var(--s8-border)",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  const ep = library.my_private_podcast;
+                  if (!ep) return;
+                  apiClient
+                    .getPodcastEpisode(ep.id)
+                    .then((full) => {
+                      setActiveDoc(null);
+                      setSelectedEpisode(full);
+                    })
+                    .catch(() => {});
+                }}
+                className="min-w-0 flex-1 text-left"
+              >
+                <div className="flex items-center gap-1.5">
+                  <p className="truncate text-xs font-bold">
+                    {library.my_private_podcast.title}
+                  </p>
+                  <span
+                    className="shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-bold"
+                    style={{
+                      backgroundColor: "rgba(245, 158, 11, 0.14)",
+                      color: "#D97706",
+                    }}
+                  >
+                    Private · 1/1
+                  </span>
+                </div>
+                <p className="truncate text-[10px]" style={{ color: "var(--s8-muted)" }}>
+                  {library.my_private_podcast.subject} · {library.my_private_podcast.language}
+                  {library.my_private_podcast.audio_available ? " · Studio MP3" : ""}
+                </p>
+              </button>
+              <button
+                type="button"
+                aria-label="Delete my private podcast"
+                title="Delete to free your 1 personal podcast slot"
+                onClick={() => {
+                  const ep = library.my_private_podcast;
+                  if (!ep) return;
+                  apiClient
+                    .deletePodcastEpisode(ep.id)
+                    .then(() => {
+                      if (selectedEpisode?.id === ep.id) setSelectedEpisode(null);
+                      void refreshLibrary();
+                    })
+                    .catch(() => {});
+                }}
+                className="tap-btn rounded-lg p-1.5 text-rose-500 hover:bg-rose-500/10"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  if (isMobile) {
+    return (
+      <div className="flex flex-1 flex-col">
+        <MobileStudentHeader
+          streakDays={insights?.current_streak_days}
+          totalXp={insights?.total_xp}
+          isAdmin={user?.role === "admin"}
+        />
+        <div className="flex-1 p-4 pb-6">{inner}</div>
+        <MobileBottomNav />
+      </div>
+    );
+  }
+
+  return <div className="mx-auto max-w-4xl py-4">{inner}</div>;
+}
+
+export default function NotesPage() {
+  return (
+    <ResponsiveView
+      desktop={<NotesContent isMobile={false} />}
+      mobile={<NotesContent isMobile={true} />}
+    />
+  );
+}

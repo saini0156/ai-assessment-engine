@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const STATIC_TITLES: Record<string, string> = {
   "/": "KP Nexora | Syllabus to Practice Quizzes",
   "/quiz/new": "Quiz Builder | KP Nexora",
+  "/notes": "Study Notes | KP Nexora",
   "/leaderboard": "Leaderboard | KP Nexora",
   "/history": "Quiz History | KP Nexora",
   "/profile": "Profile | KP Nexora",

@@ -33,12 +33,13 @@ import { clearSession, getSession, saveSession } from "@/lib/session";
 import { getResultLocally } from "@/lib/resultsCache";
 import { MathText } from "@/components/ui/MathText";
 import {
-  EmbeddedTopBanner,
   MobileBottomNav,
+  MobileStudentHeader,
 } from "@/components/mobile/MobileShell";
 import { MobileTutorSheet } from "@/components/mobile/MobileTutorSheet";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { TopicMasterySection } from "@/components/insights/TopicMasterySection";
+import { StudyPlansCard } from "@/components/profile/StudyPlansCard";
 import { MobileDropdown } from "@/components/mobile/MobileDropdown";
 import type {
   AdminUserHistoryItem,
@@ -294,18 +295,22 @@ export function MobileProfileView() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <EmbeddedTopBanner
-        backHref="/"
-        badge={user?.role === "admin" ? "Teacher · Admin" : "Student profile"}
-        title={user ? user.name : "Profile & history"}
-        subtitle={user ? user.email : "Sign in to sync quiz attempts"}
-        heightClass="h-40"
+      <MobileStudentHeader
+        streakDays={insights?.current_streak_days}
+        totalXp={insights?.total_xp}
+        isAdmin={user?.role === "admin"}
       />
 
-      <div className="relative z-10 -mt-4 flex-1 space-y-3.5 px-4 pb-6">
-        {/* Frosted Glass Account Card */}
+      <div className="flex-1 space-y-3.5 p-4 pb-6">
+        {/* Account Card */}
         {user ? (
-          <div className="rounded-2xl border border-white/80 bg-white/80 p-4 shadow-[0_8px_28px_rgba(15,23,42,0.06)] backdrop-blur-xl">
+          <div
+            className="anim-enter rounded-[22px] p-4"
+            style={{
+              backgroundColor: "var(--s8-surface)",
+              border: "1px solid var(--s8-border)",
+            }}
+          >
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex min-w-0 items-center gap-3">
                 {user.avatar_url ? (
@@ -316,15 +321,23 @@ export function MobileProfileView() {
                     className="h-12 w-12 shrink-0 rounded-2xl object-cover shadow-sm"
                   />
                 ) : (
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-slate-700 text-base font-semibold text-white">
+                  <span
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-base font-extrabold"
+                    style={{
+                      backgroundColor: "var(--s8-primary)",
+                      color: "var(--s8-primary-fg)",
+                    }}
+                  >
                     {user.name.charAt(0).toUpperCase()}
                   </span>
                 )}
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-900">
+                  <p className="truncate text-sm font-bold">
                     {user.name}
                   </p>
-                  <p className="truncate text-xs text-slate-500">{user.email}</p>
+                  <p className="truncate text-xs" style={{ color: "var(--s8-muted)" }}>
+                    {user.email}
+                  </p>
                 </div>
               </div>
 
@@ -332,7 +345,12 @@ export function MobileProfileView() {
                 <Link
                   href="/profile"
                   aria-label="Edit profile"
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-900/10 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                  className="tap-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
+                  style={{
+                    backgroundColor: "var(--s8-elevated)",
+                    color: "var(--s8-text)",
+                    border: "1px solid var(--s8-border)",
+                  }}
                 >
                   <Pencil className="h-3.5 w-3.5" strokeWidth={1.6} />
                   Edit
@@ -340,7 +358,11 @@ export function MobileProfileView() {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-medium text-rose-700"
+                  className="tap-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
+                  style={{
+                    backgroundColor: "var(--s8-danger-soft)",
+                    color: "var(--s8-danger)",
+                  }}
                 >
                   <LogOut className="h-3.5 w-3.5" strokeWidth={1.6} />
                   Log out
@@ -349,11 +371,17 @@ export function MobileProfileView() {
             </div>
 
             {(user.bio || user.phone || user.preferred_language) && (
-              <div className="mt-3 space-y-1.5 border-t border-slate-900/[0.06] pt-2.5 text-xs text-slate-600">
+              <div
+                className="mt-3 space-y-1.5 pt-2.5 text-xs"
+                style={{
+                  borderTop: "1px solid var(--s8-border)",
+                  color: "var(--s8-muted)",
+                }}
+              >
                 {user.bio && (
                   <p className="line-clamp-2 leading-relaxed">{user.bio}</p>
                 )}
-                <div className="flex flex-wrap gap-2 text-[11px] text-slate-500">
+                <div className="flex flex-wrap gap-2 text-[11px]">
                   {user.phone && <span>Phone: {user.phone}</span>}
                   {user.preferred_language && (
                     <span>Language: {user.preferred_language}</span>
@@ -363,17 +391,33 @@ export function MobileProfileView() {
             )}
           </div>
         ) : (
-          <div className="rounded-2xl border border-white/80 bg-white/85 p-6 text-center shadow-[0_8px_28px_rgba(15,23,42,0.06)] backdrop-blur-xl">
-            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
+          <div
+            className="anim-enter rounded-[22px] p-6 text-center"
+            style={{
+              backgroundColor: "var(--s8-surface)",
+              border: "1px solid var(--s8-border)",
+            }}
+          >
+            <span
+              className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl"
+              style={{
+                backgroundColor: "var(--s8-elevated)",
+                color: "var(--s8-sage)",
+              }}
+            >
               <User className="h-6 w-6" strokeWidth={1.6} />
             </span>
-            <h2 className="mt-3 text-base font-semibold text-slate-900">Not signed in</h2>
-            <p className="mt-1 text-xs text-slate-600">
+            <h2 className="mt-3 text-base font-bold">Not signed in</h2>
+            <p className="mt-1 text-xs" style={{ color: "var(--s8-muted)" }}>
               Sign in to view your quiz history, score trends, and AI tutor notes.
             </p>
             <Link
               href="/login"
-              className="mt-4 inline-flex min-h-[44px] h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 px-6 text-xs font-semibold text-white hover:bg-black dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400"
+              className="tap-btn mt-4 inline-flex h-11 min-h-[44px] items-center justify-center gap-2 rounded-2xl px-6 text-xs font-bold"
+              style={{
+                backgroundColor: "var(--s8-primary)",
+                color: "var(--s8-primary-fg)",
+              }}
             >
               <LogIn className="h-3.5 w-3.5" strokeWidth={1.6} />
               Log in
@@ -384,13 +428,18 @@ export function MobileProfileView() {
         {user?.role === "admin" && (
           <Link
             href="/admin"
-            className="flex min-h-[48px] items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3.5"
+            className="tap-btn anim-enter flex min-h-[52px] items-center justify-between rounded-[22px] px-4 py-3.5 shadow-sm"
+            style={{
+              backgroundColor: "var(--s8-sage-soft)",
+              color: "var(--s8-sage)",
+              border: "1px solid var(--s8-sage-border)",
+            }}
           >
-            <span className="flex items-center gap-2.5 text-sm font-semibold text-slate-800">
-              <ShieldCheck className="h-4 w-4 text-slate-700" strokeWidth={1.6} />
-              Admin Dashboard
+            <span className="flex items-center gap-2.5 text-sm font-bold">
+              <ShieldCheck className="h-4 w-4" strokeWidth={2} />
+              Open Admin Portal
             </span>
-            <ChevronRight className="h-4 w-4 text-slate-700" strokeWidth={1.75} />
+            <span className="text-xs font-bold">Open →</span>
           </Link>
         )}
 
@@ -827,39 +876,53 @@ export function MobileProfileView() {
           </section>
         )}
 
-        {/* Appearance & Help Links */}
-        <section className="rounded-2xl border border-slate-900/[0.08] bg-white p-2">
-          <p className="px-2.5 pt-1.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Preferences &amp; Legal
-          </p>
-          <div className="divide-y divide-slate-100">
-            <ThemeToggle variant="row" />
-            {user && (
-              <Link
-                href="/profile#privacy-data-heading"
-                className="flex min-h-[44px] items-center justify-between px-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
-              >
-                <span>Download My Data &amp; Delete Account</span>
-                <ChevronRight className="h-4 w-4 text-slate-400" strokeWidth={1.75} />
-              </Link>
-            )}
-            {[
-              { href: "/faq", label: "Help & FAQ" },
-              { href: "/privacy-policy", label: "Privacy Policy" },
-              { href: "/terms", label: "Terms & Conditions" },
-              { href: "/cookie-policy", label: "Cookie Policy" },
-            ].map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="flex min-h-[44px] items-center justify-between px-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
-              >
-                <span>{item.label}</span>
-                <ChevronRight className="h-4 w-4 text-slate-400" strokeWidth={1.75} />
-              </Link>
-            ))}
-          </div>
+        {/* Study Plans (Monthly / Quarterly / Yearly) */}
+        <StudyPlansCard />
+
+        {/* Appearance, Privacy & 2x2 Legal Grid */}
+        <section
+          className="rounded-[22px] p-3 space-y-2.5"
+          style={{
+            backgroundColor: "var(--s8-surface)",
+            border: "1px solid var(--s8-border)",
+          }}
+        >
+          <ThemeToggle variant="row" />
+          {user && (
+            <Link
+              href="/profile#privacy-data-heading"
+              className="flex min-h-[44px] items-center justify-between rounded-xl px-2.5 text-xs font-medium"
+              style={{
+                backgroundColor: "var(--s8-elevated)",
+                color: "var(--s8-text)",
+              }}
+            >
+              <span>Download My Data &amp; Delete Account</span>
+              <ChevronRight className="h-4 w-4" style={{ color: "var(--s8-muted)" }} strokeWidth={1.75} />
+            </Link>
+          )}
         </section>
+
+        <div className="grid grid-cols-2 gap-2 text-center text-xs" style={{ color: "var(--s8-muted)" }}>
+          {[
+            { href: "/faq", label: "FAQ" },
+            { href: "/privacy-policy", label: "Privacy Policy" },
+            { href: "/terms", label: "Terms" },
+            { href: "/cookie-policy", label: "Cookie Policy" },
+          ].map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="tap-btn rounded-xl p-2.5 font-semibold"
+              style={{
+                backgroundColor: "var(--s8-surface)",
+                border: "1px solid var(--s8-border)",
+              }}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </div>
       </div>
 
       {tutorTarget && (
