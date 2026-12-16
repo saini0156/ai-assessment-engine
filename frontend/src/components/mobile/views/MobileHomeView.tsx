@@ -4,23 +4,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ArrowRight,
   BookOpen,
-  CheckCircle2,
   ChevronRight,
-  Clock,
   Loader2,
   Lock,
   Play,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
-  Target,
-  User,
-  Wrench,
 } from "lucide-react";
-import { StudentPrivateNotesCard } from "@/components/notes/StudentPrivateNotesCard";
 import { apiClient } from "@/lib/api";
+import { computeLearnerBadges } from "@/lib/badges";
 import { startFixMistakesQuiz } from "@/lib/fixMistakes";
 import { fetchInsightsWithFallback } from "@/lib/insightsFallback";
 import { getSession } from "@/lib/session";
@@ -32,35 +25,46 @@ import type {
   QuizInsightsResponse,
 } from "@/types";
 import {
-  KPNexoraLogo,
   MobileBottomNav,
+  MobileStudentHeader,
 } from "@/components/mobile/MobileShell";
-import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { MobileFrame, useIsMobile } from "@/components/mobile/ResponsiveView";
+import { StudentPrivateNotesCard } from "@/components/notes/StudentPrivateNotesCard";
 
-const ONBOARDED_KEY = "mm_mobile_onboarded";
+const GUIDE_SEEN_KEY = "kp_s8_guide_seen";
 
-const SHOWCASE_CARDS = [
+const GUIDE_STEPS = [
   {
-    title: "AI tutor explanations",
-    desc: "Simple breakdowns, memory tips, and real-world analogies when you miss a question.",
-    img: "/images/highlight-tutor.webp",
-    tag: "Mistake review",
-    icon: Sparkles,
+    href: "/",
+    badge: "Step 1 of 4 · Home",
+    icon: "🎯",
+    title: "Start a Quick Practice",
+    desc: "Check your accuracy progress, tap Practice Quiz, or jump right into any Subject card.",
+    pointerLeft: "10%",
   },
   {
-    title: "Syllabus-grounded distractors",
-    desc: "Plausible wrong choices written from your course material rather than filler.",
-    img: "/images/highlight-distractors.webp",
-    tag: "Adaptive",
-    icon: Target,
+    href: "/quiz/new",
+    badge: "Step 2 of 4 · Smart Quiz",
+    icon: "✨",
+    title: "Timed MCQs + AI Tutor",
+    desc: "Practice in English, Hindi, or Hinglish. Stuck on any question? Ask AI Tutor for step-by-step memory tips.",
+    pointerLeft: "30%",
   },
   {
-    title: "Private & shared study notes",
-    desc: "Upload your own private notes PDF or study from shared curriculum subjects.",
-    img: "/images/highlight-security.webp",
-    tag: "Account safe",
-    icon: ShieldCheck,
+    href: "/notes",
+    badge: "Step 3 of 4 · Study Notes",
+    icon: "🎧",
+    title: "Private PDF Notes → Quizzes",
+    desc: "Upload your private PDFs (Max 10 MB) and turn chapters into private practice quizzes.",
+    pointerLeft: "50%",
+  },
+  {
+    href: "/leaderboard",
+    badge: "Step 4 of 4 · Ranks",
+    icon: "🏆",
+    title: "Master Weak Topics & Climb",
+    desc: "Track topic mastery, fix missed questions, and climb the Weekly Leaderboard!",
+    pointerLeft: "70%",
   },
 ];
 
@@ -78,7 +82,6 @@ function findDraftQuiz(): InProgressDraft | null {
       const k = sessionStorage.key(i);
       if (!k || !k.startsWith("quiz_state_")) continue;
       const quizId = k.slice("quiz_state_".length);
-      if (!quizId || sessionStorage.getItem(`results_${quizId}`)) continue;
       const rawQuiz = sessionStorage.getItem(`quiz_${quizId}`);
       const rawState = sessionStorage.getItem(k);
       if (!rawQuiz || !rawState) continue;
@@ -105,50 +108,77 @@ function findDraftQuiz(): InProgressDraft | null {
   return null;
 }
 
-function ScoreRing({ pct }: { pct: number }) {
-  const r = 20;
-  const c = 2 * Math.PI * r;
-  const stroke =
-    pct >= 70
-      ? "stroke-emerald-600"
-      : pct >= 40
-        ? "stroke-amber-500"
-        : "stroke-rose-500";
+const subjectSymbol = (name: string) => {
+  const n = name.toLowerCase();
+  if (/astro|panchang|planet|horosc|vedic/.test(n)) return "🪐";
+  if (/predict|kp|cusp|naksh/.test(n)) return "🧭";
+  if (/phys|electro|optic|chem|scien/.test(n)) return "⚛️";
+  if (/math|calc|alg|stat/.test(n)) return "📐";
+  if (/comput|code|data|soft/.test(n)) return "💻";
+  return "📘";
+};
 
+function StudyHeroArt() {
   return (
-    <div className="relative mx-auto h-12 w-12">
-      <svg viewBox="0 0 48 48" className="h-full w-full -rotate-90">
+    <svg className="float-art shrink-0" width="88" height="78" viewBox="0 0 110 96" fill="none">
+      <circle cx="55" cy="48" r="40" fill="var(--s8-sage-soft)" />
+      <circle
+        className="orbit-spin"
+        cx="55"
+        cy="48"
+        r="34"
+        stroke="var(--s8-sage)"
+        strokeWidth="1.2"
+        strokeDasharray="4 5"
+        strokeOpacity="0.55"
+      />
+      <path
+        d="M27 56c0-4 3-7 7-7h18v24H34c-4 0-7 2-7 5V56z"
+        fill="var(--s8-surface)"
+        stroke="var(--s8-sage)"
+        strokeWidth="2"
+      />
+      <path
+        d="M83 56c0-4-3-7-7-7H58v24h18c4 0 7 2 7 5V56z"
+        fill="var(--s8-surface)"
+        stroke="var(--s8-sage)"
+        strokeWidth="2"
+      />
+      <path
+        d="M55 15l3.5 9.5L68 28l-9.5 3.5L55 41l-3.5-9.5L42 28l9.5-3.5z"
+        fill="var(--s8-primary)"
+      />
+      <circle cx="84" cy="24" r="3" fill="var(--s8-ok)" />
+      <circle cx="24" cy="30" r="2.5" fill="var(--s8-sage)" />
+    </svg>
+  );
+}
+
+function NotesHighlightArt() {
+  return (
+    <svg className="shrink-0" width="52" height="52" viewBox="0 0 64 64" fill="none">
+      <circle cx="32" cy="32" r="28" fill="var(--s8-surface)" stroke="var(--s8-sage)" strokeWidth="1.6" />
+      <g className="orbit-spin">
         <circle
-          cx="24"
-          cy="24"
-          r={r}
-          fill="none"
-          strokeWidth="4"
-          className="stroke-slate-200"
+          cx="32"
+          cy="32"
+          r="20"
+          stroke="var(--s8-sage)"
+          strokeOpacity="0.35"
+          strokeWidth="1.4"
+          strokeDasharray="6 4"
         />
-        <circle
-          cx="24"
-          cy="24"
-          r={r}
-          fill="none"
-          strokeWidth="4"
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - Math.min(100, Math.max(0, pct)) / 100)}
-          className={stroke}
-        />
-      </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-[11px] font-semibold tabular-nums text-slate-900">
-        {Math.round(pct)}%
-      </span>
-    </div>
+        <circle cx="48" cy="19" r="2.5" fill="var(--s8-sage)" />
+      </g>
+      <circle cx="32" cy="32" r="8" fill="var(--s8-primary)" />
+      <path d="M30 28.5l6 3.5-6 3.5v-7z" fill="var(--s8-primary-fg)" />
+    </svg>
   );
 }
 
 export function MobileHomeView() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
-  const [onboarded, setOnboarded] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [subjects, setSubjects] = useState<SubjectEntry[]>([]);
   const [subjectsLoading, setSubjectsLoading] = useState(true);
@@ -159,6 +189,9 @@ export function MobileHomeView() {
   const [startingFix, setStartingFix] = useState(false);
   const [fixMessage, setFixMessage] = useState<string | null>(null);
   const [draftQuiz, setDraftQuiz] = useState<InProgressDraft | null>(null);
+
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideStep, setGuideStep] = useState(0);
 
   const loadData = useCallback(async (loggedIn: boolean) => {
     setSubjectsLoading(true);
@@ -203,6 +236,32 @@ export function MobileHomeView() {
     await Promise.all([subjectsTask, historyTask]);
   }, []);
 
+  useEffect(() => {
+    const session = getSession();
+    setUser(session?.user ?? null);
+    setDraftQuiz(findDraftQuiz());
+    setReady(true);
+
+    try {
+      if (!localStorage.getItem(GUIDE_SEEN_KEY) && !session?.access_token) {
+        setGuideOpen(true);
+      }
+    } catch {
+      /* ignore */
+    }
+
+    void loadData(!!session?.access_token);
+  }, [loadData]);
+
+  const dismissGuide = () => {
+    setGuideOpen(false);
+    try {
+      localStorage.setItem(GUIDE_SEEN_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+  };
+
   const handleFixMistakes = async () => {
     setStartingFix(true);
     setFixMessage(null);
@@ -213,27 +272,6 @@ export function MobileHomeView() {
     }
     setFixMessage(res.message);
     setStartingFix(false);
-  };
-
-  useEffect(() => {
-    const session = getSession();
-    const seenSplash =
-      session !== null || sessionStorage.getItem(ONBOARDED_KEY) === "1";
-
-    setUser(session?.user ?? null);
-    setOnboarded(seenSplash);
-    setDraftQuiz(findDraftQuiz());
-    setReady(true);
-
-    if (seenSplash) {
-      loadData(!!session?.access_token);
-    }
-  }, [loadData]);
-
-  const startFromSplash = () => {
-    sessionStorage.setItem(ONBOARDED_KEY, "1");
-    setOnboarded(true);
-    loadData(!!getSession()?.access_token);
   };
 
   const stats = useMemo(() => {
@@ -257,610 +295,667 @@ export function MobileHomeView() {
   }, [history]);
 
   const recent = useMemo(() => history.slice(0, 6), [history]);
+  const privateSubjects = useMemo(
+    () => subjects.filter((s) => s.isPrivate),
+    [subjects]
+  );
+  const publicSubjects = useMemo(
+    () => subjects.filter((s) => !s.isPrivate),
+    [subjects]
+  );
+
+  const unlockedBadgeCount = useMemo(
+    () =>
+      computeLearnerBadges(
+        insights,
+        history,
+        privateSubjects.length
+      ).filter((b) => b.unlocked).length,
+    [insights, history, privateSubjects.length]
+  );
 
   if (!ready) {
     return (
       <div className="flex flex-1 items-center justify-center">
-        <div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-700 border-t-transparent" />
+        <Loader2
+          className="h-7 w-7 animate-spin"
+          style={{ color: "var(--s8-sage)" }}
+        />
       </div>
     );
   }
 
-  /* ---------------- Splash / Onboarding ---------------- */
-  if (!onboarded) {
-    const onboardingSteps = [
-      {
-        icon: BookOpen,
-        title: "1. Pick syllabus & level",
-        desc: "Choose any subject, topic, difficulty, and Notes, Hybrid, or AI questions.",
-      },
-      {
-        icon: Clock,
-        title: "2. Practice with a timer",
-        desc: "Stay exam-ready with 30s-per-question pacing, palette jump, and review flags.",
-      },
-      {
-        icon: Sparkles,
-        title: "3. Learn from QuizBot",
-        desc: "Review every mistake with step-by-step explanations, memory tips, and analogies.",
-      },
-    ];
-
-    return (
-      <div className="flex flex-1 flex-col justify-between pb-6">
-        {/* Embedded full-bleed top illustration blending into #f7f8fa */}
-        <div className="relative h-60 w-full overflow-hidden">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/images/mobile-onboarding.jpg"
-            alt="Open geometry study notebook and quiz flashcards"
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-b from-slate-900/20 via-transparent to-[#f7f8fa] dark:from-slate-950/50 dark:to-[#0b111e]"
-          />
-
-          <header className="relative z-10 flex items-center justify-between px-4 pt-3.5">
-            <span className="rounded-xl border border-white/70 bg-white/85 px-2.5 py-1 shadow-sm backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900/90">
-              <KPNexoraLogo size="sm" tone="dark" />
-            </span>
-            <Link
-              href="/login"
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-white/70 bg-white/85 px-4 text-xs font-semibold text-slate-800 shadow-sm backdrop-blur-xl transition-colors hover:bg-white dark:border-slate-700 dark:bg-slate-900/90 dark:text-white dark:hover:bg-slate-800"
-            >
-              Log in
-            </Link>
-          </header>
-        </div>
-
-        <div className="-mt-8 relative z-10 flex flex-1 flex-col justify-between gap-4 px-4">
-          <div className="space-y-3.5">
-            {/* Hero Intro Card */}
-            <div className="rounded-2xl border border-white/80 bg-white/85 p-4 shadow-[0_8px_28px_rgba(15,23,42,0.06)] backdrop-blur-xl">
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
-                <Target className="h-3 w-3" strokeWidth={1.75} />
-                Syllabus to mastery
-              </span>
-              <h1 className="mt-2 text-xl font-semibold leading-snug tracking-tight text-slate-900">
-                Turn your syllabus into practice quizzes
-              </h1>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                Generate timed MCQs from uploaded course PDFs and master tricky
-                concepts with a step-by-step AI tutor.
-              </p>
-            </div>
-
-            {/* Structured How-it-works Stack */}
-            <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-3.5 shadow-sm">
-              <div className="mb-2.5 flex items-center justify-between px-0.5">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  How KP Nexora works
-                </p>
-                <span className="text-[11px] font-medium text-slate-500">
-                  30s / question
-                </span>
-              </div>
-              <div className="space-y-2.5">
-                {onboardingSteps.map((step) => (
-                  <div
-                    key={step.title}
-                    className="flex items-start gap-3 rounded-xl border border-slate-900/[0.05] bg-[#f7f8fa] p-3"
-                  >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-700 text-white shadow-sm">
-                      <step.icon className="h-4 w-4" strokeWidth={1.75} />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-900">
-                        {step.title}
-                      </p>
-                      <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
-                        {step.desc}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-2.5 pt-1">
-            <button
-              type="button"
-              onClick={startFromSplash}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-700 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 active:scale-[0.99]"
-            >
-              Get started
-              <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
-            </button>
-
-            <Link
-              href="/signup"
-              className="flex h-11 items-center justify-center rounded-xl border border-slate-900/10 bg-white/85 text-xs font-semibold text-slate-700 backdrop-blur-md transition-colors hover:bg-white"
-            >
-              Create a free account
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  /* ---------------- Mobile Home ---------------- */
   const firstName = user?.name?.trim().split(/\s+/)[0] || "Learner";
+  const readinessPct = insights
+    ? Math.min(100, Math.max(12, Math.round(insights.overall_accuracy_pct)))
+    : stats
+      ? Math.min(100, Math.max(12, stats.avg))
+      : 68;
+  const currentGuide = guideOpen ? GUIDE_STEPS[guideStep] : null;
 
   return (
-    <>
-      <div className="flex-1 pb-4">
-        {/* Full-bleed Embedded KP Nexora Theme Hero */}
-        <div className="relative h-44 w-full overflow-hidden bg-gradient-to-br from-[#070d17] via-[#132033] to-[#1e293b]">
-          <div
-            aria-hidden="true"
-            className="absolute -right-12 -top-12 h-48 w-48 rounded-full bg-amber-500/15 blur-2xl"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute -bottom-8 -left-10 h-40 w-40 rounded-full bg-indigo-500/15 blur-2xl"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-b from-slate-950/35 via-slate-950/25 to-slate-950/75"
-          />
+    <div className="relative flex flex-1 flex-col">
+      <MobileStudentHeader
+        streakDays={user && insights ? insights.current_streak_days : undefined}
+        totalXp={user && insights ? insights.total_xp : undefined}
+        isAdmin={user?.role === "admin"}
+        onOpenGuide={() => {
+          setGuideStep(0);
+          setGuideOpen(true);
+        }}
+      />
 
-          {/* Floating Frosted Glass Header Controls */}
-          <header className="relative z-10 flex items-center justify-between gap-3 px-4 pt-2.5">
-            <KPNexoraLogo size="sm" tone="light" />
-
-            <div className="flex items-center gap-2">
-              {user?.role === "admin" && (
-                <Link
-                  href="/admin"
-                  className="inline-flex min-h-[44px] items-center rounded-xl border border-white/25 bg-slate-950/35 px-3 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-slate-950/50"
-                >
-                  Admin
-                </Link>
-              )}
-              <ThemeToggle variant="compact" />
-              <Link
-                href={user ? "/history" : "/login"}
-                aria-label={user ? "Profile and history" : "Log in"}
-                className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-white/25 bg-slate-950/35 text-white backdrop-blur-md transition-colors hover:bg-slate-950/50 active:scale-95"
+      <div className="flex-1 space-y-4 p-4 pb-6">
+        {/* Theme 08 Illustrated Hero Card */}
+        <div
+          className="anim-enter rounded-[24px] p-4 space-y-3.5"
+          style={{
+            backgroundColor: "var(--s8-surface)",
+            border: "1px solid var(--s8-border)",
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 space-y-1">
+              <span
+                className="pulse-ring inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                style={{
+                  backgroundColor: "var(--s8-sage-soft)",
+                  color: "var(--s8-sage)",
+                  border: "1px solid var(--s8-sage-border)",
+                }}
               >
-                {user?.avatar_url ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={user.avatar_url}
-                    alt={user.name}
-                    className="h-full w-full object-cover"
-                  />
-                ) : user ? (
-                  <span className="text-xs font-semibold text-white">
-                    {firstName.charAt(0).toUpperCase()}
-                  </span>
-                ) : (
-                  <User className="h-4 w-4" strokeWidth={1.6} />
-                )}
-              </Link>
+                <span
+                  className="inline-block h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: "var(--s8-ok)" }}
+                />
+                {insights ? `${readinessPct}% Accuracy` : "Daily Goal Ready"}
+              </span>
+              <h1 className="text-base font-extrabold leading-snug tracking-tight">
+                {user ? `Ready to level up, ${firstName}?` : "Master any syllabus fast"}
+              </h1>
+              <p className="text-xs leading-relaxed" style={{ color: "var(--s8-muted)" }}>
+                {insights
+                  ? `${insights.tier} · ${insights.total_quizzes} quizzes completed`
+                  : "Timed quizzes, private PDF notes & AI tutor help."}
+              </p>
             </div>
-          </header>
-
-          {/* Embedded Hero Title */}
-          <div className="relative z-10 px-4 pt-3.5">
-            <span className="inline-block rounded-md border border-white/30 bg-white/20 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-md">
-              {user ? `Welcome, ${firstName}` : "KP Nexora study"}
-            </span>
-            <h1 className="mt-1 text-lg font-semibold leading-tight tracking-tight text-white drop-shadow-sm">
-              Ready for today&apos;s practice
-            </h1>
+            <StudyHeroArt />
           </div>
-        </div>
 
-        {/* Overlapping Frosted Glass Hero Action Card */}
-        <div className="relative z-10 -mt-7 space-y-4 px-4">
-          <Link
-            href="/quiz/new"
-            className="block overflow-hidden rounded-2xl border border-white/80 bg-white/80 shadow-[0_10px_30px_rgba(15,23,42,0.08)] backdrop-blur-xl transition-transform active:scale-[0.99]"
-          >
-            <div className="relative flex items-center justify-between p-4">
-              <div className="z-10 space-y-1 pr-3">
-                <div className="flex items-center gap-2">
-                  <span className="h-3.5 w-1 rounded-full bg-slate-700" />
-                  <span className="text-[11px] font-medium text-slate-500">
-                    Timed MCQ session
-                  </span>
-                </div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Take a practice quiz
-                </h2>
-                <p className="text-[11px] text-slate-600">
-                  Pick your syllabus topic, level &amp; language
-                </p>
-              </div>
-
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-700 text-white shadow-sm">
-                <ArrowRight className="h-5 w-5" strokeWidth={1.75} />
+          {/* Progress Bar */}
+          <div className="space-y-1">
+            <div className="flex justify-between text-xs font-semibold">
+              <span style={{ color: "var(--s8-muted)" }}>Exam Readiness</span>
+              <span style={{ color: "var(--s8-sage)" }}>
+                {insights ? `${readinessPct}% overall` : "30s / question"}
               </span>
             </div>
-          </Link>
-
-          {/* Student Streak, XP, Tier & Accuracy Strip (when logged in) */}
-          {user && insights && (
-            <div className="grid grid-cols-2 gap-2">
-              <div className="flex items-center gap-2 rounded-2xl border border-amber-200/80 bg-amber-50/90 px-3 py-2.5 text-xs font-semibold text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
-                <span aria-hidden="true">🔥</span>
-                <span className="truncate tabular-nums">{insights.current_streak_days} Day Streak</span>
-              </div>
-              <div className="flex items-center gap-2 rounded-2xl border border-indigo-200/80 bg-indigo-50/90 px-3 py-2.5 text-xs font-semibold text-indigo-900 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">
-                <span aria-hidden="true">⭐</span>
-                <span className="truncate tabular-nums">{insights.total_xp} XP</span>
-              </div>
-              <div className="flex items-center gap-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/90 px-3 py-2.5 text-xs font-semibold text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200">
-                <span aria-hidden="true">🏅</span>
-                <span className="truncate">{insights.tier}</span>
-              </div>
-              <div className="flex items-center gap-2 rounded-2xl border border-slate-900/[0.08] bg-white px-3 py-2.5 text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
-                <span className="truncate tabular-nums">
-                  {Math.round(insights.overall_accuracy_pct * 10) / 10}% Accuracy
-                </span>
-              </div>
+            <div
+              className="h-2 w-full overflow-hidden rounded-full"
+              style={{ backgroundColor: "var(--s8-elevated)" }}
+            >
+              <div
+                className="h-full rounded-full transition-all duration-700"
+                style={{
+                  width: `${readinessPct}%`,
+                  backgroundColor: "var(--s8-sage)",
+                }}
+              />
             </div>
-          )}
+          </div>
 
-          {/* 1-Click Fix My Mistakes Card */}
-          {user && insights && insights.mistake_bank_count > 0 && (
-            <div className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 via-orange-50/60 to-white p-3.5 shadow-sm dark:border-amber-500/30 dark:from-amber-950/60 dark:via-slate-900 dark:to-slate-900">
-              <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-sm">
-                  <Wrench className="h-4 w-4" strokeWidth={1.75} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                    Instant 0-AI revision
-                  </p>
-                  <p className="mt-0.5 text-xs font-semibold leading-snug text-slate-900 dark:text-white">
-                    You have {insights.mistake_bank_count}{" "}
-                    {insights.mistake_bank_count === 1 ? "mistake" : "mistakes"} to fix — Revise now (3 mins)!
-                  </p>
-                </div>
-              </div>
+          {/* Hero Dual Action Buttons */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <Link
+              href="/quiz/new"
+              className="tap-btn flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-bold"
+              style={{
+                backgroundColor: "var(--s8-primary)",
+                color: "var(--s8-primary-fg)",
+              }}
+            >
+              Practice Quiz →
+            </Link>
+
+            {user && insights && insights.mistake_bank_count > 0 ? (
               <button
                 type="button"
                 onClick={handleFixMistakes}
                 disabled={startingFix}
-                className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 text-xs font-semibold text-white transition active:scale-[0.99] dark:bg-amber-500 dark:text-slate-950 disabled:opacity-60"
+                className="tap-btn flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-semibold disabled:opacity-60"
+                style={{
+                  backgroundColor: "var(--s8-sage-soft)",
+                  color: "var(--s8-sage)",
+                  border: "1px solid var(--s8-sage-border)",
+                }}
               >
                 {startingFix ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Starting revision...
-                  </>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <>
-                    Fix My Mistakes
-                    <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
-                  </>
+                  `Fix ${insights.mistake_bank_count} Weak`
                 )}
               </button>
-            </div>
-          )}
+            ) : user?.role === "admin" ? (
+              <Link
+                href="/admin"
+                className="tap-btn flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-semibold"
+                style={{
+                  backgroundColor: "var(--s8-sage-soft)",
+                  color: "var(--s8-sage)",
+                  border: "1px solid var(--s8-sage-border)",
+                }}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Admin Portal
+              </Link>
+            ) : (
+              <Link
+                href={user ? "/leaderboard" : "/login"}
+                className="tap-btn flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-semibold"
+                style={{
+                  backgroundColor: "var(--s8-sage-soft)",
+                  color: "var(--s8-sage)",
+                  border: "1px solid var(--s8-sage-border)",
+                }}
+              >
+                {user ? "Leaderboard" : "Sign In"}
+              </Link>
+            )}
+          </div>
+        </div>
 
-          {fixMessage && (
-            <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-              <span>{fixMessage}</span>
-            </div>
-          )}
+        {fixMessage && (
+          <div
+            className="rounded-2xl p-3 text-xs font-semibold"
+            style={{
+              backgroundColor: "var(--s8-ok-soft)",
+              color: "var(--s8-ok)",
+            }}
+          >
+            {fixMessage}
+          </div>
+        )}
 
-          {/* Resume Unfinished Quiz */}
-          {draftQuiz && (
-            <Link
-              href={`/quiz/${draftQuiz.quizId}`}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/85 p-3.5 backdrop-blur-md transition-colors hover:bg-slate-50"
+        {/* Resume Draft Quiz */}
+        {draftQuiz && (
+          <Link
+            href={`/quiz/${draftQuiz.quizId}`}
+            className="tap-btn anim-enter flex items-center justify-between gap-3 rounded-[20px] p-3.5"
+            style={{
+              backgroundColor: "var(--s8-surface)",
+              border: "1px solid var(--s8-sage-border)",
+            }}
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <span
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                style={{
+                  backgroundColor: "var(--s8-primary)",
+                  color: "var(--s8-primary-fg)",
+                }}
+              >
+                <Play className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-bold">Resume unfinished quiz</p>
+                <p
+                  className="truncate text-[11px] tabular-nums"
+                  style={{ color: "var(--s8-muted)" }}
+                >
+                  {draftQuiz.topic} · {draftQuiz.answered}/{draftQuiz.total} answered
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--s8-sage)" }} />
+          </Link>
+        )}
+
+        {/* Student Private Notes Upload Card */}
+        {user && (
+          <StudentPrivateNotesCard
+            variant="mobile"
+            onUploaded={() => void loadData(true)}
+          />
+        )}
+
+        {/* Private Subjects Row (if user has uploaded private notes) */}
+        {user && privateSubjects.length > 0 && (
+          <div className="anim-enter d-1 space-y-2.5">
+            <div className="flex items-center justify-between px-0.5">
+              <h2
+                className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider"
+                style={{ color: "var(--s8-muted)" }}
+              >
+                <Lock className="h-3.5 w-3.5" style={{ color: "var(--s8-sage)" }} />
+                My Private Notes
+              </h2>
+              <Link
+                href="/notes"
+                className="text-xs font-semibold"
+                style={{ color: "var(--s8-sage)" }}
+              >
+                Manage →
+              </Link>
+            </div>
+            <div className="no-scrollbar flex snap-x gap-3 overflow-x-auto pb-1">
+              {privateSubjects.map((s) => {
+                const subStat = subjectAvgMap[s.name];
+                const pct = subStat ? Math.round(subStat.sum / subStat.count) : 0;
+                return (
+                  <Link
+                    key={`priv-${s.name}`}
+                    href={`/quiz/new?subject=${encodeURIComponent(s.name)}`}
+                    className="tap-btn w-[192px] shrink-0 snap-start space-y-2.5 rounded-[22px] p-3.5"
+                    style={{
+                      backgroundColor: "var(--s8-surface)",
+                      border: "1px solid var(--s8-sage-border)",
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span
+                        className="flex h-9 w-9 items-center justify-center rounded-xl text-sm"
+                        style={{
+                          backgroundColor: "var(--s8-sage-soft)",
+                          color: "var(--s8-sage)",
+                        }}
+                      >
+                        🔒
+                      </span>
+                      <span
+                        className="rounded-lg px-2 py-0.5 text-xs font-bold"
+                        style={{
+                          backgroundColor: "var(--s8-sage-soft)",
+                          color: "var(--s8-sage)",
+                        }}
+                      >
+                        {subStat ? `${pct}%` : "Private"}
+                      </span>
+                    </div>
+                    <div className="line-clamp-2 min-h-[34px] text-xs font-bold leading-snug">
+                      {s.displayName}
+                    </div>
+                    <div className="space-y-1">
+                      <div className="text-xs" style={{ color: "var(--s8-muted)" }}>
+                        {s.topics.length} {s.topics.length === 1 ? "topic" : "topics"}
+                      </div>
+                      <div
+                        className="h-1.5 w-full overflow-hidden rounded-full"
+                        style={{ backgroundColor: "var(--s8-elevated)" }}
+                      >
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${subStat ? Math.max(8, pct) : 45}%`,
+                            backgroundColor: "var(--s8-sage)",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Your Subjects Horizontal Snap Carousel */}
+        <section className="anim-enter d-1 space-y-2.5">
+          <div className="flex items-center justify-between px-0.5">
+            <h2
+              className="text-xs font-bold uppercase tracking-wider"
+              style={{ color: "var(--s8-muted)" }}
             >
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-700 text-white">
-                  <Play className="h-4 w-4" strokeWidth={1.75} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-800">
-                    Resume quiz in progress
-                  </p>
-                  <p className="truncate text-[11px] tabular-nums text-slate-500">
-                    {draftQuiz.topic} · {draftQuiz.answered}/{draftQuiz.total} answered
-                  </p>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" strokeWidth={1.75} />
-            </Link>
-          )}
+              Your Subjects
+            </h2>
+            {subjectsError ? (
+              <button
+                type="button"
+                onClick={() => void loadData(!!user)}
+                className="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold"
+                style={{ color: "var(--s8-sage)" }}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Retry
+              </button>
+            ) : subjects.length > 0 ? (
+              <Link
+                href="/quiz/new"
+                className="text-xs font-semibold"
+                style={{ color: "var(--s8-sage)" }}
+              >
+                All topics →
+              </Link>
+            ) : null}
+          </div>
 
-          {/* Stats Row */}
-          {user && stats ? (
-            <div className="grid grid-cols-3 gap-2">
-              <Link
-                href="/history"
-                className="rounded-2xl border border-white/80 bg-white/80 p-3 shadow-sm backdrop-blur-md"
-              >
-                <p className="text-[11px] text-slate-500">Quizzes</p>
-                <p className="mt-0.5 text-lg font-semibold tabular-nums text-slate-900">
-                  {history.length}
-                </p>
-              </Link>
-              <Link
-                href="/history"
-                className="rounded-2xl border border-white/80 bg-white/80 p-3 shadow-sm backdrop-blur-md"
-              >
-                <p className="text-[11px] text-slate-500">Average</p>
-                <p className="mt-0.5 text-lg font-semibold tabular-nums text-slate-700">
-                  {stats.avg}%
-                </p>
-              </Link>
-              <Link
-                href="/history"
-                className="rounded-2xl border border-white/80 bg-white/80 p-3 shadow-sm backdrop-blur-md"
-              >
-                <p className="text-[11px] text-slate-500">Best score</p>
-                <p className="mt-0.5 text-lg font-semibold tabular-nums text-emerald-700">
-                  {stats.best}%
-                </p>
-              </Link>
+          {subjectsLoading ? (
+            <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className="h-32 w-[192px] shrink-0 animate-pulse rounded-[22px]"
+                  style={{ backgroundColor: "var(--s8-elevated)" }}
+                />
+              ))}
             </div>
-          ) : !user ? (
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-900/[0.08] bg-white p-3.5">
-              <div>
-                <p className="text-xs font-semibold text-slate-900">
-                  Save your progress
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  Log in to keep scores and mistake reviews
-                </p>
-              </div>
+          ) : publicSubjects.length > 0 ? (
+            <div className="no-scrollbar flex snap-x gap-3 overflow-x-auto pb-1">
+              {publicSubjects.map((s) => {
+                const subStat = subjectAvgMap[s.name];
+                const pct = subStat ? Math.round(subStat.sum / subStat.count) : null;
+                return (
+                  <Link
+                    key={s.name}
+                    href={`/quiz/new?subject=${encodeURIComponent(s.name)}`}
+                    className="tap-btn w-[192px] shrink-0 snap-start space-y-2.5 rounded-[22px] p-3.5"
+                    style={{
+                      backgroundColor: "var(--s8-surface)",
+                      border: "1px solid var(--s8-border)",
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span
+                        className="flex h-9 w-9 items-center justify-center rounded-xl text-sm"
+                        style={{
+                          backgroundColor: "var(--s8-elevated)",
+                          border: "1px solid var(--s8-border)",
+                        }}
+                      >
+                        {subjectSymbol(s.name)}
+                      </span>
+                      <span
+                        className="rounded-lg px-2 py-0.5 text-xs font-bold tabular-nums"
+                        style={{
+                          backgroundColor: "var(--s8-sage-soft)",
+                          color: "var(--s8-sage)",
+                          border: "1px solid var(--s8-sage-border)",
+                        }}
+                      >
+                        {pct !== null ? `${pct}%` : `${s.topics.length}T`}
+                      </span>
+                    </div>
+
+                    <div className="line-clamp-2 min-h-[34px] text-xs font-bold leading-snug">
+                      {s.displayName}
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="text-xs" style={{ color: "var(--s8-muted)" }}>
+                        {s.topics.length} {s.topics.length === 1 ? "topic" : "topics"}
+                      </div>
+                      <div
+                        className="h-1.5 w-full overflow-hidden rounded-full"
+                        style={{ backgroundColor: "var(--s8-elevated)" }}
+                      >
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${pct !== null ? Math.max(8, pct) : 35}%`,
+                            backgroundColor: "var(--s8-sage)",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <div
+              className="rounded-[20px] p-4 text-xs"
+              style={{
+                backgroundColor: "var(--s8-surface)",
+                border: "1px solid var(--s8-border)",
+                color: "var(--s8-muted)",
+              }}
+            >
+              {subjectsError ||
+                (subjects.length > 0
+                  ? "All your subjects appear under My Private Notes above."
+                  : "No subjects available yet.")}
+            </div>
+          )}
+        </section>
+
+        {/* Highlighted Audio Podcast Card (matching Theme 08 Vinyl Strip) */}
+        <Link
+          href="/notes"
+          className="anim-enter d-2 tap-btn flex w-full items-center gap-3 rounded-[24px] p-3.5"
+          style={{
+            backgroundColor: "var(--s8-sage-soft)",
+            color: "var(--s8-sage)",
+            border: "1px solid var(--s8-sage-border)",
+          }}
+        >
+          <NotesHighlightArt />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="text-xs font-bold">🎧 PDF Notes → Audio Podcast</div>
+            <p className="truncate text-xs opacity-85" style={{ color: "var(--s8-text)" }}>
+              Listen to AI summaries or generate quick quizzes
+            </p>
+          </div>
+          <span className="shrink-0 text-sm font-bold">→</span>
+        </Link>
+
+        {/* Recent Practice Card */}
+        <section
+          className="anim-enter d-3 rounded-[22px] p-4 space-y-2.5"
+          style={{
+            backgroundColor: "var(--s8-surface)",
+            border: "1px solid var(--s8-border)",
+          }}
+        >
+          <div className="flex items-center justify-between">
+            <h2
+              className="text-xs font-bold uppercase tracking-wider"
+              style={{ color: "var(--s8-muted)" }}
+            >
+              Recent Practice
+            </h2>
+            <Link
+              href="/leaderboard"
+              className="text-xs font-semibold"
+              style={{ color: "var(--s8-sage)" }}
+            >
+              {unlockedBadgeCount}/11 Badges →
+            </Link>
+          </div>
+
+          {!user ? (
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <p className="text-xs" style={{ color: "var(--s8-muted)" }}>
+                Sign in to save your streak, XP, and score history.
+              </p>
               <Link
                 href="/login"
-                className="inline-flex min-h-[44px] shrink-0 items-center rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-black dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400"
+                className="tap-btn inline-flex min-h-[40px] shrink-0 items-center rounded-xl px-4 text-xs font-bold"
+                style={{
+                  backgroundColor: "var(--s8-primary)",
+                  color: "var(--s8-primary-fg)",
+                }}
               >
                 Log in
               </Link>
             </div>
-          ) : null}
-
-          {/* Student Private Notes Upload & Quota Card */}
-          {user && (
-            <StudentPrivateNotesCard
-              variant="mobile"
-              onUploaded={() => loadData(true)}
+          ) : historyLoading ? (
+            <div
+              className="h-16 animate-pulse rounded-xl"
+              style={{ backgroundColor: "var(--s8-elevated)" }}
             />
-          )}
-
-          {/* My Private Notes Subjects (when present) */}
-          {user && subjects.some((s) => s.isPrivate) && (
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
-                  <Lock className="h-3.5 w-3.5 text-amber-500" strokeWidth={2} />
-                  My Private Notes
-                </h2>
-                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
-                  Private
-                </span>
-              </div>
-              <div className="no-scrollbar -mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1 overscroll-x-contain">
-                {subjects
-                  .filter((s) => s.isPrivate)
-                  .map((s) => {
-                    const subStat = subjectAvgMap[s.name];
-                    const subAvg = subStat
-                      ? Math.round(subStat.sum / subStat.count)
-                      : null;
-                    return (
-                      <Link
-                        key={`priv-${s.name}`}
-                        href={`/quiz/new?subject=${encodeURIComponent(s.name)}`}
-                        className="relative flex min-h-[96px] w-44 shrink-0 flex-col justify-between overflow-hidden rounded-2xl border border-amber-300/70 bg-amber-50/40 p-3.5 pl-4 shadow-sm transition-colors dark:border-amber-500/35 dark:bg-amber-950/25 active:scale-[0.99]"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-amber-500"
-                        />
-                        <div className="flex items-center justify-between">
-                          <Lock className="h-4 w-4 text-amber-600 dark:text-amber-400" strokeWidth={1.75} />
-                          {subAvg !== null && (
-                            <span className="text-[11px] font-semibold tabular-nums text-slate-700 dark:text-slate-200">
-                              {subAvg}% avg
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-2">
-                          <p className="line-clamp-2 text-xs font-semibold leading-snug text-slate-900 dark:text-white">
-                            {s.displayName}
-                          </p>
-                          <p className="mt-0.5 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-                            {s.topics.length} {s.topics.length === 1 ? "topic" : "topics"}
-                          </p>
-                        </div>
-                      </Link>
-                    );
-                  })}
-              </div>
-            </section>
-          )}
-
-          {/* Subjects */}
-          <section className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Subjects</h2>
-              {subjectsError ? (
-                <button
-                  type="button"
-                  onClick={() => loadData(!!user)}
-                  className="inline-flex min-h-[44px] items-center gap-1 px-2 -mr-2 text-xs font-medium text-slate-700"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.6} />
-                  Retry
-                </button>
-              ) : subjects.length > 0 ? (
-                <Link
-                  href="/quiz/new"
-                  className="inline-flex min-h-[44px] items-center px-2 -mr-2 text-xs font-medium text-slate-700"
-                >
-                  All topics
-                </Link>
-              ) : null}
-            </div>
-
-            {subjectsLoading ? (
-              <div className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {[0, 1, 2].map((i) => (
-                  <div
-                    key={i}
-                    className="h-24 w-40 shrink-0 animate-pulse rounded-2xl bg-slate-200/70"
-                  />
-                ))}
-              </div>
-            ) : subjects.filter((s) => !s.isPrivate).length > 0 ? (
-              <div className="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1 overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {subjects
-                  .filter((s) => !s.isPrivate)
-                  .map((s) => {
-                  const subStat = subjectAvgMap[s.name];
-                  const subAvg = subStat
-                    ? Math.round(subStat.sum / subStat.count)
-                    : null;
-                  return (
-                    <Link
-                      key={s.name}
-                      href={`/quiz/new?subject=${encodeURIComponent(s.name)}`}
-                      className="relative flex min-h-[96px] w-44 shrink-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-white p-3.5 pl-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-slate-700/40 active:scale-[0.99]"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-slate-700"
-                      />
-                      <div className="flex items-center justify-between">
-                        <BookOpen
-                          className="h-4 w-4 text-slate-500"
-                          strokeWidth={1.6}
-                        />
-                        {subAvg !== null && (
-                          <span className="text-[11px] font-semibold tabular-nums text-slate-700">
-                            {subAvg}% avg
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-2">
-                        <p className="line-clamp-2 text-xs font-semibold leading-snug text-slate-900">
-                          {s.displayName}
-                        </p>
-                        <p className="mt-0.5 text-[11px] tabular-nums text-slate-500">
-                          {s.topics.length}{" "}
-                          {s.topics.length === 1 ? "topic" : "topics"}
-                        </p>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            ) : subjects.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                {subjectsError || "No subjects available yet."}
-              </p>
-            ) : (
-              <p className="text-xs text-slate-500">
-                All your subjects appear under My Private Notes above.
-              </p>
-            )}
-          </section>
-
-          {/* Recent Quizzes */}
-          <section className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Recent quizzes</h2>
-              {user && history.length > 0 && (
-                <Link
-                  href="/history"
-                  className="inline-flex items-center gap-0.5 text-xs font-medium text-slate-700"
-                >
-                  View history
-                  <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-                </Link>
-              )}
-            </div>
-
-            {!user ? (
-              <div className="flex items-center justify-between rounded-2xl border border-slate-900/[0.08] bg-white p-4">
-                <div className="flex items-center gap-3">
-                  <Clock className="h-4 w-4 shrink-0 text-slate-400" strokeWidth={1.6} />
-                  <p className="text-xs text-slate-600">
-                    Your recent quiz attempts appear here once signed in
-                  </p>
-                </div>
-              </div>
-            ) : historyLoading ? (
-              <div className="grid grid-cols-3 gap-2.5">
-                {[0, 1, 2].map((i) => (
-                  <div
-                    key={i}
-                    className="h-28 animate-pulse rounded-2xl bg-slate-200/70"
-                  />
-                ))}
-              </div>
-            ) : recent.length === 0 ? (
-              <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-4 text-center">
-                <p className="text-xs text-slate-500">
-                  No attempts yet. Start your first quiz to track scores here.
-                </p>
-              </div>
-            ) : (
-              <div className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {recent.map((item) => (
+          ) : recent.length === 0 ? (
+            <p className="py-1 text-xs" style={{ color: "var(--s8-muted)" }}>
+              No attempts yet. Start a Practice Quiz above to track scores here.
+            </p>
+          ) : (
+            <div className="divide-y" style={{ borderColor: "var(--s8-border)" }}>
+              {recent.slice(0, 3).map((item) => {
+                const pct = Math.round(item.score_percentage);
+                const good = pct >= 70;
+                return (
                   <Link
                     key={item.quiz_session_id}
                     href={`/quiz/${item.quiz_session_id}/results`}
-                    className="flex w-28 shrink-0 flex-col items-center rounded-2xl border border-slate-900/[0.08] bg-white p-3 text-center transition-colors hover:border-slate-700/40 active:scale-[0.99]"
+                    className="flex items-center justify-between gap-2 py-2.5 text-xs first:pt-1 last:pb-0"
                   >
-                    <ScoreRing pct={item.score_percentage} />
-                    <p className="mt-2 w-full truncate text-xs font-semibold text-slate-900">
-                      {item.topic}
-                    </p>
-                    <p className="mt-0.5 text-[10px] tabular-nums text-slate-500">
-                      {item.correct_count}/{item.total_questions} · {item.difficulty}
-                    </p>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* Visual Study Highlights (simplified compact cards) */}
-          <section className="space-y-2.5">
-            <h2 className="text-sm font-semibold text-slate-900">Built for exam prep</h2>
-            <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1">
-              {SHOWCASE_CARDS.map((card) => (
-                <div
-                  key={card.title}
-                  className="w-52 shrink-0 rounded-2xl border border-slate-900/[0.08] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300">
-                      <card.icon className="h-3.5 w-3.5" strokeWidth={1.7} />
+                    <div className="min-w-0 pr-2">
+                      <div className="truncate font-semibold">{item.topic}</div>
+                      <div style={{ color: "var(--s8-muted)" }}>
+                        {item.correct_count}/{item.total_questions} Qs · {item.difficulty}
+                      </div>
+                    </div>
+                    <span
+                      className="shrink-0 rounded-xl px-2.5 py-1 font-bold tabular-nums"
+                      style={
+                        good
+                          ? {
+                              backgroundColor: "var(--s8-ok-soft)",
+                              color: "var(--s8-ok)",
+                            }
+                          : {
+                              backgroundColor: "var(--s8-sage-soft)",
+                              color: "var(--s8-sage)",
+                            }
+                      }
+                    >
+                      {pct}%
                     </span>
-                    <span className="text-[11px] font-semibold text-slate-500">{card.tag}</span>
-                  </div>
-                  <p className="mt-2 text-xs font-semibold text-slate-900">
-                    {card.title}
-                  </p>
-                  <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
-                    {card.desc}
-                  </p>
-                </div>
-              ))}
+                  </Link>
+                );
+              })}
             </div>
-          </section>
-        </div>
+          )}
+        </section>
       </div>
 
-      <MobileBottomNav />
-    </>
+      {/* Interactive 4-Step New-User Guide Overlay */}
+      {currentGuide && (
+        <div
+          className="fixed inset-x-0 bottom-[66px] top-0 z-20 mx-auto flex max-w-md flex-col justify-end"
+          style={{ background: "rgba(14, 18, 17, 0.42)" }}
+        >
+          <div
+            className="coach-in mx-3 mb-2 space-y-3 rounded-[26px] p-4 shadow-2xl"
+            style={{
+              backgroundColor: "var(--s8-surface)",
+              border: "1.5px solid var(--s8-sage)",
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="rounded-full px-2.5 py-0.5 text-xs font-bold"
+                style={{
+                  backgroundColor: "var(--s8-sage-soft)",
+                  color: "var(--s8-sage)",
+                  border: "1px solid var(--s8-sage-border)",
+                }}
+              >
+                {currentGuide.badge}
+              </span>
+              <button
+                type="button"
+                onClick={dismissGuide}
+                className="min-h-[32px] px-2 text-xs font-semibold"
+                style={{ color: "var(--s8-muted)" }}
+              >
+                Skip
+              </button>
+            </div>
+
+            <div className="flex items-start gap-3">
+              <div
+                className="pop-in flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-xl"
+                style={{
+                  backgroundColor: "var(--s8-sage-soft)",
+                  border: "1px solid var(--s8-sage-border)",
+                }}
+              >
+                {currentGuide.icon}
+              </div>
+              <div className="min-w-0 space-y-1">
+                <h3 className="text-sm font-extrabold leading-snug">
+                  {currentGuide.title}
+                </h3>
+                <p
+                  className="text-xs leading-relaxed"
+                  style={{ color: "var(--s8-muted)" }}
+                >
+                  {currentGuide.desc}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <div className="flex items-center gap-1.5">
+                {GUIDE_STEPS.map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    aria-label={`Guide step ${idx + 1}`}
+                    onClick={() => setGuideStep(idx)}
+                    className="h-2 rounded-full transition-all"
+                    style={{
+                      width: idx === guideStep ? "18px" : "8px",
+                      backgroundColor:
+                        idx === guideStep
+                          ? "var(--s8-sage)"
+                          : "var(--s8-border)",
+                    }}
+                  />
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5">
+                {guideStep > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setGuideStep((s) => s - 1)}
+                    className="min-h-[36px] rounded-xl px-3 text-xs font-semibold"
+                    style={{
+                      backgroundColor: "var(--s8-elevated)",
+                      border: "1px solid var(--s8-border)",
+                    }}
+                  >
+                    Back
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (guideStep < GUIDE_STEPS.length - 1) {
+                      setGuideStep((s) => s + 1);
+                    } else {
+                      dismissGuide();
+                    }
+                  }}
+                  className="tap-btn min-h-[36px] rounded-xl px-4 text-xs font-bold"
+                  style={{
+                    backgroundColor: "var(--s8-primary)",
+                    color: "var(--s8-primary-fg)",
+                  }}
+                >
+                  {guideStep === GUIDE_STEPS.length - 1
+                    ? "Start Learning! 🚀"
+                    : "Next →"}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="pointer-events-none relative mx-3 h-7">
+            <div
+              className="hand-bounce absolute top-0 text-xl transition-all duration-300"
+              style={{
+                left: currentGuide.pointerLeft,
+                transform: "translateX(-50%)",
+              }}
+            >
+              👇
+            </div>
+          </div>
+        </div>
+      )}
+
+      <MobileBottomNav spotlightHref={currentGuide?.href} />
+    </div>
   );
 }
 

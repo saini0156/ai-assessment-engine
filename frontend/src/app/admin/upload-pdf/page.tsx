@@ -4,12 +4,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiClient } from "@/lib/api";
 import {
+  PodcastEpisodeListItem,
+  PodcastEpisodeResponse,
   SyllabusDocument,
   SyllabusStorageStats,
   SyllabusUploadResponse,
   TopicItem,
 } from "@/types";
 import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
+import { ResponsiveView } from "@/components/mobile/ResponsiveView";
+import { MobileTeacherUploadView } from "@/components/mobile/views/MobileTeacherUploadView";
+import { AudioPodcastPlayer } from "@/components/notes/AudioPodcastPlayer";
 import {
   ArrowRight,
   BookOpen,
@@ -22,6 +27,7 @@ import {
   FileText,
   FlaskConical,
   HardDrive,
+  Headphones,
   Landmark,
   Languages,
   Layers,
@@ -148,14 +154,19 @@ function DesktopUploadPdfPage() {
   const [latest, setLatest] = useState<string | null>(null); // subject uploaded in this session
 
   // Admin PDF Manager (Supabase Storage documents & storage stats)
-  const [rightTab, setRightTab] = useState<"subjects" | "documents">("subjects");
+  const [rightTab, setRightTab] = useState<"subjects" | "documents" | "podcasts">("subjects");
   const [docVisibilityFilter, setDocVisibilityFilter] = useState<"all" | "public" | "private">("all");
   const [documents, setDocuments] = useState<SyllabusDocument[]>([]);
+  const [adminPodcasts, setAdminPodcasts] = useState<PodcastEpisodeListItem[]>([]);
+  const [loadingPodcasts, setLoadingPodcasts] = useState(false);
+  const [activeAdminEpisode, setActiveAdminEpisode] = useState<PodcastEpisodeResponse | null>(null);
   const [loadingDocs, setLoadingDocs] = useState(true);
   const [docsError, setDocsError] = useState<string | null>(null);
   const [docSubjectFilter, setDocSubjectFilter] = useState("");
   const [storageStats, setStorageStats] = useState<SyllabusStorageStats | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [podcastingId, setPodcastingId] = useState<string | null>(null);
+  const [podcastNotice, setPodcastNotice] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SyllabusDocument | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -193,10 +204,28 @@ function DesktopUploadPdfPage() {
     }
   }, []);
 
+  const loadAdminPodcasts = useCallback(async () => {
+    setLoadingPodcasts(true);
+    try {
+      const eps = await apiClient.listPodcastEpisodes({ scope: "admin" });
+      setAdminPodcasts(Array.isArray(eps) ? eps : []);
+    } catch {
+      try {
+        const lib = await apiClient.getPodcastLibrary();
+        setAdminPodcasts(lib.admin_podcasts ?? []);
+      } catch {
+        setAdminPodcasts([]);
+      }
+    } finally {
+      setLoadingPodcasts(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadSubjects();
     loadStorageStats();
-  }, [loadSubjects, loadStorageStats]);
+    loadAdminPodcasts();
+  }, [loadSubjects, loadStorageStats, loadAdminPodcasts]);
 
   useEffect(() => {
     loadDocuments(docSubjectFilter);
@@ -311,6 +340,25 @@ function DesktopUploadPdfPage() {
       setDocsError(err?.message || "Could not get download URL.");
     } finally {
       setDownloadingId(null);
+    }
+  };
+
+  const handleGenerateAdminPodcast = async (doc: SyllabusDocument) => {
+    setPodcastingId(doc.id);
+    setDocsError(null);
+    setPodcastNotice(null);
+    try {
+      const ep = await apiClient.generatePodcast({
+        document_id: doc.id,
+        language: "Hinglish",
+      });
+      setPodcastNotice(`Official podcast ready: "${ep.title}"`);
+      setActiveAdminEpisode(ep);
+      await loadAdminPodcasts();
+    } catch (err: any) {
+      setDocsError(err?.message || "Failed to generate official podcast.");
+    } finally {
+      setPodcastingId(null);
     }
   };
 
@@ -518,13 +566,19 @@ function DesktopUploadPdfPage() {
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
                 {rightTab === "subjects" ? (
                   <Library className="h-[18px] w-[18px]" />
+                ) : rightTab === "podcasts" ? (
+                  <Headphones className="h-[18px] w-[18px]" />
                 ) : (
                   <Database className="h-[18px] w-[18px]" />
                 )}
               </span>
               <div className="min-w-0">
                 <h2 className="text-base font-extrabold leading-tight text-neutral-900">
-                  {rightTab === "subjects" ? "Uploaded subjects" : "PDF Manager"}
+                  {rightTab === "subjects"
+                    ? "Uploaded subjects"
+                    : rightTab === "podcasts"
+                    ? "Official Syllabus Podcasts"
+                    : "PDF Manager"}
                 </h2>
                 <p className="text-xs text-neutral-500">
                   {rightTab === "subjects" ? (
@@ -533,6 +587,10 @@ function DesktopUploadPdfPage() {
                       {!loadingSubjects && !subjectsError && subjects.length > 0 && (
                         <> Showing {start + 1}-{start + shown.length} of {ordered.length}.</>
                       )}
+                    </>
+                  ) : rightTab === "podcasts" ? (
+                    <>
+                      Visible to all students ({adminPodcasts.length} published).
                     </>
                   ) : (
                     <>
@@ -570,6 +628,17 @@ function DesktopUploadPdfPage() {
                 >
                   PDFs ({storageStats?.total_documents ?? documents.length})
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setRightTab("podcasts")}
+                  className={`rounded-full px-3 py-1 transition ${
+                    rightTab === "podcasts"
+                      ? "bg-neutral-900 text-white shadow-sm"
+                      : "text-neutral-600 hover:text-neutral-900"
+                  }`}
+                >
+                  Podcasts ({adminPodcasts.length})
+                </button>
               </div>
 
               {/* Icon-only on phones, icon + label from sm up */}
@@ -579,17 +648,33 @@ function DesktopUploadPdfPage() {
                   loadStorageStats();
                   if (rightTab === "subjects") {
                     loadSubjects();
+                  } else if (rightTab === "podcasts") {
+                    loadAdminPodcasts();
                   } else {
                     loadDocuments(docSubjectFilter);
                   }
                 }}
-                disabled={rightTab === "subjects" ? loadingSubjects : loadingDocs}
-                aria-label={rightTab === "subjects" ? "Refresh subjects" : "Refresh PDFs"}
+                disabled={
+                  rightTab === "subjects"
+                    ? loadingSubjects
+                    : rightTab === "podcasts"
+                    ? loadingPodcasts
+                    : loadingDocs
+                }
+                aria-label="Refresh list"
                 className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-neutral-300 bg-white text-xs font-semibold text-neutral-700 transition hover:border-neutral-900 hover:text-neutral-900 disabled:opacity-60 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${
-                    (rightTab === "subjects" ? loadingSubjects : loadingDocs) ? "animate-spin" : ""
+                    (
+                      rightTab === "subjects"
+                        ? loadingSubjects
+                        : rightTab === "podcasts"
+                        ? loadingPodcasts
+                        : loadingDocs
+                    )
+                      ? "animate-spin"
+                      : ""
                   }`}
                 />
                 <span className="hidden sm:inline">Refresh</span>
@@ -869,6 +954,19 @@ function DesktopUploadPdfPage() {
                 </div>
               </div>
 
+              {podcastNotice && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
+                  <span>🎧 {podcastNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => router.push("/notes")}
+                    className="shrink-0 underline hover:text-emerald-950"
+                  >
+                    Open Library →
+                  </button>
+                </div>
+              )}
+
               {loadingDocs && documents.length === 0 ? (
                 <div className="space-y-2">
                   {[0, 1, 2, 3].map((i) => (
@@ -946,6 +1044,22 @@ function DesktopUploadPdfPage() {
                         </div>
 
                         <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
+                          {!doc.is_private && (
+                            <button
+                              type="button"
+                              onClick={() => handleGenerateAdminPodcast(doc)}
+                              disabled={podcastingId === doc.id || isDeleting}
+                              title="Publish Official Syllabus Podcast for students"
+                              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:border-emerald-400 hover:bg-emerald-100 disabled:opacity-50"
+                            >
+                              {podcastingId === doc.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Headphones className="h-3.5 w-3.5" />
+                              )}
+                              Podcast
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleDownloadDocument(doc)}
@@ -978,6 +1092,123 @@ function DesktopUploadPdfPage() {
             </div>
             );
           })()}
+
+          {rightTab === "podcasts" && (
+            <div className="flex min-h-0 flex-1 flex-col gap-3 lg:overflow-y-auto lg:pr-1">
+              {activeAdminEpisode && (
+                <AudioPodcastPlayer
+                  documentId={activeAdminEpisode.document_id ?? undefined}
+                  subjectKey={activeAdminEpisode.subject}
+                  title={activeAdminEpisode.title}
+                  subject={activeAdminEpisode.subject}
+                  fallbackScript={activeAdminEpisode.summary}
+                  initialEpisode={activeAdminEpisode}
+                  onEpisodeLoaded={() => void loadAdminPodcasts()}
+                />
+              )}
+
+              {podcastNotice && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800">
+                  🎧 {podcastNotice}
+                </div>
+              )}
+
+              {loadingPodcasts && adminPodcasts.length === 0 ? (
+                <div className="space-y-2">
+                  {[0, 1].map((i) => (
+                    <div key={i} className="h-16 animate-pulse rounded-xl bg-neutral-100" />
+                  ))}
+                </div>
+              ) : adminPodcasts.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-6 text-center">
+                  <Headphones className="mx-auto h-7 w-7 text-neutral-400" />
+                  <p className="mt-2 text-sm font-bold text-neutral-800">
+                    No Official Syllabus Podcasts yet
+                  </p>
+                  <p className="mt-1 text-xs text-neutral-500">
+                    Click a syllabus PDF below to publish its official audio podcast for all students.
+                  </p>
+                </div>
+              ) : (
+                <ul className="space-y-2">
+                  {adminPodcasts.map((ep) => (
+                    <li
+                      key={ep.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-3"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          apiClient
+                            .getPodcastEpisode(ep.id)
+                            .then((full) => setActiveAdminEpisode(full))
+                            .catch(() => {});
+                        }}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-sm font-bold text-neutral-900">
+                            {ep.title}
+                          </span>
+                          <span className="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                            Official
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-neutral-500">
+                          {ep.subject} · {ep.language}
+                          {ep.audio_available ? " · Studio MP3" : ""}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          apiClient
+                            .deletePodcastEpisode(ep.id)
+                            .then(() => {
+                              if (activeAdminEpisode?.id === ep.id) setActiveAdminEpisode(null);
+                              void loadAdminPodcasts();
+                            })
+                            .catch(() => {});
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {documents.some((d) => !d.is_private) && (
+                <div className="space-y-2 rounded-xl border border-neutral-200 bg-neutral-50 p-3">
+                  <p className="text-xs font-bold text-neutral-700">
+                    Publish from Official Syllabus PDFs
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {documents
+                      .filter((d) => !d.is_private)
+                      .map((doc) => (
+                        <button
+                          key={doc.id}
+                          type="button"
+                          disabled={podcastingId === doc.id}
+                          onClick={() => handleGenerateAdminPodcast(doc)}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 hover:border-neutral-900 disabled:opacity-50"
+                        >
+                          {podcastingId === doc.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Headphones className="h-3.5 w-3.5 text-emerald-600" />
+                          )}
+                          {doc.subject}: {doc.filename}
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </section>
       </div>
 
@@ -1245,5 +1476,10 @@ function DesktopUploadPdfPage() {
 }
 
 export default function UploadPdfPage() {
-  return <DesktopUploadPdfPage />;
+  return (
+    <ResponsiveView
+      desktop={<DesktopUploadPdfPage />}
+      mobile={<MobileTeacherUploadView />}
+    />
+  );
 }

@@ -8,6 +8,7 @@ import {
   Crown,
   Download,
   FileText,
+  Headphones,
   Loader2,
   Lock,
   Phone,
@@ -35,9 +36,11 @@ const formatSize = (bytes?: number | null) => {
 export function StudentPrivateNotesCard({
   variant = "mobile",
   onUploaded,
+  onPlayPodcast,
 }: {
   variant?: "desktop" | "mobile";
   onUploaded?: () => void;
+  onPlayPodcast?: (doc: SyllabusDocument) => void;
 }) {
   const [quota, setQuota] = useState<UploadQuotaResponse | null>(null);
   const [docs, setDocs] = useState<SyllabusDocument[]>([]);
@@ -422,6 +425,22 @@ export function StudentPrivateNotesCard({
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1.5">
+                    {onPlayPodcast && (
+                      <button
+                        type="button"
+                        onClick={() => onPlayPodcast(doc)}
+                        aria-label={`Play podcast for ${doc.filename}`}
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold"
+                        style={{
+                          backgroundColor: "var(--s8-sage-soft)",
+                          color: "var(--s8-sage)",
+                          border: "1px solid var(--s8-sage-border)",
+                        }}
+                      >
+                        <Headphones className="h-3.5 w-3.5" />
+                        Audio
+                      </button>
+                    )}
                     <Link
                       href={`/quiz/new?subject=${encodeURIComponent(doc.subject)}`}
                       className="inline-flex min-h-[34px] items-center rounded-lg bg-slate-900 px-2.5 text-[11px] font-semibold text-white hover:bg-black dark:bg-amber-500 dark:text-slate-950"

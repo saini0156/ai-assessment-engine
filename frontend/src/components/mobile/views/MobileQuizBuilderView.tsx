@@ -22,7 +22,6 @@ import { getSession, saveSession } from "@/lib/session";
 import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
 import type { TutorLanguage, QuizConfigResponse } from "@/types";
 import {
-  EmbeddedTopBanner,
   MobileBottomNav,
   MobileTopBar,
 } from "@/components/mobile/MobileShell";
@@ -307,11 +306,16 @@ function MobileQuizBuilderInner() {
   const maxAi = Math.min(count, quizConfig?.max_questions ?? 60);
   const sourceNote = { notes: "From syllabus PDF", hybrid: "Notes + AI", ai: "AI generated" }[mode];
   const choiceClass = (on: boolean) =>
-    `h-11 rounded-xl border text-xs font-semibold tabular-nums transition-colors ${
+    `tap-btn h-11 rounded-2xl border text-xs font-bold tabular-nums transition-colors ${
       on
-        ? "border-slate-900 bg-slate-900 text-white dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-200"
-        : "border-slate-900/10 bg-[#f7f8fa] text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200"
+        ? "border-transparent shadow-sm"
+        : "border-[var(--s8-border)] bg-[var(--s8-elevated)] text-[var(--s8-text)]"
     }`;
+
+  const choiceStyle = (on: boolean) =>
+    on
+      ? { backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }
+      : undefined;
 
   const shortLangTag = (val: string) => {
     const c = val.trim();
@@ -355,10 +359,15 @@ function MobileQuizBuilderInner() {
         aria-expanded={showLanguagePicker}
         aria-haspopup="listbox"
         aria-label={`Select quiz language (current: ${activeLanguage})`}
-        className="flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/30 bg-slate-950/45 px-2.5 text-white backdrop-blur-md active:scale-95"
+        className="tap-btn flex h-9 min-w-[44px] items-center justify-center gap-1.5 rounded-full px-3 text-xs font-bold"
+        style={{
+          backgroundColor: "var(--s8-sage-soft)",
+          color: "var(--s8-sage)",
+          border: "1px solid var(--s8-sage-border)",
+        }}
       >
-        <Languages className="h-3.5 w-3.5 shrink-0" strokeWidth={1.7} />
-        <span className="text-[11px] font-semibold tracking-wide">
+        <Languages className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
+        <span className="text-[11px] font-bold tracking-wide">
           {shortLangTag(activeLanguage)}
         </span>
       </button>
@@ -409,19 +418,20 @@ function MobileQuizBuilderInner() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <EmbeddedTopBanner
+      <MobileTopBar
+        title={`Quiz Builder · ${shortLangTag(activeLanguage)}`}
         backHref="/"
-        badge="Quiz builder"
-        title="Create your quiz"
-        subtitle={`Topic, level & language (${activeLanguage})`}
-        heightClass="h-40"
         rightSlot={languageButton}
       />
 
-      <div className="relative z-10 -mt-5 flex flex-1 flex-col gap-3 px-4 pb-3">
+      <div className="flex flex-1 flex-col gap-3 p-4 pb-6">
         <form
           onSubmit={handleStartQuiz}
-          className="flex flex-1 flex-col rounded-2xl border border-slate-900/[0.08] bg-white p-4 shadow-sm"
+          className="anim-enter flex flex-1 flex-col rounded-[24px] p-4"
+          style={{
+            backgroundColor: "var(--s8-surface)",
+            border: "1px solid var(--s8-border)",
+          }}
         >
           <div className="flex flex-col gap-4">
             {subjectsError && (
@@ -520,6 +530,39 @@ function MobileQuizBuilderInner() {
             </div>
 
             <div>
+              <span className="block text-xs font-semibold text-slate-700">Preparation mode</span>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsFullSyllabus(false);
+                    if (topic === "Full Syllabus") {
+                      setTopic(topicDetails[0]?.name ?? "");
+                    }
+                  }}
+                  aria-pressed={!isFullSyllabus}
+                  className={choiceClass(!isFullSyllabus)}
+                  style={choiceStyle(!isFullSyllabus)}
+                >
+                  Topic
+                </button>
+                <button
+                  type="button"
+                  disabled={topicDetails.length === 0}
+                  onClick={() => {
+                    setIsFullSyllabus(true);
+                    setTopic("Full Syllabus");
+                  }}
+                  aria-pressed={isFullSyllabus}
+                  className={`${choiceClass(isFullSyllabus)} disabled:opacity-40`}
+                  style={choiceStyle(isFullSyllabus)}
+                >
+                  Full Syllabus
+                </button>
+              </div>
+            </div>
+
+            <div>
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-700">Questions</span>
                 <span className="inline-flex items-center gap-1 text-[11px] tabular-nums text-slate-500">
@@ -538,6 +581,7 @@ function MobileQuizBuilderInner() {
                     }}
                     aria-pressed={count === num}
                     className={choiceClass(count === num)}
+                    style={choiceStyle(count === num)}
                   >
                     {num}
                   </button>
@@ -555,6 +599,7 @@ function MobileQuizBuilderInner() {
                     onClick={() => setDifficulty(lvl)}
                     aria-pressed={difficulty === lvl}
                     className={choiceClass(difficulty === lvl)}
+                    style={choiceStyle(difficulty === lvl)}
                   >
                     {lvl}
                   </button>
@@ -579,6 +624,7 @@ function MobileQuizBuilderInner() {
                     }}
                     aria-pressed={mode === m.id}
                     className={choiceClass(mode === m.id)}
+                    style={choiceStyle(mode === m.id)}
                   >
                     {m.label}
                   </button>
@@ -608,10 +654,14 @@ function MobileQuizBuilderInner() {
             <button
               type="submit"
               disabled={!subject || !topic || (useCustomLanguage && !customLanguage.trim())}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 text-sm font-semibold text-white transition-colors hover:bg-black active:scale-[0.99] dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 disabled:opacity-50"
+              className="tap-btn flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-xs font-bold shadow-sm disabled:opacity-50"
+              style={{
+                backgroundColor: "var(--s8-primary)",
+                color: "var(--s8-primary-fg)",
+              }}
             >
-              Generate &amp; start quiz
-              <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+              Start {count}-Q {shortLangTag(activeLanguage)} Quiz
+              <ArrowRight className="h-4 w-4" strokeWidth={2} />
             </button>
           </div>
         </form>

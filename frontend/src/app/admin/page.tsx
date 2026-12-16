@@ -16,6 +16,7 @@ import {
 import { apiClient } from "@/lib/api";
 import { getSession } from "@/lib/session";
 import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
+import type { SyllabusStorageStats } from "@/types";
 
 function StatCard({
   icon: Icon,
@@ -67,6 +68,8 @@ export default function AdminDashboard() {
   const [name, setName] = useState("Admin");
   const [subjects, setSubjects] = useState<SubjectEntry[]>([]);
   const [userCount, setUserCount] = useState<number | null>(null);
+  const [storageStats, setStorageStats] = useState<SyllabusStorageStats | null>(null);
+  const [feedbackCount, setFeedbackCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
 
@@ -83,7 +86,17 @@ export default function AdminDashboard() {
     apiClient
       .getAdminUsers()
       .then((users) => setUserCount(users.length))
-      .catch(() => {}); // stays "—" if it fails
+      .catch(() => {});
+
+    apiClient
+      .getSyllabusStorageStats()
+      .then((st) => setStorageStats(st))
+      .catch(() => {});
+
+    apiClient
+      .getAdminFeedback()
+      .then((fb) => setFeedbackCount(Array.isArray(fb) ? fb.length : 0))
+      .catch(() => {});
 
     apiClient
       .checkHealth()
@@ -100,8 +113,226 @@ export default function AdminDashboard() {
   const avg = subjects.length ? Math.round(totalTopics / subjects.length) : 0;
   const show = (n: number) => (loading ? "…" : n);
 
+  const storageLabel = storageStats
+    ? `${storageStats.total_documents} docs`
+    : loading
+      ? "…"
+      : "Ready";
+
   return (
     <div className="mx-auto max-w-[1400px]">
+      {/* Mobile Theme 08 Overview */}
+      <div className="space-y-4 md:hidden">
+        {/* Welcome Hero Card + Animated SVG */}
+        <div
+          className="anim-enter flex items-center justify-between gap-3 rounded-[22px] p-4"
+          style={{
+            backgroundColor: "var(--s8-surface)",
+            border: "1px solid var(--s8-border)",
+          }}
+        >
+          <div className="min-w-0 space-y-1">
+            <span
+              className="inline-block rounded-full px-2.5 py-0.5 text-xs font-bold"
+              style={{
+                backgroundColor: "var(--s8-sage-soft)",
+                color: "var(--s8-sage)",
+                border: "1px solid var(--s8-sage-border)",
+              }}
+            >
+              Admin Workspace
+            </span>
+            <h1 className="truncate text-base font-extrabold leading-snug">
+              Welcome back, {name}
+            </h1>
+            <p className="text-xs leading-relaxed" style={{ color: "var(--s8-muted)" }}>
+              {feedbackCount !== null ? `${feedbackCount} reports` : "Platform live"} ·{" "}
+              {backendOnline === false ? "API offline" : "Storage healthy"}
+            </p>
+          </div>
+
+          <svg className="float-art shrink-0" width="76" height="68" viewBox="0 0 88 76" fill="none">
+            <circle cx="44" cy="38" r="32" fill="var(--s8-sage-soft)" />
+            <rect
+              x="24"
+              y="24"
+              width="28"
+              height="34"
+              rx="6"
+              fill="var(--s8-surface)"
+              stroke="var(--s8-sage)"
+              strokeWidth="1.8"
+            />
+            <rect
+              x="36"
+              y="18"
+              width="28"
+              height="34"
+              rx="6"
+              fill="var(--s8-surface)"
+              stroke="var(--s8-primary)"
+              strokeWidth="1.8"
+            />
+            <path d="M43 30h14M43 36h10" stroke="var(--s8-sage)" strokeWidth="2" strokeLinecap="round" />
+            <circle cx="64" cy="52" r="9" fill="var(--s8-ok)" />
+            <path
+              d="M60.5 52l2.3 2.3 4.7-4.7"
+              stroke="#fff"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </div>
+
+        {/* 2x2 KPI Grid */}
+        <div className="anim-enter d-1 grid grid-cols-2 gap-2.5">
+          {[
+            { icon: Library, val: show(subjects.length), lbl: "Subjects" },
+            { icon: ListChecks, val: show(totalTopics), lbl: "Topics" },
+            { icon: Users, val: userCount ?? "—", lbl: "Learners" },
+            { icon: Server, val: storageLabel, lbl: "PDF Bucket" },
+          ].map((k) => (
+            <div
+              key={k.lbl}
+              className="flex items-center gap-3 rounded-[20px] p-3.5"
+              style={{
+                backgroundColor: "var(--s8-surface)",
+                border: "1px solid var(--s8-border)",
+              }}
+            >
+              <span
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                style={{
+                  backgroundColor: "var(--s8-sage-soft)",
+                  color: "var(--s8-sage)",
+                  border: "1px solid var(--s8-sage-border)",
+                }}
+              >
+                <k.icon className="h-[18px] w-[18px]" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-base font-extrabold leading-tight tabular-nums">
+                  {k.val}
+                </div>
+                <div className="truncate text-xs" style={{ color: "var(--s8-muted)" }}>
+                  {k.lbl}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Quick Management 2x2 Action Cards */}
+        <div className="space-y-2">
+          <div
+            className="px-0.5 text-xs font-bold uppercase tracking-wider"
+            style={{ color: "var(--s8-muted)" }}
+          >
+            Quick Management
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            {[
+              {
+                href: "/admin/upload-pdf",
+                title: "PDF Manager",
+                sub: `${storageStats?.total_documents ?? 0} files · 10 MB max`,
+              },
+              {
+                href: "/admin/subjects",
+                title: "Subjects",
+                sub: `${show(subjects.length)} active subjects`,
+              },
+              {
+                href: "/admin/users",
+                title: "Users & Roles",
+                sub: `${userCount ?? "—"} accounts`,
+              },
+              {
+                href: "/admin/feedback",
+                title: "Feedback",
+                sub: `${feedbackCount ?? 0} total reports`,
+              },
+            ].map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="tap-btn space-y-1 rounded-[20px] p-3.5 text-left"
+                style={{
+                  backgroundColor: "var(--s8-surface)",
+                  border: "1px solid var(--s8-border)",
+                }}
+              >
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span>{item.title}</span>
+                  <span style={{ color: "var(--s8-sage)" }}>→</span>
+                </div>
+                <div className="truncate text-xs" style={{ color: "var(--s8-muted)" }}>
+                  {item.sub}
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        {/* System & Storage Health */}
+        <div
+          className="space-y-3 rounded-[22px] p-4"
+          style={{
+            backgroundColor: "var(--s8-surface)",
+            border: "1px solid var(--s8-border)",
+          }}
+        >
+          <div className="flex items-center justify-between">
+            <h2
+              className="text-xs font-bold uppercase tracking-wider"
+              style={{ color: "var(--s8-muted)" }}
+            >
+              System &amp; Storage
+            </h2>
+            <span
+              className="rounded-full px-2.5 py-0.5 text-xs font-bold"
+              style={{
+                backgroundColor:
+                  backendOnline === false
+                    ? "var(--s8-danger-soft)"
+                    : "var(--s8-ok-soft)",
+                color:
+                  backendOnline === false ? "var(--s8-danger)" : "var(--s8-ok)",
+              }}
+            >
+              {backendOnline === false ? "Offline" : "Healthy"}
+            </span>
+          </div>
+          <div className="space-y-2 text-xs">
+            <div
+              className="flex justify-between py-1"
+              style={{ borderBottom: "1px solid var(--s8-border)" }}
+            >
+              <span style={{ color: "var(--s8-muted)" }}>Supabase Bucket</span>
+              <span className="font-bold">
+                markmind-pdfs ({storageStats ? `${Math.round(storageStats.total_text_kb)} KB` : "Live"})
+              </span>
+            </div>
+            <div
+              className="flex justify-between py-1"
+              style={{ borderBottom: "1px solid var(--s8-border)" }}
+            >
+              <span style={{ color: "var(--s8-muted)" }}>Upload Protection</span>
+              <span className="font-bold">10 MB / 150 Pages Max</span>
+            </div>
+            <div className="flex justify-between pt-1">
+              <span style={{ color: "var(--s8-muted)" }}>Latest Subject</span>
+              <span className="max-w-[170px] truncate font-bold" style={{ color: "var(--s8-sage)" }}>
+                {recent[0]?.displayName ?? "—"}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Desktop Admin Overview */}
+      <div className="hidden md:block">
       <h1 className="text-3xl font-extrabold tracking-tight text-neutral-900">
         Welcome, {name}
       </h1>
@@ -188,6 +419,7 @@ export default function AdminDashboard() {
             <HealthRow icon={Layers} label="Latest subject" value={recent[0]?.name ?? "—"} tint="text-amber-500" />
           </div>
         </section>
+      </div>
       </div>
     </div>
   );

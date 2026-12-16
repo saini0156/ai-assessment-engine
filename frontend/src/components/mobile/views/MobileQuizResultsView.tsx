@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Clock,
   Loader2,
-  RotateCcw,
   Sparkles,
   XCircle,
 } from "lucide-react";
@@ -153,6 +152,7 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
 
   const pct = results.score_percentage;
   const missed = results.total_questions - results.correct_count;
+  const earnedXp = Math.max(10, results.correct_count * 10);
   const visibleReviews = results.reviews
     .map((rev, idx) => ({ rev, idx }))
     .filter(({ rev }) => (filter === "missed" ? !rev.is_correct : true));
@@ -162,60 +162,105 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
       <CelebrationConfetti active={pct >= 80} />
       <MobileTopBar title="Results" backHref="/" />
 
-      <div className="flex-1 space-y-4 px-4 pb-6 pt-4">
-        <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-5 text-center">
-          <div className="relative mx-auto h-36 w-36">
-            <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
-              <circle
-                cx="60"
-                cy="60"
-                r={RING_RADIUS}
-                fill="none"
-                strokeWidth="9"
-                className="stroke-slate-200"
-              />
-              <circle
-                cx="60"
-                cy="60"
-                r={RING_RADIUS}
-                fill="none"
-                strokeWidth="9"
-                strokeLinecap="round"
-                strokeDasharray={RING_LENGTH}
-                strokeDashoffset={RING_LENGTH * (1 - pct / 100)}
-                className={
-                  pct >= 70
-                    ? "stroke-emerald-600"
-                    : pct >= 40
-                      ? "stroke-amber-500"
-                      : "stroke-rose-500"
-                }
-              />
+      <div className="flex-1 space-y-4 p-4 pb-6">
+        {/* Theme 08 Celebration Hero Card */}
+        <div
+          className="anim-enter rounded-[24px] p-4 space-y-4"
+          style={{
+            backgroundColor: "var(--s8-surface)",
+            border: "1px solid var(--s8-border)",
+          }}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <span
+                className="inline-block rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums"
+                style={{
+                  backgroundColor: "var(--s8-ok-soft)",
+                  color: "var(--s8-ok)",
+                }}
+              >
+                +{earnedXp} XP Earned
+              </span>
+              <h1 className="text-base font-extrabold">
+                {pct >= 80
+                  ? `Awesome Job, ${Math.round(pct)}%!`
+                  : pct >= 50
+                    ? `Solid Effort, ${Math.round(pct)}%`
+                    : `Keep Going, ${Math.round(pct)}%`}
+              </h1>
+              <p className="text-xs" style={{ color: "var(--s8-muted)" }}>
+                {results.correct_count} of {results.total_questions} answered correctly
+              </p>
+            </div>
+
+            <svg className="pop-in shrink-0" width="84" height="76" viewBox="0 0 96 86" fill="none">
+              <circle cx="48" cy="43" r="36" fill="var(--s8-ok-soft)" />
+              <circle cx="20" cy="22" r="3" fill="var(--s8-warn)" />
+              <circle cx="78" cy="20" r="3" fill="var(--s8-sage)" />
+              <path d="M74 56l4 2-2 4" stroke="var(--s8-ok)" strokeWidth="2" strokeLinecap="round" />
+              <path d="M18 54l3-4 4 2" stroke="var(--s8-sage)" strokeWidth="2" strokeLinecap="round" />
+              <path d="M34 24h28v15c0 8-6 14-14 14s-14-6-14-14V24z" fill="var(--s8-primary)" />
+              <path d="M34 28h-6c-2 0-3 2-3 4 0 5 4 9 9 9M62 28h6c2 0 3 2 3 4 0 5-4 9-9 9" stroke="var(--s8-sage)" strokeWidth="2.5" strokeLinecap="round" />
+              <path d="M48 53v10M39 63h18" stroke="var(--s8-primary)" strokeWidth="3" strokeLinecap="round" />
+              <path d="M48 31l2 4 4.5.7-3.2 3.1.8 4.4L48 41l-4.1 2.2.8-4.4-3.2-3.1 4.5-.7z" fill="var(--s8-primary-fg)" />
             </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-xl font-semibold tabular-nums text-slate-900">
-                {results.correct_count}/{results.total_questions}
-              </span>
-              <span className="text-xs font-semibold tabular-nums text-slate-700">
-                {pct}%
-              </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-center text-xs">
+            <div
+              className="rounded-2xl p-2.5"
+              style={{ backgroundColor: "var(--s8-ok-soft)", color: "var(--s8-ok)" }}
+            >
+              <div className="text-sm font-extrabold tabular-nums">
+                {results.correct_count}
+              </div>
+              Correct
+            </div>
+            <div
+              className="rounded-2xl p-2.5"
+              style={{
+                backgroundColor: "var(--s8-elevated)",
+                border: "1px solid var(--s8-border)",
+              }}
+            >
+              <div className="text-sm font-extrabold tabular-nums">{missed}</div>
+              Wrong
+            </div>
+            <div
+              className="rounded-2xl p-2.5"
+              style={{
+                backgroundColor: "var(--s8-elevated)",
+                border: "1px solid var(--s8-border)",
+              }}
+            >
+              <div className="text-sm font-extrabold tabular-nums">
+                {elapsed !== null ? formatElapsed(elapsed) : `${results.total_questions}Q`}
+              </div>
+              {elapsed !== null ? "Time" : "Total"}
             </div>
           </div>
 
-          <p className="mt-2 text-base font-semibold text-slate-900">
-            {pct >= 80 ? "Strong finish" : pct >= 50 ? "Solid progress" : "Room to review"}
-          </p>
-
-          {elapsed !== null && (
-            <p className="mt-1 inline-flex items-center gap-1.5 text-xs tabular-nums text-slate-500">
-              <Clock className="h-3.5 w-3.5" strokeWidth={1.6} />
-              Time taken: {formatElapsed(elapsed)}
-            </p>
+          {pct >= 80 && (
+            <div
+              className="shimmer-wrap flex items-center justify-between gap-2 rounded-2xl p-3.5 text-xs"
+              style={{
+                backgroundColor: "var(--s8-sage-soft)",
+                color: "var(--s8-sage)",
+                border: "1px solid var(--s8-sage-border)",
+              }}
+            >
+              <div>
+                <b>🎉 Badge Unlocked: Perfectionist</b>
+                <div className="opacity-85">High accuracy in timed practice</div>
+              </div>
+              <span className="text-lg">💯</span>
+            </div>
           )}
 
           {/* Interactive Question Bars */}
-          <div className="mt-4">
-            <div className="flex h-12 items-end justify-center gap-1.5 px-2">
+          <div>
+            <div className="flex h-10 items-end justify-center gap-1.5 px-1">
               {results.reviews.map((r, i) => (
                 <button
                   key={r.question_id}
@@ -225,41 +270,47 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
                   className="flex flex-1 flex-col items-center gap-1"
                 >
                   <span
-                    style={{ height: r.is_correct ? "100%" : "45%" }}
-                    className={`w-full max-w-[14px] rounded-t ${
-                      r.is_correct ? "bg-emerald-500" : "bg-rose-400"
-                    }`}
+                    style={{
+                      height: r.is_correct ? "100%" : "45%",
+                      backgroundColor: r.is_correct ? "var(--s8-ok)" : "var(--s8-danger)",
+                    }}
+                    className="w-full max-w-[14px] rounded-t"
                   />
-                  <span className="text-[9px] tabular-nums text-slate-400">
+                  <span className="text-[9px] tabular-nums" style={{ color: "var(--s8-muted)" }}>
                     {i + 1}
                   </span>
                 </button>
               ))}
             </div>
-            <p className="mt-1 text-[10px] text-slate-400">
-              Tap a bar to inspect that question
+            <p className="mt-1 text-center text-[10px]" style={{ color: "var(--s8-muted)" }}>
+              Tap any bar to jump to that question review
             </p>
           </div>
 
-          <div className="mt-4 grid grid-cols-3 gap-2">
-            <div className="rounded-xl bg-[#f7f8fa] py-2.5">
-              <p className="text-base font-semibold tabular-nums text-slate-900">
-                {results.total_questions}
-              </p>
-              <p className="text-[11px] text-slate-500">Total</p>
-            </div>
-            <div className="rounded-xl bg-emerald-50 py-2.5">
-              <p className="text-base font-semibold tabular-nums text-emerald-700">
-                {results.correct_count}
-              </p>
-              <p className="text-[11px] text-emerald-700">Correct</p>
-            </div>
-            <div className="rounded-xl bg-rose-50 py-2.5">
-              <p className="text-base font-semibold tabular-nums text-rose-700">
-                {missed}
-              </p>
-              <p className="text-[11px] text-rose-700">Missed</p>
-            </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowReviews((s) => !s)}
+              className="tap-btn min-h-[44px] rounded-2xl text-xs font-bold"
+              style={{
+                backgroundColor: "var(--s8-sage-soft)",
+                color: "var(--s8-sage)",
+                border: "1px solid var(--s8-sage-border)",
+              }}
+            >
+              {showReviews ? "Hide Review" : "AI Tutor Review"}
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push("/quiz/new")}
+              className="tap-btn min-h-[44px] rounded-2xl text-xs font-bold"
+              style={{
+                backgroundColor: "var(--s8-primary)",
+                color: "var(--s8-primary-fg)",
+              }}
+            >
+              Practice Again
+            </button>
           </div>
         </div>
 
@@ -322,33 +373,14 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
           <MathText text={results.ai_feedback} />
         </div>
 
-        <div className="space-y-2.5">
-          <button
-            type="button"
-            onClick={() => setShowReviews((s) => !s)}
-            className="flex h-11 w-full items-center justify-center rounded-xl bg-slate-700 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
-          >
-            {showReviews ? "Hide answer review" : "Review answers"}
-          </button>
-
-          <ShareScoreButton
-            subject={quizSubject}
-            topic={quizTopic}
-            correctCount={results.correct_count}
-            totalQuestions={results.total_questions}
-            scorePercentage={pct}
-            variant="mobile"
-          />
-
-          <button
-            type="button"
-            onClick={() => router.push("/quiz/new")}
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-900/10 bg-white text-sm font-medium text-slate-700"
-          >
-            <RotateCcw className="h-4 w-4" strokeWidth={1.6} />
-            Try another quiz
-          </button>
-        </div>
+        <ShareScoreButton
+          subject={quizSubject}
+          topic={quizTopic}
+          correctCount={results.correct_count}
+          totalQuestions={results.total_questions}
+          scorePercentage={pct}
+          variant="mobile"
+        />
 
         {showReviews && (
           <div className="space-y-3 pt-2">

@@ -511,11 +511,47 @@ export function MobileTutorSheet({
           )}
         </div>
 
-        <div className="border-t border-slate-900/[0.08] bg-white p-3">
+        <div
+          className="space-y-2.5 p-3"
+          style={{
+            backgroundColor: "var(--s8-surface)",
+            borderTop: "1px solid var(--s8-border)",
+          }}
+        >
+          <div className="flex flex-wrap gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => selectLanguage("Hinglish")}
+              className="tap-btn rounded-xl px-2.5 py-1.5 text-xs font-semibold"
+              style={{
+                backgroundColor: "var(--s8-elevated)",
+                color: "var(--s8-text)",
+                border: "1px solid var(--s8-border)",
+              }}
+            >
+              Explain simpler (Hinglish)
+            </button>
+            <button
+              type="button"
+              onClick={() => selectLanguage("Hindi")}
+              className="tap-btn rounded-xl px-2.5 py-1.5 text-xs font-semibold"
+              style={{
+                backgroundColor: "var(--s8-sage-soft)",
+                color: "var(--s8-sage)",
+                border: "1px solid var(--s8-sage-border)",
+              }}
+            >
+              Hindi analogy
+            </button>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="h-11 w-full rounded-xl bg-slate-700 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
+            className="tap-btn h-11 w-full rounded-2xl text-xs font-bold"
+            style={{
+              backgroundColor: "var(--s8-primary)",
+              color: "var(--s8-primary-fg)",
+            }}
           >
             Got it, thanks
           </button>

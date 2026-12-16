@@ -35,6 +35,186 @@ export default function SubjectsPage() {
 
   return (
     <div className="mx-auto max-w-[1400px]">
+      {/* Theme 08 Mobile View */}
+      <div className="space-y-3.5 md:hidden">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h1 className="text-lg font-extrabold tracking-tight" style={{ color: "var(--s8-text)" }}>
+              Subjects &amp; Topics
+            </h1>
+            <p className="text-[11px]" style={{ color: "var(--s8-muted)" }}>
+              {subjects.length} subjects uploaded
+            </p>
+          </div>
+          <Link
+            href="/admin/upload-pdf"
+            className="tap-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold"
+            style={{
+              backgroundColor: "var(--s8-primary)",
+              color: "var(--s8-primary-fg)",
+            }}
+          >
+            <UploadCloud className="h-3.5 w-3.5" />
+            + New
+          </Link>
+        </div>
+
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
+            style={{ color: "var(--s8-muted)" }}
+          />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search subjects"
+            className="w-full rounded-xl py-2.5 pl-9 pr-3 text-sm focus:outline-none"
+            style={{
+              backgroundColor: "var(--s8-surface)",
+              border: "1px solid var(--s8-border)",
+              color: "var(--s8-text)",
+            }}
+          />
+        </div>
+
+        {error && (
+          <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-500">
+            {error}
+          </div>
+        )}
+
+        {loading && (
+          <div className="space-y-2.5">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-24 animate-pulse rounded-2xl"
+                style={{ backgroundColor: "var(--s8-elevated)" }}
+              />
+            ))}
+          </div>
+        )}
+
+        {!loading && !error && filtered.length === 0 && (
+          <p className="py-10 text-center text-xs" style={{ color: "var(--s8-muted)" }}>
+            No subjects found.
+          </p>
+        )}
+
+        <div className="space-y-2.5">
+          {filtered.map((s) => {
+            const open = openName === s.name;
+            return (
+              <div
+                key={s.name}
+                className="overflow-hidden rounded-2xl"
+                style={{
+                  backgroundColor: "var(--s8-surface)",
+                  border: "1px solid var(--s8-border)",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setOpenName(open ? null : s.name)}
+                  aria-expanded={open}
+                  className="flex w-full items-center justify-between gap-2 p-4 text-left"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-extrabold" style={{ color: "var(--s8-text)" }}>
+                      {s.displayName}
+                    </p>
+                    <p className="mt-0.5 text-[11px]" style={{ color: "var(--s8-muted)" }}>
+                      Tap to inspect syllabus topics
+                    </p>
+                  </div>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <span
+                      className="rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+                      style={{
+                        backgroundColor: "var(--s8-sage-soft)",
+                        color: "var(--s8-sage)",
+                      }}
+                    >
+                      {s.topics.length} {s.topics.length === 1 ? "Topic" : "Topics"}
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 transition ${open ? "rotate-180" : ""}`}
+                      style={{ color: "var(--s8-muted)" }}
+                    />
+                  </span>
+                </button>
+
+                {!open && s.details.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 px-4 pb-3.5">
+                    {s.details.slice(0, 4).map((d) => (
+                      <span
+                        key={d.id + d.name}
+                        className="rounded-lg px-2 py-0.5 text-[10px] font-medium"
+                        style={{
+                          backgroundColor: "var(--s8-elevated)",
+                          color: "var(--s8-muted)",
+                        }}
+                      >
+                        {d.displayName}
+                      </span>
+                    ))}
+                    {s.details.length > 4 && (
+                      <span
+                        className="rounded-lg px-2 py-0.5 text-[10px] font-bold"
+                        style={{
+                          backgroundColor: "var(--s8-sage-soft)",
+                          color: "var(--s8-sage)",
+                        }}
+                      >
+                        +{s.details.length - 4} more
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {open && (
+                  <div
+                    className="space-y-2 p-3.5"
+                    style={{
+                      borderTop: "1px solid var(--s8-border)",
+                      backgroundColor: "var(--s8-elevated)",
+                    }}
+                  >
+                    {s.details.length === 0 ? (
+                      <p className="text-xs" style={{ color: "var(--s8-muted)" }}>
+                        No topics found.
+                      </p>
+                    ) : (
+                      s.details.map((d) => (
+                        <div
+                          key={d.id + d.name}
+                          className="rounded-xl p-3"
+                          style={{
+                            backgroundColor: "var(--s8-surface)",
+                            border: "1px solid var(--s8-border)",
+                          }}
+                        >
+                          <p className="text-xs font-bold" style={{ color: "var(--s8-text)" }}>
+                            {d.displayName}
+                          </p>
+                          {d.displaySummary && (
+                            <p className="mt-1 text-[11px] leading-relaxed" style={{ color: "var(--s8-muted)" }}>
+                              {d.displaySummary}
+                            </p>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Desktop View */}
+      <div className="hidden md:block">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-neutral-900">Subjects</h1>
@@ -123,6 +303,7 @@ export default function SubjectsPage() {
             </div>
           );
         })}
+      </div>
       </div>
     </div>
   );

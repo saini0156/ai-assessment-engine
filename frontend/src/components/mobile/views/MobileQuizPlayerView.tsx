@@ -273,46 +273,81 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
 
   return (
     <div className="flex flex-1 flex-col">
-      <header className="sticky top-0 z-20 border-b border-slate-900/[0.08] bg-white/95 backdrop-blur-md">
+      <header
+        className="sticky top-0 z-20 backdrop-blur-md"
+        style={{
+          backgroundColor: "var(--s8-surface)",
+          borderBottom: "1px solid var(--s8-border)",
+        }}
+      >
         <div className="flex h-14 items-center justify-between gap-2 px-4">
           <button
             type="button"
             onClick={() => setShowPalette(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-900/10 bg-[#f7f8fa] px-3 py-1.5 text-xs font-semibold tabular-nums text-slate-800"
+            className="tap-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold tabular-nums"
+            style={{
+              backgroundColor: "var(--s8-elevated)",
+              color: "var(--s8-text)",
+              border: "1px solid var(--s8-border)",
+            }}
           >
-            <LayoutGrid className="h-3.5 w-3.5 text-slate-700" strokeWidth={1.6} />
-            Question {currentIndex + 1} of {total}
+            <LayoutGrid className="h-3.5 w-3.5" style={{ color: "var(--s8-sage)" }} strokeWidth={1.8} />
+            {currentIndex + 1}/{total}
           </button>
 
           <div
             role="timer"
             aria-label="Time remaining"
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1 font-mono text-xs font-semibold tabular-nums ${
+            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1 font-mono text-xs font-bold tabular-nums"
+            style={
               timeLeft < 60
-                ? "border-rose-200 bg-rose-50 text-rose-700"
-                : "border-slate-900/10 bg-[#f7f8fa] text-slate-700"
-            }`}
+                ? {
+                    backgroundColor: "var(--s8-danger-soft)",
+                    color: "var(--s8-danger)",
+                  }
+                : {
+                    backgroundColor: "var(--s8-elevated)",
+                    color: "var(--s8-text)",
+                    border: "1px solid var(--s8-border)",
+                  }
+            }
           >
-            <Timer className="h-3.5 w-3.5 text-slate-500" strokeWidth={1.6} />
+            <Timer className="h-3.5 w-3.5" strokeWidth={1.7} />
             {formatTime(timeLeft)}
           </div>
         </div>
 
-        <div className="h-1 w-full bg-slate-100">
-          <div
-            className="h-full bg-slate-700 transition-[width] duration-300"
-            style={{ width: `${((currentIndex + 1) / total) * 100}%` }}
-          />
+        {/* Segmented Progress Bar (Theme 08) */}
+        <div className="flex gap-1 px-4 pb-2.5">
+          {Array.from({ length: Math.min(12, total) }).map((_, i) => {
+            const stepIndex = Math.floor(((currentIndex + 1) / total) * Math.min(12, total));
+            const filled = i < Math.max(1, stepIndex);
+            return (
+              <div
+                key={i}
+                className="h-1.5 flex-1 rounded-full transition-all"
+                style={{
+                  backgroundColor: filled ? "var(--s8-sage)" : "var(--s8-border)",
+                }}
+              />
+            );
+          })}
         </div>
       </header>
 
       <div className="flex flex-1 flex-col justify-between gap-4 px-4 pb-5 pt-4">
         <div className="space-y-4">
-          <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-4">
-            <p className="mb-1 text-[11px] font-medium text-slate-500">
+          <div
+            className="anim-enter rounded-[22px] p-4"
+            style={{
+              backgroundColor: "var(--s8-surface)",
+              border: "1px solid var(--s8-border)",
+            }}
+          >
+            <p className="mb-1.5 text-xs font-semibold" style={{ color: "var(--s8-sage)" }}>
               {quizData.topic}
             </p>
-            <h2 className="text-[15px] font-semibold leading-relaxed text-slate-900">
+            <h2 className="text-[15px] font-bold leading-relaxed">
               <MathText text={currentQ.question} />
             </h2>
           </div>
@@ -326,26 +361,41 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
                   type="button"
                   onClick={() => setAnswer(currentQ.id, key)}
                   aria-pressed={selected}
-                  className={`flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors active:scale-[0.99] ${
+                  className="tap-btn flex min-h-[52px] w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition-colors"
+                  style={
                     selected
-                      ? "border-slate-700 bg-slate-100/70"
-                      : "border-slate-900/[0.08] bg-white hover:border-slate-900/15"
-                  }`}
+                      ? {
+                          backgroundColor: "var(--s8-sage-soft)",
+                          border: "1.5px solid var(--s8-sage)",
+                        }
+                      : {
+                          backgroundColor: "var(--s8-surface)",
+                          border: "1px solid var(--s8-border)",
+                        }
+                  }
                 >
                   <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-semibold ${
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-xs font-bold"
+                    style={
                       selected
-                        ? "bg-slate-700 text-white"
-                        : "bg-slate-100 text-slate-700"
-                    }`}
+                        ? {
+                            backgroundColor: "var(--s8-primary)",
+                            color: "var(--s8-primary-fg)",
+                          }
+                        : {
+                            backgroundColor: "var(--s8-elevated)",
+                            color: "var(--s8-text)",
+                            border: "1px solid var(--s8-border)",
+                          }
+                    }
                   >
-                    {key}
+                    {selected ? "✓" : key}
                   </span>
-                  <span className="flex-1 text-sm font-normal text-slate-900">
+                  <span className="flex-1 text-sm font-medium">
                     <MathText text={label} />
                   </span>
                   {selected && (
-                    <Check className="h-4 w-4 shrink-0 text-slate-700" strokeWidth={2} />
+                    <Check className="h-4 w-4 shrink-0" style={{ color: "var(--s8-sage)" }} strokeWidth={2.2} />
                   )}
                 </button>
               );
@@ -426,15 +476,20 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
           )}
         </div>
 
-        <div className="space-y-2.5 border-t border-slate-900/[0.08] pt-3">
+        <div className="space-y-2.5 pt-3" style={{ borderTop: "1px solid var(--s8-border)" }}>
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
               disabled={currentIndex === 0}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-900/10 bg-white text-sm font-medium text-slate-700 disabled:opacity-40"
+              className="tap-btn flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl text-xs font-semibold disabled:opacity-40"
+              style={{
+                backgroundColor: "var(--s8-surface)",
+                color: "var(--s8-text)",
+                border: "1px solid var(--s8-border)",
+              }}
             >
-              <ArrowLeft className="h-4 w-4" strokeWidth={1.6} />
+              <ArrowLeft className="h-4 w-4" strokeWidth={1.8} />
               Previous
             </button>
 
@@ -444,17 +499,21 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
                 if (currentIndex < total - 1) setCurrentIndex((i) => i + 1);
                 else setShowConfirmModal(true);
               }}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-xl bg-slate-700 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
+              className="tap-btn flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl text-xs font-bold"
+              style={{
+                backgroundColor: "var(--s8-primary)",
+                color: "var(--s8-primary-fg)",
+              }}
             >
               {currentIndex < total - 1 ? (
                 <>
                   Next
-                  <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.85} />
                 </>
               ) : (
                 <>
-                  <CheckCircle className="h-4 w-4" strokeWidth={1.6} />
-                  Finish
+                  <CheckCircle className="h-4 w-4" strokeWidth={1.8} />
+                  Finish Quiz
                 </>
               )}
             </button>
@@ -464,7 +523,12 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
             type="button"
             onClick={() => setShowConfirmModal(true)}
             disabled={submitting}
-            className="flex h-11 w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold tabular-nums text-slate-700 transition-colors active:scale-[0.99]"
+            className="tap-btn flex h-11 w-full items-center justify-center rounded-2xl text-xs font-bold tabular-nums"
+            style={{
+              backgroundColor: "var(--s8-sage-soft)",
+              color: "var(--s8-sage)",
+              border: "1px solid var(--s8-sage-border)",
+            }}
           >
             Submit quiz ({answeredCount}/{total})
           </button>

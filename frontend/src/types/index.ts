@@ -101,6 +101,16 @@ export interface TopicMasteryItem {
   accuracy_pct: number;
 }
 
+export interface BackendLearnerBadgeItem {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  unlocked: boolean;
+  progress_current: number;
+  progress_target: number;
+}
+
 export interface QuizInsightsResponse {
   current_streak_days: number;
   longest_streak_days: number;
@@ -110,6 +120,9 @@ export interface QuizInsightsResponse {
   total_questions_answered: number;
   overall_accuracy_pct: number;
   mistake_bank_count: number;
+  unlocked_badges_count?: number;
+  total_badges_count?: number;
+  badges?: BackendLearnerBadgeItem[];
   weak_topics: TopicMasteryItem[];
   strong_topics: TopicMasteryItem[];
 }
@@ -345,4 +358,64 @@ export interface TopicLeaderboardResponse {
   total_participants: number;
   entries: TopicLeaderboardEntry[];
   me: TopicLeaderboardEntry | null;
+}
+
+// 8. Audio Podcast Studio
+export interface PodcastDialogueLine {
+  speaker: string;
+  text: string;
+  voice_hint: string;
+}
+
+export interface PodcastGenerateRequest {
+  document_id?: string | null;
+  subject?: string | null;
+  topic?: string | null;
+  language?: string;
+  focus_prompt?: string | null;
+  regenerate?: boolean;
+}
+
+export interface PodcastEpisodeResponse {
+  id: string;
+  title: string;
+  subject: string;
+  topic?: string | null;
+  document_id?: string | null;
+  is_private: boolean;
+  language: string;
+  status: string;
+  summary: string;
+  key_takeaways: string[];
+  dialogue: PodcastDialogueLine[];
+  audio_url?: string | null;
+  audio_available: boolean;
+  tts_fallback: "mp3_stream" | "browser_speech" | string;
+  audio_duration_seconds: number;
+  cached: boolean;
+  created_at?: string | null;
+}
+
+export interface PodcastEpisodeListItem {
+  id: string;
+  title: string;
+  subject: string;
+  topic?: string | null;
+  document_id?: string | null;
+  is_private: boolean;
+  source_type?: "admin" | "student_private" | string;
+  language: string;
+  status: string;
+  summary: string;
+  audio_available: boolean;
+  audio_duration_seconds: number;
+  created_at?: string | null;
+}
+
+export interface PodcastLibraryResponse {
+  admin_podcasts: PodcastEpisodeListItem[];
+  my_private_podcast: PodcastEpisodeListItem | null;
+  private_podcast_limit: number;
+  private_podcasts_used: number;
+  can_create_private_podcast: boolean;
 }

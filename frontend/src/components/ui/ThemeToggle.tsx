@@ -29,7 +29,7 @@ export function ThemeToggle({
   variant = "icon",
   transparent = false,
 }: {
-  variant?: "icon" | "row" | "compact";
+  variant?: "icon" | "row" | "compact" | "s8";
   transparent?: boolean;
 }) {
   const [dark, setDark] = useState(false);
@@ -98,6 +98,29 @@ export function ThemeToggle({
             />
           </span>
         </span>
+      </button>
+    );
+  }
+
+  if (variant === "s8") {
+    return (
+      <button
+        type="button"
+        onClick={() => setMode(!dark)}
+        aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+        title={dark ? "Switch to light mode" : "Switch to dark mode"}
+        className="tap-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+        style={{
+          backgroundColor: "var(--s8-elevated)",
+          color: "var(--s8-text)",
+          border: "1px solid var(--s8-border)",
+        }}
+      >
+        {dark ? (
+          <Sun className="h-3.5 w-3.5" strokeWidth={2} style={{ color: "var(--s8-warn)" }} />
+        ) : (
+          <Moon className="h-3.5 w-3.5" strokeWidth={2} style={{ color: "var(--s8-primary)" }} />
+        )}
       </button>
     );
   }

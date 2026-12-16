@@ -264,3 +264,134 @@ html.dark :is(.hover\:bg-red-50, .hover\:bg-rose-50):not([class*="dark:hover:bg-
     height: 0;
   }
 }
+
+/* =========================================================================
+   Theme 08: Sage & Charcoal Tokens & Tactile Animations (Mobile & Admin)
+   ========================================================================= */
+:root {
+  --s8-bg: #F7F8F6;
+  --s8-surface: #FFFFFF;
+  --s8-elevated: #EDF1EE;
+  --s8-border: #E1E5DF;
+  --s8-text: #1A2320;
+  --s8-muted: #5C6B64;
+  --s8-primary: #2F3E46;
+  --s8-primary-fg: #FFFFFF;
+  --s8-sage: #52796F;
+  --s8-sage-soft: rgba(82, 121, 111, 0.12);
+  --s8-sage-border: rgba(82, 121, 111, 0.28);
+  --s8-ok: #16A34A;
+  --s8-ok-soft: rgba(22, 163, 74, 0.12);
+  --s8-warn: #D97706;
+  --s8-warn-soft: rgba(217, 119, 6, 0.12);
+  --s8-danger: #DC2626;
+  --s8-danger-soft: rgba(220, 38, 38, 0.10);
+  --s8-dock: rgba(255, 255, 255, 0.94);
+}
+
+html.dark {
+  --s8-bg: #090D16;
+  --s8-surface: #111827;
+  --s8-elevated: #1A2234;
+  --s8-border: #25324B;
+  --s8-text: #F8FAFC;
+  --s8-muted: #94A3B8;
+  --s8-primary: #34D399;
+  --s8-primary-fg: #032219;
+  --s8-sage: #5EEAD4;
+  --s8-sage-soft: rgba(94, 234, 212, 0.12);
+  --s8-sage-border: rgba(94, 234, 212, 0.28);
+  --s8-ok: #4ADE80;
+  --s8-ok-soft: rgba(74, 222, 128, 0.16);
+  --s8-warn: #FBBF24;
+  --s8-warn-soft: rgba(251, 191, 36, 0.16);
+  --s8-danger: #F87171;
+  --s8-danger-soft: rgba(248, 113, 113, 0.16);
+  --s8-dock: rgba(17, 24, 39, 0.94);
+}
+
+.tap-btn {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease, box-shadow 180ms ease;
+}
+.tap-btn:active {
+  transform: scale(0.96);
+}
+
+@keyframes s8FadeUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.anim-enter { animation: s8FadeUp 340ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.d-1 { animation-delay: 45ms; }
+.d-2 { animation-delay: 95ms; }
+.d-3 { animation-delay: 145ms; }
+
+@keyframes s8FloatSoft {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+.float-art { animation: s8FloatSoft 4.2s ease-in-out infinite; }
+
+@keyframes s8SpinOrbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.orbit-spin { transform-origin: center; animation: s8SpinOrbit 18s linear infinite; }
+
+@keyframes s8PulseBar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+.eq-anim { transform-origin: bottom; animation: s8PulseBar 0.95s ease-in-out infinite; }
+
+@keyframes s8BadgeShimmer {
+  0% { transform: translateX(-140%) rotate(22deg); }
+  45%, 100% { transform: translateX(220%) rotate(22deg); }
+}
+.shimmer-wrap { position: relative; overflow: hidden; }
+.shimmer-wrap::after {
+  content: "";
+  position: absolute;
+  inset: -40% auto -40% 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+  animation: s8BadgeShimmer 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes s8GlowPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(82, 121, 111, 0.35); }
+  50% { box-shadow: 0 0 0 6px rgba(82, 121, 111, 0); }
+}
+.pulse-ring { animation: s8GlowPulse 2.4s ease-in-out infinite; }
+
+@keyframes s8HandTap {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50% { transform: translateY(-7px) scale(1.08); }
+}
+.hand-bounce { animation: s8HandTap 1.15s ease-in-out infinite; }
+
+@keyframes s8CoachPop {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.coach-in { animation: s8CoachPop 300ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@keyframes s8DockHalo {
+  0%, 100% { box-shadow: 0 0 0 2px var(--s8-sage), 0 0 0 6px rgba(82, 121, 111, 0.25); }
+  50% { box-shadow: 0 0 0 2px var(--s8-sage), 0 0 0 11px rgba(82, 121, 111, 0); }
+}
+.dock-spotlight { animation: s8DockHalo 1.5s ease-in-out infinite; position: relative; z-index: 30; }
+
+@keyframes s8ConfettiPop {
+  0% { transform: scale(0.75) translateY(8px); opacity: 0; }
+  60% { transform: scale(1.06) translateY(-2px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+.pop-in { animation: s8ConfettiPop 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-enter, .float-art, .orbit-spin, .shimmer-wrap::after, .pulse-ring, .hand-bounce, .coach-in, .dock-spotlight, .pop-in {
+    animation: none !important;
+  }
+}

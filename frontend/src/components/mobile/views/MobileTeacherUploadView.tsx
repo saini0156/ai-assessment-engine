@@ -11,26 +11,22 @@ import {
   Download,
   FileText,
   HardDrive,
-  LayoutDashboard,
+  Headphones,
   Library,
   Loader2,
-  MessageSquare,
   RefreshCw,
   ShieldAlert,
   Trash2,
   UploadCloud,
-  Users,
   X,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import { getSession, saveSession } from "@/lib/session";
 import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
-import { ThemeToggle } from "@/components/ui/ThemeToggle";
-import {
-  EmbeddedTopBanner,
-  MobileBottomNav,
-} from "@/components/mobile/MobileShell";
+import { AudioPodcastPlayer } from "@/components/notes/AudioPodcastPlayer";
 import type {
+  PodcastEpisodeListItem,
+  PodcastEpisodeResponse,
   SyllabusDocument,
   SyllabusStorageStats,
   SyllabusUploadResponse,
@@ -57,14 +53,6 @@ const formatDocDate = (iso?: string | null) => {
       });
 };
 
-const ADMIN_QUICK_LINKS = [
-  { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/admin/users", label: "Users", icon: Users },
-  { href: "/admin/upload-pdf", label: "Upload PDF", icon: UploadCloud },
-  { href: "/admin/subjects", label: "Subjects", icon: Library },
-  { href: "/admin/feedback", label: "Feedback", icon: MessageSquare },
-];
-
 export function MobileTeacherUploadView() {
   const router = useRouter();
   const [checking, setChecking] = useState(true);
@@ -77,8 +65,11 @@ export function MobileTeacherUploadView() {
   const [result, setResult] = useState<SyllabusUploadResponse | null>(null);
 
   // Admin PDF Manager & Uploaded Subjects parity with Desktop
-  const [panelTab, setPanelTab] = useState<"documents" | "subjects">("documents");
+  const [panelTab, setPanelTab] = useState<"documents" | "subjects" | "podcasts">("documents");
   const [docVisibilityFilter, setDocVisibilityFilter] = useState<"all" | "public" | "private">("all");
+  const [adminPodcasts, setAdminPodcasts] = useState<PodcastEpisodeListItem[]>([]);
+  const [loadingPodcasts, setLoadingPodcasts] = useState(false);
+  const [activeAdminEpisode, setActiveAdminEpisode] = useState<PodcastEpisodeResponse | null>(null);
   const [subjects, setSubjects] = useState<SubjectEntry[]>([]);
   const [loadingSubjects, setLoadingSubjects] = useState(false);
   const [subjectsError, setSubjectsError] = useState<string | null>(null);
@@ -90,8 +81,27 @@ export function MobileTeacherUploadView() {
   const [docSubjectFilter, setDocSubjectFilter] = useState("");
   const [storageStats, setStorageStats] = useState<SyllabusStorageStats | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [podcastingId, setPodcastingId] = useState<string | null>(null);
+  const [podcastNotice, setPodcastNotice] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SyllabusDocument | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const loadAdminPodcasts = useCallback(async () => {
+    setLoadingPodcasts(true);
+    try {
+      const eps = await apiClient.listPodcastEpisodes({ scope: "admin" });
+      setAdminPodcasts(Array.isArray(eps) ? eps : []);
+    } catch {
+      try {
+        const lib = await apiClient.getPodcastLibrary();
+        setAdminPodcasts(lib.admin_podcasts ?? []);
+      } catch {
+        setAdminPodcasts([]);
+      }
+    } finally {
+      setLoadingPodcasts(false);
+    }
+  }, []);
 
   const loadStorageStats = useCallback(async () => {
     try {
@@ -174,7 +184,8 @@ export function MobileTeacherUploadView() {
     if (!allowed) return;
     loadStorageStats();
     loadSubjects();
-  }, [allowed, loadStorageStats, loadSubjects]);
+    loadAdminPodcasts();
+  }, [allowed, loadStorageStats, loadSubjects, loadAdminPodcasts]);
 
   useEffect(() => {
     if (!allowed) return;
@@ -230,6 +241,25 @@ export function MobileTeacherUploadView() {
     }
   };
 
+  const handleGenerateAdminPodcast = async (doc: SyllabusDocument) => {
+    setPodcastingId(doc.id);
+    setDocsError(null);
+    setPodcastNotice(null);
+    try {
+      const ep = await apiClient.generatePodcast({
+        document_id: doc.id,
+        language: "Hinglish",
+      });
+      setPodcastNotice(`Official podcast ready: "${ep.title}"`);
+      setActiveAdminEpisode(ep);
+      await loadAdminPodcasts();
+    } catch (err: any) {
+      setDocsError(err?.message || "Failed to generate official podcast.");
+    } finally {
+      setPodcastingId(null);
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     setDeletingId(deleteTarget.id);
@@ -259,41 +289,7 @@ export function MobileTeacherUploadView() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <EmbeddedTopBanner
-        backHref="/admin"
-        badge="Admin · Syllabus studio"
-        title="Upload course syllabus"
-        subtitle="Extract topics, browse subjects & manage PDFs"
-        heightClass="h-40"
-        rightSlot={<ThemeToggle variant="compact" />}
-      />
-
-      <div className="relative z-10 -mt-4 flex-1 space-y-3.5 px-4 pb-6">
-        {allowed && (
-          <nav
-            aria-label="Admin sections"
-            className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {ADMIN_QUICK_LINKS.map((item) => {
-              const active = item.href === "/admin/upload-pdf";
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
-                    active
-                      ? "border-slate-700 bg-slate-700 text-white"
-                      : "border-slate-900/10 bg-white text-slate-700"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" strokeWidth={1.7} />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-        )}
+      <div className="flex-1 space-y-4">
 
         {checking ? (
           <div className="flex flex-col items-center justify-center py-16 text-slate-500">
@@ -329,12 +325,24 @@ export function MobileTeacherUploadView() {
           <>
             <form
               onSubmit={handleUpload}
-              className="space-y-3.5 rounded-2xl border border-white/80 bg-white/85 p-4 shadow-[0_8px_28px_rgba(15,23,42,0.06)] backdrop-blur-xl"
+              className="anim-enter space-y-3.5 rounded-[22px] p-4"
+              style={{
+                backgroundColor: "var(--s8-surface)",
+                border: "1px solid var(--s8-border)",
+              }}
             >
+              <div>
+                <h2 className="text-sm font-bold">Upload Syllabus PDF</h2>
+                <p className="text-xs" style={{ color: "var(--s8-muted)" }}>
+                  Stored safely in Supabase Storage
+                </p>
+              </div>
+
               <div>
                 <label
                   htmlFor="m-upload-subject"
-                  className="block text-xs font-semibold text-slate-700"
+                  className="block text-xs font-semibold"
+                  style={{ color: "var(--s8-muted)" }}
                 >
                   Subject name
                 </label>
@@ -344,23 +352,46 @@ export function MobileTeacherUploadView() {
                   required
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
-                  placeholder="Computer Science"
-                  className="mt-1.5 h-11 w-full rounded-xl border border-slate-900/10 bg-[#f7f8fa] px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:bg-white focus:outline-none"
+                  placeholder="General Astrology"
+                  className="mt-1.5 h-11 w-full rounded-xl px-3.5 text-sm focus:outline-none"
+                  style={{
+                    backgroundColor: "var(--s8-elevated)",
+                    border: "1px solid var(--s8-border)",
+                    color: "var(--s8-text)",
+                  }}
                 />
               </div>
 
-              <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-[#f7f8fa] p-6 text-center transition-colors hover:border-slate-700">
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-slate-700 shadow-sm">
-                  <UploadCloud className="h-5 w-5" strokeWidth={1.6} />
+              <label
+                className="flex cursor-pointer flex-col items-center justify-center rounded-2xl p-5 text-center"
+                style={{
+                  backgroundColor: "var(--s8-elevated)",
+                  border: "1.5px dashed var(--s8-sage)",
+                }}
+              >
+                <span
+                  className="flex h-10 w-10 items-center justify-center rounded-xl"
+                  style={{
+                    backgroundColor: "var(--s8-sage-soft)",
+                    color: "var(--s8-sage)",
+                    border: "1px solid var(--s8-sage-border)",
+                  }}
+                >
+                  <UploadCloud className="h-5 w-5" strokeWidth={1.75} />
                 </span>
-                <p className="mt-2.5 text-sm font-semibold text-slate-900">
-                  {file ? file.name : "Select syllabus PDF or TXT"}
+                <p className="mt-2 text-xs font-bold">
+                  {file ? file.name : "Tap to Choose PDF or TXT"}
                 </p>
-                <p className="mt-1 text-[11px] tabular-nums text-slate-500">
-                  {file
-                    ? formatDocSize(file.size)
-                    : "Supports .pdf and .txt · Max 10 MB, max 150 pages"}
-                </p>
+                <span
+                  className="mt-1.5 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                  style={{
+                    backgroundColor: "var(--s8-sage-soft)",
+                    color: "var(--s8-sage)",
+                    border: "1px solid var(--s8-sage-border)",
+                  }}
+                >
+                  {file ? formatDocSize(file.size) : "Max 10 MB, max 150 pages"}
+                </span>
                 <input
                   type="file"
                   accept=".pdf,.txt"
@@ -394,7 +425,11 @@ export function MobileTeacherUploadView() {
               <button
                 type="submit"
                 disabled={uploading || !subject.trim() || !file}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-700 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                className="tap-btn flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl text-xs font-bold disabled:opacity-50"
+                style={{
+                  backgroundColor: "var(--s8-primary)",
+                  color: "var(--s8-primary-fg)",
+                }}
               >
                 {uploading ? (
                   <>
@@ -403,8 +438,8 @@ export function MobileTeacherUploadView() {
                   </>
                 ) : (
                   <>
-                    <UploadCloud className="h-4 w-4" strokeWidth={1.6} />
-                    Upload &amp; extract topics
+                    <UploadCloud className="h-4 w-4" strokeWidth={1.75} />
+                    Upload &amp; Extract Topics →
                   </>
                 )}
               </button>
@@ -468,24 +503,38 @@ export function MobileTeacherUploadView() {
               </section>
             )}
 
-            {/* Admin PDF Manager & Uploaded Subjects (parity with Desktop) */}
-            <section className="space-y-3 rounded-2xl border border-slate-900/[0.08] bg-white p-4 shadow-sm">
+            {/* Admin PDF Manager & Uploaded Subjects */}
+            <section
+              className="anim-enter d-1 space-y-3 rounded-[22px] p-4"
+              style={{
+                backgroundColor: "var(--s8-surface)",
+                border: "1px solid var(--s8-border)",
+              }}
+            >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
                     {panelTab === "documents" ? (
                       <Database className="h-4 w-4" strokeWidth={1.7} />
+                    ) : panelTab === "podcasts" ? (
+                      <Headphones className="h-4 w-4" strokeWidth={1.7} />
                     ) : (
                       <Library className="h-4 w-4" strokeWidth={1.7} />
                     )}
                   </span>
                   <div>
                     <h2 className="text-sm font-semibold text-slate-900">
-                      {panelTab === "documents" ? "PDF Manager" : "Uploaded Subjects"}
+                      {panelTab === "documents"
+                        ? "PDF Manager"
+                        : panelTab === "podcasts"
+                        ? "Official Podcasts"
+                        : "Uploaded Subjects"}
                     </h2>
                     <p className="text-[11px] text-slate-500">
                       {panelTab === "documents"
                         ? "Stored files & storage usage"
+                        : panelTab === "podcasts"
+                        ? `${adminPodcasts.length} official curriculum podcasts`
                         : `${subjects.length} ${subjects.length === 1 ? "subject" : "subjects"} extracted`}
                     </p>
                   </div>
@@ -496,17 +545,31 @@ export function MobileTeacherUploadView() {
                     loadStorageStats();
                     if (panelTab === "documents") {
                       loadDocuments(docSubjectFilter);
+                    } else if (panelTab === "podcasts") {
+                      loadAdminPodcasts();
                     } else {
                       loadSubjects();
                     }
                   }}
-                  disabled={panelTab === "documents" ? loadingDocs : loadingSubjects}
-                  aria-label={panelTab === "documents" ? "Refresh PDFs" : "Refresh subjects"}
+                  disabled={
+                    panelTab === "documents"
+                      ? loadingDocs
+                      : panelTab === "podcasts"
+                      ? loadingPodcasts
+                      : loadingSubjects
+                  }
+                  aria-label="Refresh"
                   className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-[#f7f8fa] text-slate-700 disabled:opacity-50"
                 >
                   <RefreshCw
                     className={`h-4 w-4 ${
-                      (panelTab === "documents" ? loadingDocs : loadingSubjects)
+                      (
+                        panelTab === "documents"
+                          ? loadingDocs
+                          : panelTab === "podcasts"
+                          ? loadingPodcasts
+                          : loadingSubjects
+                      )
                         ? "animate-spin"
                         : ""
                     }`}
@@ -514,28 +577,48 @@ export function MobileTeacherUploadView() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 rounded-xl border border-slate-900/10 bg-[#f7f8fa] p-1 text-xs font-semibold">
+              <div
+                className="grid grid-cols-3 rounded-2xl p-1 text-[11px] font-semibold"
+                style={{
+                  backgroundColor: "var(--s8-elevated)",
+                  border: "1px solid var(--s8-border)",
+                }}
+              >
                 <button
                   type="button"
                   onClick={() => setPanelTab("documents")}
-                  className={`min-h-[38px] rounded-lg transition-colors ${
+                  className="tap-btn min-h-[38px] rounded-xl transition-colors"
+                  style={
                     panelTab === "documents"
-                      ? "bg-slate-700 text-white shadow-sm"
-                      : "text-slate-600"
-                  }`}
+                      ? { backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }
+                      : { color: "var(--s8-muted)" }
+                  }
                 >
                   PDFs ({storageStats?.total_documents ?? documents.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setPanelTab("subjects")}
-                  className={`min-h-[38px] rounded-lg transition-colors ${
+                  className="tap-btn min-h-[38px] rounded-xl transition-colors"
+                  style={
                     panelTab === "subjects"
-                      ? "bg-slate-700 text-white shadow-sm"
-                      : "text-slate-600"
-                  }`}
+                      ? { backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }
+                      : { color: "var(--s8-muted)" }
+                  }
                 >
                   Subjects ({subjects.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPanelTab("podcasts")}
+                  className="tap-btn min-h-[38px] rounded-xl transition-colors"
+                  style={
+                    panelTab === "podcasts"
+                      ? { backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }
+                      : { color: "var(--s8-muted)" }
+                  }
+                >
+                  Podcasts ({adminPodcasts.length})
                 </button>
               </div>
 
@@ -566,7 +649,13 @@ export function MobileTeacherUploadView() {
               )}
 
               <div className="space-y-2">
-                <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 text-[11px] font-semibold">
+                <div
+                  className="grid grid-cols-3 rounded-2xl p-1 text-[11px] font-semibold"
+                  style={{
+                    backgroundColor: "var(--s8-elevated)",
+                    border: "1px solid var(--s8-border)",
+                  }}
+                >
                   {(
                     [
                       { id: "all", label: `All (${documents.length})` },
@@ -584,11 +673,12 @@ export function MobileTeacherUploadView() {
                       key={f.id}
                       type="button"
                       onClick={() => setDocVisibilityFilter(f.id)}
-                      className={`min-h-[34px] rounded-lg transition-colors ${
+                      className="min-h-[34px] rounded-xl transition-colors"
+                      style={
                         docVisibilityFilter === f.id
-                          ? "bg-slate-900 text-white"
-                          : "text-slate-600"
-                      }`}
+                          ? { backgroundColor: "var(--s8-primary)", color: "var(--s8-primary-fg)" }
+                          : { color: "var(--s8-muted)" }
+                      }
                     >
                       {f.label}
                     </button>
@@ -613,6 +703,19 @@ export function MobileTeacherUploadView() {
               {docsError && (
                 <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
                   {docsError}
+                </p>
+              )}
+
+              {podcastNotice && (
+                <p
+                  className="rounded-xl px-3 py-2 text-xs font-semibold"
+                  style={{
+                    backgroundColor: "var(--s8-sage-soft)",
+                    color: "var(--s8-sage)",
+                    border: "1px solid var(--s8-sage-border)",
+                  }}
+                >
+                  🎧 {podcastNotice}
                 </p>
               )}
 
@@ -655,63 +758,108 @@ export function MobileTeacherUploadView() {
                     return (
                       <li
                         key={doc.id}
-                        className="rounded-xl border border-slate-900/[0.08] bg-[#f7f8fa] p-3"
+                        className="space-y-2.5 rounded-2xl p-3"
+                        style={{
+                          backgroundColor: "var(--s8-elevated)",
+                          border: "1px solid var(--s8-border)",
+                        }}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-xs font-semibold text-slate-900">
-                              {doc.filename}
-                            </p>
-                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
-                              <span className="rounded bg-white px-1.5 py-0.5 font-medium text-slate-700">
-                                {doc.subject}
-                              </span>
-                              <span
-                                className={`rounded px-1.5 py-0.5 font-semibold ${
-                                  doc.is_private
-                                    ? "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
-                                    : "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                                }`}
-                              >
-                                {doc.is_private ? "🔒 Private" : "Public"}
-                              </span>
-                              {typeof doc.file_size_bytes === "number" && doc.file_size_bytes > 0 && (
-                                <span>{formatDocSize(doc.file_size_bytes)}</span>
-                              )}
-                              {typeof doc.page_count === "number" && doc.page_count > 0 && (
-                                <span>{doc.page_count}p</span>
-                              )}
-                              {typeof doc.chunk_count === "number" && doc.chunk_count > 0 && (
-                                <span>{doc.chunk_count} chunks</span>
-                              )}
-                              {dateLabel && <span>{dateLabel}</span>}
-                            </div>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold">
+                            {doc.filename}
+                          </p>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]" style={{ color: "var(--s8-muted)" }}>
+                            <span
+                              className="rounded px-1.5 py-0.5 font-semibold"
+                              style={{
+                                backgroundColor: "var(--s8-surface)",
+                                color: "var(--s8-text)",
+                              }}
+                            >
+                              {doc.subject}
+                            </span>
+                            <span
+                              className="rounded px-1.5 py-0.5 font-semibold"
+                              style={
+                                doc.is_private
+                                  ? { backgroundColor: "var(--s8-warn-soft)", color: "var(--s8-warn)" }
+                                  : { backgroundColor: "var(--s8-sage-soft)", color: "var(--s8-sage)" }
+                              }
+                            >
+                              {doc.is_private ? "🔒 Private" : "Public"}
+                            </span>
+                            {typeof doc.file_size_bytes === "number" && doc.file_size_bytes > 0 && (
+                              <span>{formatDocSize(doc.file_size_bytes)}</span>
+                            )}
+                            {typeof doc.page_count === "number" && doc.page_count > 0 && (
+                              <span>{doc.page_count}p</span>
+                            )}
+                            {typeof doc.chunk_count === "number" && doc.chunk_count > 0 && (
+                              <span>{doc.chunk_count} chunks</span>
+                            )}
+                            {dateLabel && <span>{dateLabel}</span>}
                           </div>
+                        </div>
 
-                          <div className="flex shrink-0 items-center gap-1.5">
+                        <div
+                          className={`grid gap-2 text-xs ${
+                            doc.is_private ? "grid-cols-2" : "grid-cols-3"
+                          }`}
+                        >
+                          {!doc.is_private && (
                             <button
                               type="button"
-                              onClick={() => handleDownloadDocument(doc)}
-                              disabled={isDownloading || isDeleting}
-                              aria-label={`Download ${doc.filename}`}
-                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 disabled:opacity-50"
+                              onClick={() => handleGenerateAdminPodcast(doc)}
+                              disabled={podcastingId === doc.id || isDeleting}
+                              className="tap-btn flex min-h-[38px] items-center justify-center gap-1 rounded-xl font-semibold disabled:opacity-50"
+                              style={{
+                                backgroundColor: "var(--s8-primary)",
+                                color: "var(--s8-primary-fg)",
+                              }}
                             >
-                              {isDownloading ? (
+                              {podcastingId === doc.id ? (
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                               ) : (
-                                <Download className="h-3.5 w-3.5" />
+                                <>
+                                  <Headphones className="h-3.5 w-3.5" />
+                                  Podcast
+                                </>
                               )}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(doc)}
-                              disabled={isDownloading || isDeleting}
-                              aria-label={`Delete ${doc.filename}`}
-                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 disabled:opacity-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadDocument(doc)}
+                            disabled={isDownloading || isDeleting}
+                            className="tap-btn flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl font-semibold disabled:opacity-50"
+                            style={{
+                              backgroundColor: "var(--s8-sage-soft)",
+                              color: "var(--s8-sage)",
+                              border: "1px solid var(--s8-sage-border)",
+                            }}
+                          >
+                            {isDownloading ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <>
+                                <Download className="h-3.5 w-3.5" />
+                                Signed Link
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(doc)}
+                            disabled={isDownloading || isDeleting}
+                            className="tap-btn flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl font-semibold disabled:opacity-50"
+                            style={{
+                              backgroundColor: "var(--s8-danger-soft)",
+                              color: "var(--s8-danger)",
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete
+                          </button>
                         </div>
                       </li>
                     );
@@ -719,7 +867,7 @@ export function MobileTeacherUploadView() {
                 </ul>
               )}
                 </>
-              ) : (
+              ) : panelTab === "subjects" ? (
                 <>
                   {subjectsError && (
                     <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
@@ -799,6 +947,130 @@ export function MobileTeacherUploadView() {
                     </div>
                   )}
                 </>
+              ) : (
+                <div className="space-y-3">
+                  {activeAdminEpisode && (
+                    <AudioPodcastPlayer
+                      documentId={activeAdminEpisode.document_id ?? undefined}
+                      subjectKey={activeAdminEpisode.subject}
+                      title={activeAdminEpisode.title}
+                      subject={activeAdminEpisode.subject}
+                      fallbackScript={activeAdminEpisode.summary}
+                      initialEpisode={activeAdminEpisode}
+                      onEpisodeLoaded={() => void loadAdminPodcasts()}
+                    />
+                  )}
+
+                  {podcastNotice && (
+                    <p
+                      className="rounded-xl px-3 py-2 text-xs font-semibold"
+                      style={{
+                        backgroundColor: "var(--s8-sage-soft)",
+                        color: "var(--s8-sage)",
+                        border: "1px solid var(--s8-sage-border)",
+                      }}
+                    >
+                      🎧 {podcastNotice}
+                    </p>
+                  )}
+
+                  {loadingPodcasts && adminPodcasts.length === 0 ? (
+                    <div className="h-24 animate-pulse rounded-xl bg-slate-100" />
+                  ) : adminPodcasts.length === 0 ? (
+                    <div
+                      className="rounded-xl p-4 text-center"
+                      style={{
+                        backgroundColor: "var(--s8-elevated)",
+                        border: "1px solid var(--s8-border)",
+                      }}
+                    >
+                      <Headphones className="mx-auto h-5 w-5" style={{ color: "var(--s8-sage)" }} />
+                      <p className="mt-1.5 text-xs font-bold">No Official Podcasts published yet</p>
+                      <p className="mt-0.5 text-[11px]" style={{ color: "var(--s8-muted)" }}>
+                        Tap any public PDF below to generate &amp; publish one for students.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {adminPodcasts.map((ep) => (
+                        <div
+                          key={ep.id}
+                          className="flex items-center justify-between gap-2 rounded-xl p-2.5"
+                          style={{
+                            backgroundColor: "var(--s8-elevated)",
+                            border: "1px solid var(--s8-border)",
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              apiClient
+                                .getPodcastEpisode(ep.id)
+                                .then((full) => setActiveAdminEpisode(full))
+                                .catch(() => {});
+                            }}
+                            className="min-w-0 flex-1 text-left"
+                          >
+                            <p className="truncate text-xs font-bold">{ep.title}</p>
+                            <p className="truncate text-[10px]" style={{ color: "var(--s8-muted)" }}>
+                              {ep.subject} · {ep.language}
+                              {ep.audio_available ? " · Studio MP3" : ""}
+                            </p>
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete episode ${ep.title}`}
+                            onClick={() => {
+                              apiClient
+                                .deletePodcastEpisode(ep.id)
+                                .then(() => {
+                                  if (activeAdminEpisode?.id === ep.id) setActiveAdminEpisode(null);
+                                  void loadAdminPodcasts();
+                                })
+                                .catch(() => {});
+                            }}
+                            className="tap-btn rounded-lg p-1.5 text-rose-500"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {documents.some((d) => !d.is_private) && (
+                    <div className="space-y-1.5 pt-1">
+                      <p className="text-[11px] font-bold" style={{ color: "var(--s8-muted)" }}>
+                        Publish from Public Syllabus PDFs
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {documents
+                          .filter((d) => !d.is_private)
+                          .map((doc) => (
+                            <button
+                              key={doc.id}
+                              type="button"
+                              disabled={podcastingId === doc.id}
+                              onClick={() => handleGenerateAdminPodcast(doc)}
+                              className="tap-btn inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-50"
+                              style={{
+                                backgroundColor: "var(--s8-sage-soft)",
+                                color: "var(--s8-sage)",
+                                border: "1px solid var(--s8-sage-border)",
+                              }}
+                            >
+                              {podcastingId === doc.id ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Headphones className="h-3 w-3" />
+                              )}
+                              {doc.subject}
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
             </section>
           </>
@@ -921,8 +1193,6 @@ export function MobileTeacherUploadView() {
           </div>
         </div>
       )}
-
-      <MobileBottomNav />
     </div>
   );
 }
