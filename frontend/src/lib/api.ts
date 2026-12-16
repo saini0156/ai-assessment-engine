@@ -162,23 +162,31 @@ function authHeaders(
 // Request helper
 // ---------------------------------------------------------------
 
-const CACHE_PREFIX = "kp_api_v1:";
+const CACHE_PREFIX = "kp_api_v2:";
+const DEFAULT_STALE_WINDOW_MS = 15 * 60_000;
 const inflightRequests = new Map<string, Promise<unknown>>();
-const memCache = new Map<string, { data: unknown; expiresAt: number }>();
+const memCache = new Map<string, { data: unknown; expiresAt: number; staleUntil: number }>();
 
 function getSessionCacheScope(): string {
   const s = getSession();
   return s?.user?.id || (s?.access_token ? s.access_token.slice(-12) : "anon");
 }
 
-function readStorageCache<T>(storageKey: string): { data: T; expiresAt: number } | null {
+function readStorageCache<T>(
+  storageKey: string
+): { data: T; expiresAt: number; staleUntil: number } | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.sessionStorage.getItem(storageKey);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { data: T; expiresAt: number };
-    if (typeof parsed?.expiresAt === "number" && parsed.expiresAt > Date.now()) {
-      return parsed;
+    const parsed = JSON.parse(raw) as {
+      data: T;
+      expiresAt: number;
+      staleUntil?: number;
+    };
+    const staleUntil = parsed?.staleUntil ?? parsed?.expiresAt ?? 0;
+    if (typeof parsed?.expiresAt === "number" && staleUntil > Date.now()) {
+      return { data: parsed.data, expiresAt: parsed.expiresAt, staleUntil };
     }
     window.sessionStorage.removeItem(storageKey);
   } catch {
@@ -187,10 +195,18 @@ function readStorageCache<T>(storageKey: string): { data: T; expiresAt: number }
   return null;
 }
 
-function writeStorageCache<T>(storageKey: string, data: T, expiresAt: number): void {
+function writeStorageCache<T>(
+  storageKey: string,
+  data: T,
+  expiresAt: number,
+  staleUntil: number
+): void {
   if (typeof window === "undefined") return;
   try {
-    window.sessionStorage.setItem(storageKey, JSON.stringify({ data, expiresAt }));
+    window.sessionStorage.setItem(
+      storageKey,
+      JSON.stringify({ data, expiresAt, staleUntil })
+    );
   } catch {
     /* ignore storage quota errors */
   }
@@ -285,43 +301,56 @@ async function cachedRequest<T>(
   path: string,
   options: RequestOptions = {},
   fallback = "Request failed",
-  ttlMs = 45_000,
+  ttlMs = 60_000,
   scopeByUser = true
 ): Promise<T> {
   const scope = scopeByUser ? getSessionCacheScope() : "global";
   const cacheKey = `${scope}:${path}`;
+  const storageKey = `${CACHE_PREFIX}${cacheKey}`;
   const now = Date.now();
 
+  const revalidate = (): Promise<T> => {
+    const active = inflightRequests.get(cacheKey);
+    if (active) return active as Promise<T>;
+
+    const p = request<T>(path, options, fallback)
+      .then((data) => {
+        const ts = Date.now();
+        const expiresAt = ts + ttlMs;
+        const staleUntil = expiresAt + DEFAULT_STALE_WINDOW_MS;
+        memCache.set(cacheKey, { data, expiresAt, staleUntil });
+        writeStorageCache(storageKey, data, expiresAt, staleUntil);
+        return data;
+      })
+      .finally(() => {
+        inflightRequests.delete(cacheKey);
+      });
+
+    inflightRequests.set(cacheKey, p);
+    return p;
+  };
+
   const mem = memCache.get(cacheKey);
-  if (mem && mem.expiresAt > now) {
+  if (mem && mem.staleUntil > now) {
+    if (mem.expiresAt <= now) {
+      void revalidate().catch(() => {});
+    }
     return mem.data as T;
   }
 
-  const stored = readStorageCache<T>(`${CACHE_PREFIX}${cacheKey}`);
+  const stored = readStorageCache<T>(storageKey);
   if (stored) {
     memCache.set(cacheKey, stored);
+    if (stored.expiresAt <= now) {
+      void revalidate().catch(() => {});
+    }
     return stored.data;
   }
 
-  const active = inflightRequests.get(cacheKey);
-  if (active) {
-    return active as Promise<T>;
-  }
-
-  const p = request<T>(path, options, fallback)
-    .then((data) => {
-      const expiresAt = Date.now() + ttlMs;
-      memCache.set(cacheKey, { data, expiresAt });
-      writeStorageCache(`${CACHE_PREFIX}${cacheKey}`, data, expiresAt);
-      return data;
-    })
-    .finally(() => {
-      inflightRequests.delete(cacheKey);
-    });
-
-  inflightRequests.set(cacheKey, p);
-  return p;
+  return revalidate();
 }
+
+let lastWarmAt = 0;
 
 // ---------------------------------------------------------------
 // Normalize authentication response
@@ -571,6 +600,41 @@ export const apiClient = {
   clearCache: clearApiCache,
   invalidateCache: invalidateApiCache,
 
+  /** Background-warm core endpoints on idle so tab transitions feel instant */
+  warmCoreCache: () => {
+    if (typeof window === "undefined") return;
+    const now = Date.now();
+    if (now - lastWarmAt < 45_000) return;
+    lastWarmAt = now;
+
+    const run = () => {
+      const tasks: Promise<unknown>[] = [
+        apiClient.getSubjects().catch(() => {}),
+        apiClient.getQuizLanguages().catch(() => {}),
+        apiClient.getQuizConfig().catch(() => {}),
+      ];
+      if (getSession()?.access_token) {
+        tasks.push(
+          apiClient.getQuizInsights().catch(() => {}),
+          apiClient.getMyQuizHistory().catch(() => {}),
+          apiClient.getUploadQuota().catch(() => {}),
+          apiClient.getMyDocuments().catch(() => {}),
+          apiClient.getPodcastLibrary().catch(() => {}),
+          apiClient.getLeaderboard("week").catch(() => {})
+        );
+      }
+      void Promise.allSettled(tasks);
+    };
+
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void) => void })
+      .requestIdleCallback;
+    if (typeof ric === "function") {
+      ric(run);
+    } else {
+      window.setTimeout(run, 200);
+    }
+  },
+
   /** Screen 1: Upload Syllabus PDF */
   uploadSyllabus: async (
     subject: string,
@@ -814,7 +878,7 @@ export const apiClient = {
       `/syllabus/subjects${query}`,
       {},
       "Failed to fetch subjects from database",
-      120_000
+      300_000
     );
   },
 
@@ -824,7 +888,7 @@ export const apiClient = {
       "/quiz/languages",
       { auth: false },
       "Failed to load quiz languages",
-      600_000,
+      1_800_000,
       false
     ),
 
@@ -834,7 +898,7 @@ export const apiClient = {
       "/quiz/config",
       { auth: false },
       "Failed to load quiz configuration",
-      600_000,
+      1_800_000,
       false
     ),
 
@@ -852,7 +916,7 @@ export const apiClient = {
       "/quiz/insights",
       { auth: true },
       "Failed to load learning insights",
-      45_000
+      90_000
     ),
 
   /** 1-Click Fix My Mistakes (0-AI instant quiz from wrong answers) */
@@ -1143,7 +1207,7 @@ export const apiClient = {
       "/quiz/my-history",
       {},
       "Failed to load quiz history",
-      45_000
+      90_000
     ),
 
   /**
@@ -1152,10 +1216,11 @@ export const apiClient = {
    * 401 bad token, 403 not your session, 404 not found, 409 not submitted yet.
    */
   getQuizResult: (quizSessionId: string): Promise<QuizSubmitResponse> =>
-    request<QuizSubmitResponse>(
+    cachedRequest<QuizSubmitResponse>(
       `/quiz/${encodeURIComponent(quizSessionId)}/results`,
       {},
-      "Failed to load quiz review"
+      "Failed to load quiz review",
+      600_000
     ),
 
   /** Leaderboard: total points */
@@ -1168,7 +1233,7 @@ export const apiClient = {
       `/leaderboard?period=${encodeURIComponent(period)}`,
       {},
       "Failed to load the leaderboard",
-      30_000
+      60_000
     );
   },
 
@@ -1186,7 +1251,7 @@ export const apiClient = {
       `/leaderboard/topic?${params}`,
       {},
       "Failed to load the topic leaderboard",
-      30_000
+      60_000
     );
   },
 

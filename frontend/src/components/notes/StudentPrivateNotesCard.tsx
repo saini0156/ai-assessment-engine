@@ -59,10 +59,14 @@ export function StudentPrivateNotesCard({
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [docsError, setDocsError] = useState<string | null>(null);
+  const [loadingState, setLoadingState] = useState(true);
 
   const loadNotesState = useCallback(async () => {
     const session = getSession();
-    if (!session?.access_token) return;
+    if (!session?.access_token) {
+      setLoadingState(false);
+      return;
+    }
 
     const [quotaRes, docsRes] = await Promise.allSettled([
       apiClient.getUploadQuota(),
@@ -77,17 +81,35 @@ export function StudentPrivateNotesCard({
       (quotaRes.reason.status === 404 || quotaRes.reason.status === 405)
     ) {
       setFeatureUnavailable(true);
+      setLoadingState(false);
       return;
     }
 
     if (docsRes.status === "fulfilled") {
       setDocs(Array.isArray(docsRes.value) ? docsRes.value : []);
     }
+    setLoadingState(false);
   }, []);
 
   useEffect(() => {
     void loadNotesState();
   }, [loadNotesState]);
+
+  const isDesktop = variant === "desktop";
+
+  if (loadingState && !quota && !featureUnavailable) {
+    return (
+      <div
+        aria-hidden="true"
+        className={
+          isDesktop
+            ? "h-28 animate-pulse rounded-2xl border border-stone-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+            : "h-28 animate-pulse rounded-[24px]"
+        }
+        style={isDesktop ? undefined : { backgroundColor: "var(--ob-soft)" }}
+      />
+    );
+  }
 
   if (featureUnavailable || !quota) {
     return null;
@@ -95,7 +117,6 @@ export function StudentPrivateNotesCard({
 
   const needsUpgrade =
     hitUpgradeLimit || (!quota.can_upload_free && quota.free_upload_used);
-  const isDesktop = variant === "desktop";
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();

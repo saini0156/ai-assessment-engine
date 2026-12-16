@@ -118,14 +118,19 @@ export function MobileLeaderboardView() {
     Promise.all([
       apiClient.getMyQuizHistory().catch(() => [] as AdminUserHistoryItem[]),
       apiClient.getMyDocuments().catch(() => []),
+      fetchInsightsWithFallback().catch(() => null),
     ])
-      .then(async ([hist, docs]) => {
+      .then(async ([hist, docs, ins]) => {
         if (cancelled) return;
         const safeHist = Array.isArray(hist) ? hist : [];
         setHistory(safeHist);
         setPrivateDocsCount(Array.isArray(docs) ? docs.length : 0);
-        const ins = await fetchInsightsWithFallback(safeHist);
-        if (!cancelled) setInsights(ins);
+        if (ins) {
+          setInsights(ins);
+        } else if (safeHist.length > 0) {
+          const derived = await fetchInsightsWithFallback(safeHist).catch(() => null);
+          if (!cancelled && derived) setInsights(derived);
+        }
       })
       .finally(() => {
         if (!cancelled) setBadgesLoading(false);
@@ -553,14 +558,21 @@ export function MobileLeaderboardView() {
         )}
 
         {loading && !error && (
-          <div className="space-y-2.5">
-            {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-14 animate-pulse rounded-2xl"
-                style={{ backgroundColor: "var(--s8-elevated)" }}
-              />
-            ))}
+          <div className="space-y-4">
+            <div className="flex items-end justify-center gap-2.5 pt-2">
+              <div className="h-24 w-1/3 animate-pulse rounded-2xl" style={{ backgroundColor: "var(--ob-soft)" }} />
+              <div className="h-32 w-1/3 animate-pulse rounded-2xl" style={{ backgroundColor: "var(--ob-soft)" }} />
+              <div className="h-20 w-1/3 animate-pulse rounded-2xl" style={{ backgroundColor: "var(--ob-soft)" }} />
+            </div>
+            <div className="space-y-2">
+              {[0, 1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="h-14 animate-pulse rounded-2xl"
+                  style={{ backgroundColor: "var(--ob-soft)" }}
+                />
+              ))}
+            </div>
           </div>
         )}
 

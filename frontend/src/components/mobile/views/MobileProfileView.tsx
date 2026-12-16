@@ -52,6 +52,8 @@ import type {
 type SortKey = "newest" | "highest" | "lowest";
 type ReviewFilter = "all" | "missed" | "correct";
 
+const ATTEMPTS_PAGE_SIZE = 4;
+
 type DetailState =
   | { status: "loading" }
   | { status: "ok"; data: QuizSubmitResponse }
@@ -101,6 +103,7 @@ export function MobileProfileView() {
 
   const [subjectFilter, setSubjectFilter] = useState("All");
   const [sort, setSort] = useState<SortKey>("newest");
+  const [visibleCount, setVisibleCount] = useState(ATTEMPTS_PAGE_SIZE);
   const [openId, setOpenId] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, DetailState>>({});
   const [reviewFilter, setReviewFilter] = useState<Record<string, ReviewFilter>>({});
@@ -118,7 +121,7 @@ export function MobileProfileView() {
     setLoading(true);
     setHistoryError(null);
 
-    apiClient
+    const meTask = apiClient
       .getMe()
       .then((me) => {
         const current = getSession();
@@ -129,16 +132,12 @@ export function MobileProfileView() {
       })
       .catch(() => {});
 
-    apiClient
+    let loadedHistory: AdminUserHistoryItem[] = [];
+    const histTask = apiClient
       .getMyQuizHistory()
       .then((items) => {
-        const list = Array.isArray(items) ? items : [];
-        setHistory(list);
-        fetchInsightsWithFallback(list)
-          .then((ins) => {
-            if (ins) setInsights(ins);
-          })
-          .catch(() => {});
+        loadedHistory = Array.isArray(items) ? items : [];
+        setHistory(loadedHistory);
       })
       .catch((err: unknown) =>
         setHistoryError(
@@ -146,6 +145,20 @@ export function MobileProfileView() {
         )
       )
       .finally(() => setLoading(false));
+
+    const insTask = fetchInsightsWithFallback()
+      .then((ins) => {
+        if (ins) setInsights(ins);
+        return ins;
+      })
+      .catch(() => null);
+
+    void Promise.all([meTask, histTask, insTask]).then(async ([, , insRes]) => {
+      if (!insRes && loadedHistory.length > 0) {
+        const derived = await fetchInsightsWithFallback(loadedHistory).catch(() => null);
+        if (derived) setInsights(derived);
+      }
+    });
   };
 
   useEffect(() => {
@@ -292,14 +305,14 @@ export function MobileProfileView() {
   };
 
   const chartItems = useMemo(() => [...byDate].slice(0, 8).reverse(), [byDate]);
+  const displayedAttempts = useMemo(
+    () => visible.slice(0, visibleCount),
+    [visible, visibleCount]
+  );
 
   return (
     <div className="flex flex-1 flex-col">
-      <MobileStudentHeader
-        streakDays={insights?.current_streak_days}
-        totalXp={insights?.total_xp}
-        isAdmin={user?.role === "admin"}
-      />
+      <MobileStudentHeader isAdmin={user?.role === "admin"} />
 
       <div className="flex-1 space-y-3.5 p-4 pb-6">
         {/* Account Card */}
@@ -460,123 +473,178 @@ export function MobileProfileView() {
         )}
 
         {/* Stats Grid + Score Trend + Subject Accuracy */}
-        {user && stats && (
-          <>
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-3.5">
-                <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-[11px] font-medium">Attempts</span>
-                  <Trophy className="h-4 w-4 text-amber-500" strokeWidth={1.6} />
+        {user && loading && !stats ? (
+          <div className="grid grid-cols-2 gap-2.5">
+            {[0, 1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="h-20 animate-pulse rounded-[20px]"
+                style={{ backgroundColor: "var(--ob-soft)" }}
+              />
+            ))}
+          </div>
+        ) : (
+          user &&
+          stats && (
+            <>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div
+                  className="rounded-[20px] p-3.5"
+                  style={{
+                    backgroundColor: "var(--ob-card)",
+                    border: "1px solid var(--ob-border)",
+                  }}
+                >
+                  <div className="flex items-center justify-between" style={{ color: "var(--ob-muted)" }}>
+                    <span className="text-[11px] font-medium">Attempts</span>
+                    <Trophy className="h-4 w-4 text-amber-500" strokeWidth={1.6} />
+                  </div>
+                  <p className="mt-1 text-xl font-bold tabular-nums">
+                    {stats.attempts}
+                  </p>
                 </div>
-                <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900">
-                  {stats.attempts}
-                </p>
+
+                <div
+                  className="rounded-[20px] p-3.5"
+                  style={{
+                    backgroundColor: "var(--ob-card)",
+                    border: "1px solid var(--ob-border)",
+                  }}
+                >
+                  <div className="flex items-center justify-between" style={{ color: "var(--ob-muted)" }}>
+                    <span className="text-[11px] font-medium">Average score</span>
+                    <BarChart3 className="h-4 w-4" strokeWidth={1.6} />
+                  </div>
+                  <p className="mt-1 text-xl font-bold tabular-nums">
+                    {stats.avg}%
+                  </p>
+                </div>
+
+                <div
+                  className="rounded-[20px] p-3.5"
+                  style={{
+                    backgroundColor: "var(--ob-card)",
+                    border: "1px solid var(--ob-border)",
+                  }}
+                >
+                  <div className="flex items-center justify-between" style={{ color: "var(--ob-muted)" }}>
+                    <span className="text-[11px] font-medium">Best score</span>
+                    <Star className="h-4 w-4 text-emerald-500" strokeWidth={1.6} />
+                  </div>
+                  <p className="mt-1 text-xl font-bold tabular-nums" style={{ color: "var(--ob-ok)" }}>
+                    {stats.best}%
+                  </p>
+                </div>
+
+                <div
+                  className="rounded-[20px] p-3.5"
+                  style={{
+                    backgroundColor: "var(--ob-card)",
+                    border: "1px solid var(--ob-border)",
+                  }}
+                >
+                  <div className="flex items-center justify-between" style={{ color: "var(--ob-muted)" }}>
+                    <span className="text-[11px] font-medium">Questions</span>
+                    <CircleHelp className="h-4 w-4" strokeWidth={1.6} />
+                  </div>
+                  <p className="mt-1 text-xl font-bold tabular-nums">
+                    {stats.questions}
+                  </p>
+                </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-3.5">
-                <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-[11px] font-medium">Average score</span>
-                  <BarChart3 className="h-4 w-4 text-slate-700" strokeWidth={1.6} />
-                </div>
-                <p className="mt-1 text-xl font-semibold tabular-nums text-slate-700">
-                  {stats.avg}%
-                </p>
-              </div>
+              {chartItems.length >= 2 && (
+                <div
+                  className="rounded-[22px] p-4"
+                  style={{
+                    backgroundColor: "var(--ob-card)",
+                    border: "1px solid var(--ob-border)",
+                  }}
+                >
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-bold">Recent score trend</h3>
+                    <span className="text-[11px] tabular-nums" style={{ color: "var(--ob-muted)" }}>
+                      Last {chartItems.length} quizzes
+                    </span>
+                  </div>
 
-              <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-3.5">
-                <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-[11px] font-medium">Best score</span>
-                  <Star className="h-4 w-4 text-emerald-600" strokeWidth={1.6} />
-                </div>
-                <p className="mt-1 text-xl font-semibold tabular-nums text-emerald-700">
-                  {stats.best}%
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-3.5">
-                <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-[11px] font-medium">Questions</span>
-                  <CircleHelp className="h-4 w-4 text-slate-500" strokeWidth={1.6} />
-                </div>
-                <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900">
-                  {stats.questions}
-                </p>
-              </div>
-            </div>
-
-            {chartItems.length >= 2 && (
-              <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold text-slate-900">
-                    Recent score trend
-                  </h3>
-                  <span className="text-[11px] tabular-nums text-slate-500">
-                    Last {chartItems.length} quizzes
-                  </span>
-                </div>
-
-                <div className="mt-3 flex h-24 items-end gap-2">
-                  {chartItems.map((item) => {
-                    const t = scoreTone(item.score_percentage);
-                    return (
-                      <div
-                        key={item.quiz_session_id}
-                        className="flex flex-1 flex-col items-center gap-1"
-                      >
-                        <span className="text-[9px] font-semibold tabular-nums text-slate-600">
-                          {Math.round(item.score_percentage)}%
-                        </span>
-                        <div className="flex h-14 w-full items-end rounded-md bg-slate-100 p-0.5">
+                  <div className="mt-3 flex h-24 items-end gap-2">
+                    {chartItems.map((item) => {
+                      const t = scoreTone(item.score_percentage);
+                      return (
+                        <div
+                          key={item.quiz_session_id}
+                          className="flex flex-1 flex-col items-center gap-1"
+                        >
                           <span
+                            className="text-[9px] font-semibold tabular-nums"
+                            style={{ color: "var(--ob-muted)" }}
+                          >
+                            {Math.round(item.score_percentage)}%
+                          </span>
+                          <div
+                            className="flex h-14 w-full items-end rounded-md p-0.5"
+                            style={{ backgroundColor: "var(--ob-soft)" }}
+                          >
+                            <span
+                              style={{
+                                height: `${Math.max(12, item.score_percentage)}%`,
+                              }}
+                              className={`w-full rounded ${t.bar}`}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {subjectBreakdown.length > 0 && (
+                <div
+                  className="space-y-2.5 rounded-[22px] p-4"
+                  style={{
+                    backgroundColor: "var(--ob-card)",
+                    border: "1px solid var(--ob-border)",
+                  }}
+                >
+                  <h3 className="text-xs font-bold">Accuracy by subject</h3>
+                  <div className="space-y-2.5">
+                    {subjectBreakdown.slice(0, 4).map((row) => (
+                      <div key={row.subject} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="truncate font-semibold">{row.subject}</span>
+                          <span className="shrink-0 tabular-nums" style={{ color: "var(--ob-muted)" }}>
+                            {row.avg}% · {row.count} {row.count === 1 ? "quiz" : "quizzes"}
+                          </span>
+                        </div>
+                        <div
+                          className="h-1.5 w-full overflow-hidden rounded-full"
+                          style={{ backgroundColor: "var(--ob-soft)" }}
+                        >
+                          <div
                             style={{
-                              height: `${Math.max(12, item.score_percentage)}%`,
+                              width: `${Math.max(4, row.avg)}%`,
+                              backgroundColor: "var(--ob-ok)",
                             }}
-                            className={`w-full rounded ${t.bar}`}
+                            className="h-full rounded-full"
                           />
                         </div>
                       </div>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-
-            {subjectBreakdown.length > 0 && (
-              <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-4 space-y-2.5">
-                <h3 className="text-xs font-semibold text-slate-900">
-                  Accuracy by subject
-                </h3>
-                <div className="space-y-2.5">
-                  {subjectBreakdown.slice(0, 4).map((row) => (
-                    <div key={row.subject} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="truncate font-medium text-slate-800">
-                          {row.subject}
-                        </span>
-                        <span className="shrink-0 tabular-nums text-slate-500">
-                          {row.avg}% · {row.count} {row.count === 1 ? "quiz" : "quizzes"}
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          style={{ width: `${Math.max(4, row.avg)}%` }}
-                          className="h-full rounded-full bg-slate-700"
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </>
+              )}
+            </>
+          )
         )}
 
         {/* History List with Filter, Sort & Inline Expandable Reviews */}
         {user && (
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-                <History className="h-3.5 w-3.5 text-slate-500" strokeWidth={1.6} />
+              <div className="flex items-center gap-1.5 text-xs font-bold">
+                <History className="h-3.5 w-3.5" style={{ color: "var(--ob-muted)" }} strokeWidth={1.6} />
                 Attempts ({visible.length})
               </div>
 
@@ -589,15 +657,18 @@ export function MobileProfileView() {
                     { value: "highest", label: "Highest score" },
                     { value: "lowest", label: "Lowest score" },
                   ]}
-                  onChange={(v) => setSort(v as SortKey)}
-                  triggerClassName="h-8 bg-white px-3 text-xs text-slate-700"
+                  onChange={(v) => {
+                    setSort(v as SortKey);
+                    setVisibleCount(ATTEMPTS_PAGE_SIZE);
+                  }}
+                  triggerClassName="h-8 px-3 text-xs"
                   minMenuWidth={150}
                 />
               )}
             </div>
 
             {subjects.length > 1 && (
-              <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
                 {subjects.map((sub) => {
                   const active = subjectFilter === sub;
                   const count =
@@ -608,18 +679,32 @@ export function MobileProfileView() {
                     <button
                       key={sub}
                       type="button"
-                      onClick={() => setSubjectFilter(sub)}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      onClick={() => {
+                        setSubjectFilter(sub);
+                        setVisibleCount(ATTEMPTS_PAGE_SIZE);
+                      }}
+                      className="tap-btn inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors"
+                      style={
                         active
-                          ? "border-slate-700 bg-slate-700 text-white"
-                          : "border-slate-900/10 bg-white text-slate-600"
-                      }`}
+                          ? {
+                              backgroundColor: "var(--ob-pill)",
+                              color: "var(--ob-pill-fg)",
+                            }
+                          : {
+                              backgroundColor: "var(--ob-card)",
+                              color: "var(--ob-muted)",
+                              border: "1px solid var(--ob-border)",
+                            }
+                      }
                     >
                       <span>{sub}</span>
                       <span
-                        className={`rounded-md px-1.5 py-0.5 text-[10px] tabular-nums ${
-                          active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
-                        }`}
+                        className="rounded-full px-1.5 py-0.5 text-[10px] tabular-nums"
+                        style={
+                          active
+                            ? { backgroundColor: "rgba(128,128,128,0.2)" }
+                            : { backgroundColor: "var(--ob-soft)" }
+                        }
                       >
                         {count}
                       </span>
@@ -643,9 +728,14 @@ export function MobileProfileView() {
                 </button>
               </div>
             ) : loading ? (
-              <div className="flex items-center gap-2 rounded-2xl border border-slate-900/[0.08] bg-white p-4 text-xs text-slate-500">
-                <Loader2 className="h-4 w-4 animate-spin text-slate-700" />
-                Loading quiz history...
+              <div className="space-y-2.5">
+                {[0, 1, 2].map((i) => (
+                  <div
+                    key={i}
+                    className="h-20 animate-pulse rounded-2xl"
+                    style={{ backgroundColor: "var(--ob-soft)" }}
+                  />
+                ))}
               </div>
             ) : history.length === 0 ? (
               <div className="rounded-2xl border border-slate-900/[0.08] bg-white p-6 text-center">
@@ -679,7 +769,7 @@ export function MobileProfileView() {
               </div>
             ) : (
               <div className="space-y-2.5">
-                {visible.map((item) => {
+                {displayedAttempts.map((item) => {
                   const id = item.quiz_session_id;
                   const isOpen = openId === id;
                   const t = scoreTone(item.score_percentage);
@@ -689,40 +779,56 @@ export function MobileProfileView() {
                   return (
                     <article
                       key={id}
-                      className="overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-white"
+                      className="overflow-hidden rounded-[20px]"
+                      style={{
+                        backgroundColor: "var(--ob-card)",
+                        border: isOpen
+                          ? "1px solid var(--ob-border-hi)"
+                          : "1px solid var(--ob-border)",
+                      }}
                     >
                       <button
                         type="button"
                         onClick={() => toggleAttempt(id)}
                         aria-expanded={isOpen}
-                        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-slate-50/70"
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
-                            <p className="truncate text-sm font-semibold text-slate-900">
+                            <p className="truncate text-sm font-bold">
                               {item.topic}
                             </p>
                             <span
-                              className={`shrink-0 rounded-lg border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${t.pill}`}
+                              className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums ${t.pill}`}
                             >
                               {Math.round(item.score_percentage)}%
                             </span>
                           </div>
-                          <p className="mt-0.5 truncate text-[11px] tabular-nums text-slate-500">
+                          <p
+                            className="mt-0.5 truncate text-[11px] tabular-nums"
+                            style={{ color: "var(--ob-muted)" }}
+                          >
                             {item.subject} · {item.difficulty} · {item.correct_count}/
                             {item.total_questions} · {formatDateTime(item.submitted_at)}
                           </p>
                         </div>
                         <ChevronDown
-                          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
-                            isOpen ? "rotate-180 text-slate-700" : ""
+                          className={`h-4 w-4 shrink-0 transition-transform ${
+                            isOpen ? "rotate-180" : ""
                           }`}
+                          style={{ color: "var(--ob-muted)" }}
                           strokeWidth={1.6}
                         />
                       </button>
 
                       {isOpen && (
-                        <div className="space-y-3 border-t border-slate-900/[0.06] bg-[#f7f8fa] p-3.5">
+                        <div
+                          className="space-y-3 p-3.5"
+                          style={{
+                            borderTop: "1px solid var(--ob-border)",
+                            backgroundColor: "var(--ob-soft)",
+                          }}
+                        >
                           {(!detail || detail.status === "loading") && (
                             <div className="flex items-center gap-2 py-4 text-xs text-slate-500">
                               <Loader2 className="h-4 w-4 animate-spin text-slate-700" />
@@ -882,6 +988,36 @@ export function MobileProfileView() {
                     </article>
                   );
                 })}
+
+                {visible.length > visibleCount ? (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((n) => n + ATTEMPTS_PAGE_SIZE)}
+                    className="tap-btn flex min-h-[44px] w-full items-center justify-center rounded-full text-xs font-bold"
+                    style={{
+                      backgroundColor: "var(--ob-card)",
+                      border: "1px solid var(--ob-border)",
+                      color: "var(--ob-text)",
+                    }}
+                  >
+                    Load more ({visible.length - visibleCount} remaining)
+                  </button>
+                ) : (
+                  visible.length > ATTEMPTS_PAGE_SIZE && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount(ATTEMPTS_PAGE_SIZE)}
+                      className="tap-btn flex min-h-[40px] w-full items-center justify-center rounded-full text-xs font-semibold"
+                      style={{
+                        backgroundColor: "var(--ob-soft)",
+                        border: "1px solid var(--ob-border)",
+                        color: "var(--ob-muted)",
+                      }}
+                    >
+                      Show fewer attempts
+                    </button>
+                  )
+                )}
               </div>
             )}
           </section>

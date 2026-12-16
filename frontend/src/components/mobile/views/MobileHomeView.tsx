@@ -169,17 +169,18 @@ export function MobileHomeView() {
       setInsights(null);
       setHistoryLoading(false);
       await subjectsTask;
+      apiClient.warmCoreCache();
       return;
     }
 
     setHistoryLoading(true);
+    let historyList: AdminUserHistoryItem[] = [];
+
     const historyTask = apiClient
       .getMyQuizHistory()
-      .then(async (itemsRaw) => {
-        const list = Array.isArray(itemsRaw) ? itemsRaw : [];
-        setHistory(list);
-        const ins = await fetchInsightsWithFallback(list).catch(() => null);
-        if (ins) setInsights(ins);
+      .then((itemsRaw) => {
+        historyList = Array.isArray(itemsRaw) ? itemsRaw : [];
+        setHistory(historyList);
       })
       .catch(() => {
         setHistory([]);
@@ -188,7 +189,19 @@ export function MobileHomeView() {
         setHistoryLoading(false);
       });
 
-    await Promise.all([subjectsTask, historyTask]);
+    const insightsTask = fetchInsightsWithFallback()
+      .then((ins) => {
+        if (ins) setInsights(ins);
+        return ins;
+      })
+      .catch(() => null);
+
+    const [, , insRes] = await Promise.all([subjectsTask, historyTask, insightsTask]);
+    if (!insRes && historyList.length > 0) {
+      const derived = await fetchInsightsWithFallback(historyList).catch(() => null);
+      if (derived) setInsights(derived);
+    }
+    apiClient.warmCoreCache();
   }, []);
 
   useEffect(() => {
@@ -271,11 +284,29 @@ export function MobileHomeView() {
 
   if (!ready) {
     return (
-      <div className="flex flex-1 items-center justify-center">
-        <Loader2
-          className="h-7 w-7 animate-spin"
-          style={{ color: "var(--s8-sage)" }}
-        />
+      <div className="relative flex flex-1 flex-col">
+        <MobileStudentHeader />
+        <div className="flex-1 space-y-5 p-4 pb-6">
+          <div className="flex items-end justify-between gap-3">
+            <div className="space-y-1.5">
+              <div className="h-3 w-20 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
+              <div className="h-6 w-44 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
+            </div>
+            <div className="h-7 w-24 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
+          </div>
+          <div className="h-44 animate-pulse rounded-[26px]" style={{ backgroundColor: "var(--ob-soft)" }} />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="h-36 animate-pulse rounded-[22px]" style={{ backgroundColor: "var(--ob-soft)" }} />
+            <div className="h-36 animate-pulse rounded-[22px]" style={{ backgroundColor: "var(--ob-soft)" }} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-36 animate-pulse rounded-[22px]" style={{ backgroundColor: "var(--ob-soft)" }} />
+            ))}
+          </div>
+          <div className="h-28 animate-pulse rounded-[22px]" style={{ backgroundColor: "var(--ob-soft)" }} />
+        </div>
+        <MobileBottomNav />
       </div>
     );
   }

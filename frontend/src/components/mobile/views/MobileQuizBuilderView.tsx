@@ -599,25 +599,27 @@ function MobileQuizBuilderInner() {
                 )}
               </div>
               <div className="mt-1.5">
-                <MobileDropdown
-                  id="m-subject"
-                  icon={<BookOpen className="h-4 w-4" strokeWidth={1.6} />}
-                  value={subject}
-                  options={entries.map((e) => ({
-                    value: e.name,
-                    label: e.isPrivate ? `🔒 ${e.displayName}` : e.displayName,
-                  }))}
-                  onChange={handleSubjectChange}
-                  disabled={loadingSubjects || entries.length === 0}
-                  placeholder={
-                    loadingSubjects
-                      ? "Loading subjects..."
-                      : entries.length === 0
+                {loadingSubjects && entries.length === 0 ? (
+                  <div className="h-12 w-full animate-pulse rounded-2xl" style={{ backgroundColor: "var(--ob-soft)" }} />
+                ) : (
+                  <MobileDropdown
+                    id="m-subject"
+                    icon={<BookOpen className="h-4 w-4" strokeWidth={1.6} />}
+                    value={subject}
+                    options={entries.map((e) => ({
+                      value: e.name,
+                      label: e.isPrivate ? `🔒 ${e.displayName}` : e.displayName,
+                    }))}
+                    onChange={handleSubjectChange}
+                    disabled={loadingSubjects || entries.length === 0}
+                    placeholder={
+                      entries.length === 0
                         ? "No subjects available"
                         : "Select subject"
-                  }
-                  triggerClassName="h-12"
-                />
+                    }
+                    triggerClassName="h-12"
+                  />
+                )}
               </div>
             </div>
 
@@ -626,25 +628,29 @@ function MobileQuizBuilderInner() {
                 Topic
               </label>
               <div className="mt-1.5">
-                <MobileDropdown
-                  id="m-topic"
-                  icon={<Layers className="h-4 w-4" strokeWidth={1.6} />}
-                  value={isFullSyllabus ? FULL_SYLLABUS_TOPIC : topic}
-                  options={[
-                    ...topicDetails.map((d) => ({ value: d.name, label: d.displayName })),
-                    ...(topicDetails.length > 0
-                      ? [{ value: FULL_SYLLABUS_TOPIC, label: "Full Syllabus (All Topics)" }]
-                      : []),
-                  ]}
-                  onChange={(val) => {
-                    const full = val === FULL_SYLLABUS_TOPIC;
-                    setIsFullSyllabus(full);
-                    setTopic(full ? "Full Syllabus" : val);
-                  }}
-                  disabled={loadingSubjects || topicDetails.length === 0}
-                  placeholder="No topics available"
-                  triggerClassName="h-12"
-                />
+                {loadingSubjects && entries.length === 0 ? (
+                  <div className="h-12 w-full animate-pulse rounded-2xl" style={{ backgroundColor: "var(--ob-soft)" }} />
+                ) : (
+                  <MobileDropdown
+                    id="m-topic"
+                    icon={<Layers className="h-4 w-4" strokeWidth={1.6} />}
+                    value={isFullSyllabus ? FULL_SYLLABUS_TOPIC : topic}
+                    options={[
+                      ...topicDetails.map((d) => ({ value: d.name, label: d.displayName })),
+                      ...(topicDetails.length > 0
+                        ? [{ value: FULL_SYLLABUS_TOPIC, label: "Full Syllabus (All Topics)" }]
+                        : []),
+                    ]}
+                    onChange={(val) => {
+                      const full = val === FULL_SYLLABUS_TOPIC;
+                      setIsFullSyllabus(full);
+                      setTopic(full ? "Full Syllabus" : val);
+                    }}
+                    disabled={loadingSubjects || topicDetails.length === 0}
+                    placeholder="No topics available"
+                    triggerClassName="h-12"
+                  />
+                )}
               </div>
             </div>
 

@@ -190,10 +190,16 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
       </div>
 
       {!checked ? (
-        <div
-          className="h-32 animate-pulse rounded-[22px]"
-          style={{ backgroundColor: "var(--s8-elevated)" }}
-        />
+        <div className="space-y-3">
+          <div
+            className="h-32 animate-pulse rounded-[22px]"
+            style={{ backgroundColor: "var(--ob-soft)" }}
+          />
+          <div
+            className="h-44 animate-pulse rounded-[22px]"
+            style={{ backgroundColor: "var(--ob-soft)" }}
+          />
+        </div>
       ) : !user ? (
         <div
           className="anim-enter d-1 rounded-[22px] p-6 text-center space-y-3"
@@ -340,7 +346,19 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
       />
 
       {/* Podcast Library: Official Syllabus Podcasts | My Private PDF Podcast */}
-      {library && (
+      {checked && user && !library ? (
+        <div
+          className="space-y-3 rounded-[22px] p-4"
+          style={{
+            backgroundColor: "var(--ob-card)",
+            border: "1px solid var(--ob-border)",
+          }}
+        >
+          <div className="h-4 w-36 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
+          <div className="h-10 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
+          <div className="h-16 animate-pulse rounded-2xl" style={{ backgroundColor: "var(--ob-soft)" }} />
+        </div>
+      ) : library && (
         <div
           className="anim-enter d-3 rounded-[22px] p-4 space-y-3"
           style={{

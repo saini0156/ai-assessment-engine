@@ -50,7 +50,24 @@ export function ResponsiveView({
 
   if (isMobile === null) {
     return (
-      <div className="min-h-[100dvh] w-full bg-[var(--s8-bg)] sm:bg-transparent" />
+      <div className="min-h-[100dvh] w-full bg-[var(--s8-bg)] sm:bg-transparent">
+        <div className="mx-auto max-w-md space-y-4 p-4 sm:hidden">
+          <div className="h-10 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
+          <div className="h-40 animate-pulse rounded-[26px]" style={{ backgroundColor: "var(--ob-soft)" }} />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="h-32 animate-pulse rounded-[22px]" style={{ backgroundColor: "var(--ob-soft)" }} />
+            <div className="h-32 animate-pulse rounded-[22px]" style={{ backgroundColor: "var(--ob-soft)" }} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="h-36 animate-pulse rounded-[22px]" style={{ backgroundColor: "var(--ob-soft)" }} />
+            <div className="h-36 animate-pulse rounded-[22px]" style={{ backgroundColor: "var(--ob-soft)" }} />
+          </div>
+        </div>
+        <div className="mx-auto hidden max-w-6xl space-y-4 px-6 py-8 sm:block">
+          <div className="h-24 animate-pulse rounded-2xl bg-stone-200/70 dark:bg-slate-800/70" />
+          <div className="h-48 animate-pulse rounded-2xl bg-stone-200/70 dark:bg-slate-800/70" />
+        </div>
+      </div>
     );
   }
 
