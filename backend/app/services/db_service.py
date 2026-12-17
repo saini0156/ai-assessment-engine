@@ -3367,31 +3367,76 @@ class DatabaseService:
         finally:
             db.close()
 
+    def _stack_and_supersede_active_subscriptions(
+        self,
+        db,
+        user_id: str,
+        now: datetime,
+        exclude_sub_id: Optional[str] = None,
+    ) -> Tuple[int, int, Optional[datetime]]:
+        """
+        Carry forward unexpired PDF/podcast quotas and remaining expiry from active subscriptions
+        when a user tops up or upgrades, while marking superseded rows cleanly.
+        """
+        query = db.query(UserSubscription).filter(
+            UserSubscription.user_id == user_id,
+            UserSubscription.status == "active",
+        )
+        if exclude_sub_id:
+            query = query.filter(UserSubscription.id != exclude_sub_id)
+        prior_rows = query.all()
+
+        carried_pdfs = 0
+        carried_podcasts = 0
+        latest_expiry: Optional[datetime] = None
+
+        for row in prior_rows:
+            exp = self._normalize_utc(row.expires_at)
+            if exp is not None and exp <= now:
+                row.status = "expired"
+                row.updated_at = now
+                continue
+            carried_pdfs += max(0, int(row.pdf_limit or 0))
+            carried_podcasts += max(0, int(row.podcast_limit or 0))
+            if exp is not None and (latest_expiry is None or exp > latest_expiry):
+                latest_expiry = exp
+            row.status = "cancelled"
+            row.updated_at = now
+
+        return carried_pdfs, carried_podcasts, latest_expiry
+
     def activate_subscription_by_order(
         self,
         order_id: str,
         payment_id: str,
         duration_days: int,
     ) -> Optional[Dict[str, Any]]:
-        """Mark a pending subscription order as active and set starts_at/expires_at."""
+        """Mark a pending subscription order as active, stacking unexpired limits onto prior active plans."""
         db = SessionLocal()
         try:
             sub = db.query(UserSubscription).filter(UserSubscription.provider_order_id == order_id).first()
             if not sub:
                 return None
 
-            now = datetime.now(timezone.utc)
-            # Mark prior active plans as superseded cleanly
-            db.query(UserSubscription).filter(
-                UserSubscription.user_id == sub.user_id,
-                UserSubscription.status == "active",
-                UserSubscription.id != sub.id,
-            ).update({"status": "cancelled", "updated_at": now}, synchronize_session=False)
+            # Idempotent guard: never double-credit if both /verify and /webhook fire for one order
+            if sub.status == "active":
+                return {"id": str(sub.id), "user_id": str(sub.user_id), "plan_id": sub.plan_id}
 
+            now = datetime.now(timezone.utc)
+            carried_pdfs, carried_podcasts, latest_expiry = self._stack_and_supersede_active_subscriptions(
+                db=db,
+                user_id=sub.user_id,
+                now=now,
+                exclude_sub_id=sub.id,
+            )
+
+            base_start = max(now, latest_expiry) if latest_expiry else now
+            sub.pdf_limit = carried_pdfs + max(1, int(sub.pdf_limit or 0))
+            sub.podcast_limit = carried_podcasts + max(1, int(sub.podcast_limit or 0))
             sub.status = "active"
             sub.provider_payment_id = payment_id
             sub.starts_at = now
-            sub.expires_at = now + timedelta(days=max(1, int(duration_days)))
+            sub.expires_at = base_start + timedelta(days=max(1, int(duration_days)))
             sub.updated_at = now
             db.commit()
             db.refresh(sub)
@@ -3410,17 +3455,19 @@ class DatabaseService:
         provider: str = "admin_grant",
         note: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
-        """Immediately grant an active Pro subscription plan to a user (Admin / UPI verification)."""
+        """Immediately grant an active Pro subscription plan to a user, stacking onto unexpired active limits."""
         db = SessionLocal()
         try:
             user = db.query(User).filter_by(id=user_id).first()
             if not user:
                 return None
             now = datetime.now(timezone.utc)
-            db.query(UserSubscription).filter(
-                UserSubscription.user_id == user.id,
-                UserSubscription.status == "active",
-            ).update({"status": "cancelled", "updated_at": now}, synchronize_session=False)
+            carried_pdfs, carried_podcasts, latest_expiry = self._stack_and_supersede_active_subscriptions(
+                db=db,
+                user_id=user.id,
+                now=now,
+            )
+            base_start = max(now, latest_expiry) if latest_expiry else now
 
             sub = UserSubscription(
                 id=str(uuid.uuid4()),
@@ -3428,8 +3475,8 @@ class DatabaseService:
                 plan_id=plan["plan_id"],
                 plan_name=plan["name"],
                 subject_limit=int(plan["subject_limit"]),
-                pdf_limit=int(plan["pdf_limit"]),
-                podcast_limit=int(plan["podcast_limit"]),
+                pdf_limit=carried_pdfs + int(plan["pdf_limit"]),
+                podcast_limit=carried_podcasts + int(plan["podcast_limit"]),
                 billing_cycle=plan["billing_cycle"],
                 amount_inr=int(plan["amount_inr"]),
                 currency="INR",
@@ -3439,7 +3486,7 @@ class DatabaseService:
                 provider_payment_id=note or "admin_verified",
                 is_pro=True,
                 starts_at=now,
-                expires_at=now + timedelta(days=max(1, int(plan["duration_days"]))),
+                expires_at=base_start + timedelta(days=max(1, int(plan["duration_days"]))),
             )
             db.add(sub)
             db.commit()

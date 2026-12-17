@@ -310,3 +310,67 @@ def test_admin_plan_pricing_update_webhook_and_podcast_analysis(client, db, monk
             headers=admin_headers,
             json={"name": "Starter Pack (5 PDFs) — Monthly", "amount_inr": 50, "pdf_limit": 5, "podcast_limit": 5},
         )
+
+
+def test_option_a_subscription_stacking_and_idempotency(client, db, monkeypatch):
+    import json as _json
+    monkeypatch.setattr(settings, "RAZORPAY_KEY_SECRET", "test_rzp_secret_stack_123")
+    monkeypatch.setattr(settings, "RAZORPAY_WEBHOOK_SECRET", "wh_stack_secret_456")
+
+    student, student_headers = _create_user_headers(db, "student")
+
+    # 1. Buy Standard 12-PDF Monthly plan
+    chk1 = client.post(
+        "/api/v1/subscriptions/checkout",
+        headers=student_headers,
+        json={"plan_id": "2_subjects_monthly"},
+    )
+    assert chk1.status_code == 200
+    order1 = chk1.json()["order_id"]
+    pay1 = f"pay_1_{uuid.uuid4().hex[:8]}"
+    sig1 = hmac.new(b"test_rzp_secret_stack_123", f"{order1}|{pay1}".encode("utf-8"), hashlib.sha256).hexdigest()
+    ver1 = client.post(
+        "/api/v1/subscriptions/verify",
+        headers=student_headers,
+        json={"order_id": order1, "payment_id": pay1, "signature": sig1},
+    )
+    assert ver1.status_code == 200
+    assert ver1.json()["pdf_limit"] == 12
+    assert ver1.json()["podcast_limit"] == 12
+
+    # 2. Immediately buy Starter 5-PDF Monthly plan -> stacks to 17 PDFs, 17 Podcasts, ~60 days!
+    chk2 = client.post(
+        "/api/v1/subscriptions/checkout",
+        headers=student_headers,
+        json={"plan_id": "1_subject_monthly"},
+    )
+    assert chk2.status_code == 200
+    order2 = chk2.json()["order_id"]
+    pay2 = f"pay_2_{uuid.uuid4().hex[:8]}"
+    sig2 = hmac.new(b"test_rzp_secret_stack_123", f"{order2}|{pay2}".encode("utf-8"), hashlib.sha256).hexdigest()
+    ver2 = client.post(
+        "/api/v1/subscriptions/verify",
+        headers=student_headers,
+        json={"order_id": order2, "payment_id": pay2, "signature": sig2},
+    )
+    assert ver2.status_code == 200
+    v2 = ver2.json()
+    assert v2["pdf_limit"] == 17
+    assert v2["podcast_limit"] == 17
+    assert v2["days_remaining"] >= 59
+
+    # 3. Duplicate webhook for order2 must be idempotent (never double-credit to 22)
+    wh_body = _json.dumps({
+        "event": "payment.captured",
+        "payload": {"payment": {"entity": {"id": pay2, "order_id": order2}}},
+    }).encode("utf-8")
+    wh_sig = hmac.new(b"wh_stack_secret_456", wh_body, hashlib.sha256).hexdigest()
+    wh = client.post(
+        "/api/v1/subscriptions/webhook",
+        content=wh_body,
+        headers={"X-Razorpay-Signature": wh_sig, "Content-Type": "application/json"},
+    )
+    assert wh.status_code == 200
+    ent_after = client.get("/api/v1/subscriptions/me", headers=student_headers).json()
+    assert ent_after["pdf_limit"] == 17
+    assert ent_after["podcast_limit"] == 17
