@@ -1,4 +1,6 @@
+import base64
 import concurrent.futures
+import io
 import itertools
 import json
 import logging
@@ -8,7 +10,7 @@ import threading
 import time
 import unicodedata
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 from pydantic import TypeAdapter
@@ -2552,6 +2554,146 @@ class LLMService:
             "study_cards": list(analysis.get("study_cards") or [])[:5],
             "dialogue": dialogue,
         }
+
+    def _call_gemini_pdf_ocr(
+        self,
+        pdf_chunk_bytes: bytes,
+        page_start: int,
+        page_end: int,
+    ) -> Optional[List[Dict[str, Any]]]:
+        """Call Gemini Vision API directly on a bounded PDF slice to transcribe handwritten/scanned pages."""
+        keys_to_try = self.gemini_pool.get_rotated_keys(self.gemini_keys)
+        if not keys_to_try:
+            return None
+
+        b64_pdf = base64.b64encode(pdf_chunk_bytes).decode("ascii")
+        prompt = (
+            f"Read and transcribe ALL handwritten or scanned text, formulas, definitions, and headings "
+            f"from pages {page_start} to {page_end} of this PDF.\n"
+            "Return ONLY valid JSON matching:\n"
+            '{"pages": [{"page": 1, "text": "..."}]}\n'
+            f"Number page indices cleanly starting from {page_start}. Preserve equations in readable plain text."
+        )
+        vision_models = [
+            "gemini-flash-latest",
+            "gemini-flash-lite-latest",
+            "gemini-3.8-flash",
+            "gemini-3.1-flash-lite",
+        ]
+        for gemini_model in vision_models:
+            if is_model_dead(gemini_model):
+                continue
+            for api_key in keys_to_try:
+                try:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{gemini_model}:generateContent"
+                    payload = {
+                        "contents": [
+                            {
+                                "parts": [
+                                    {"text": prompt},
+                                    {"inline_data": {"mime_type": "application/pdf", "data": b64_pdf}},
+                                ]
+                            }
+                        ],
+                        "generationConfig": {
+                            "responseMimeType": "application/json",
+                            "temperature": 0.1,
+                            "maxOutputTokens": 4096,
+                        },
+                    }
+                    resp = self._groq_client.post(
+                        url,
+                        json=payload,
+                        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                        timeout=httpx.Timeout(35.0, connect=5.0),
+                    )
+                    if resp.status_code == 404:
+                        mark_model_dead(gemini_model)
+                        break
+                    if resp.status_code == 429:
+                        continue
+                    if resp.status_code == 503:
+                        mark_model_dead(gemini_model, duration=60.0)
+                        break
+                    resp.raise_for_status()
+                    data = resp.json()
+                    parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+                    if parts:
+                        parsed = sanitize_and_parse_json(str(parts[0].get("text") or "").strip())
+                        if isinstance(parsed, dict) and isinstance(parsed.get("pages"), list):
+                            return parsed["pages"]
+                        if isinstance(parsed, list):
+                            return parsed
+                except Exception as exc:
+                    logger.warning("Gemini PDF OCR failed on %s: %s", gemini_model, exc)
+                    continue
+        return None
+
+    def extract_text_from_scanned_pdf(
+        self,
+        pdf_bytes: bytes,
+        max_ocr_pages: int = 30,
+        batch_pages: int = 10,
+    ) -> Optional[Tuple[str, int, Dict[int, str]]]:
+        """
+        OCR fallback for scanned or handwritten PDFs using Gemini Vision in small page batches.
+        Returns (cleaned_full_text, total_pages, pages_dict) or None if OCR is unavailable/empty.
+        """
+        if not pdf_bytes or len(self.gemini_keys) == 0:
+            return None
+
+        from pypdf import PdfReader, PdfWriter
+        from app.services.pdf_service import PDFService
+
+        try:
+            reader = PdfReader(io.BytesIO(pdf_bytes))
+            total_pages = len(reader.pages)
+        except Exception as exc:
+            logger.warning("Scanned PDF reader failed: %s", exc)
+            return None
+
+        if total_pages <= 0:
+            return None
+
+        pages_to_scan = min(total_pages, max_ocr_pages)
+        pages_dict: Dict[int, str] = {}
+        extracted_sections: List[str] = []
+
+        for start_idx in range(0, pages_to_scan, batch_pages):
+            end_idx = min(pages_to_scan, start_idx + batch_pages)
+            writer = PdfWriter()
+            for p_idx in range(start_idx, end_idx):
+                writer.add_page(reader.pages[p_idx])
+            buf = io.BytesIO()
+            writer.write(buf)
+            chunk_bytes = buf.getvalue()
+            buf.close()
+
+            ocr_pages = self._call_gemini_pdf_ocr(chunk_bytes, start_idx + 1, end_idx)
+            if not ocr_pages:
+                continue
+
+            for offset, item in enumerate(ocr_pages):
+                if not isinstance(item, dict):
+                    continue
+                raw_txt = str(item.get("text") or "").strip()
+                cleaned = PDFService.sanitize_text(raw_txt)
+                if not cleaned:
+                    continue
+                raw_pg = item.get("page")
+                try:
+                    pg_num = int(raw_pg)
+                except (TypeError, ValueError):
+                    pg_num = start_idx + offset + 1
+                if pg_num < 1 or pg_num > pages_to_scan:
+                    pg_num = min(pages_to_scan, start_idx + offset + 1)
+                pages_dict[pg_num] = cleaned
+                extracted_sections.append(f"--- Page {pg_num} ---\n{cleaned}")
+
+        full_text = "\n\n".join(extracted_sections).strip()
+        if len(full_text) < 50:
+            return None
+        return full_text, total_pages, pages_dict
 
 
 llm_service = LLMService()

@@ -143,10 +143,23 @@ async def _process_and_store_syllabus_upload(
                         pdf_service.extract_text_and_pages, content_bytes
                     )
                 except ValueError as ve:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=str(ve),
-                    )
+                    # Fallback to Gemini Vision OCR for scanned / handwritten PDFs
+                    if "no selectable text" in str(ve).lower() or "scanned image" in str(ve).lower():
+                        ocr_result = await run_in_threadpool(
+                            llm_service.extract_text_from_scanned_pdf, content_bytes
+                        )
+                        if ocr_result:
+                            cleaned_text, total_pages, pages_dict = ocr_result
+                        else:
+                            raise HTTPException(
+                                status_code=status.HTTP_400_BAD_REQUEST,
+                                detail=str(ve),
+                            )
+                    else:
+                        raise HTTPException(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=str(ve),
+                        )
             else:
                 cleaned_text = content_bytes.decode("utf-8", errors="ignore")
                 total_pages = 1
