@@ -288,3 +288,68 @@ def test_full_pdf_feynman_study_cards_and_document_topics(client, db, monkeypatc
     fetched = client.get(f"/api/v1/podcast/episodes/{body['id']}", headers=s1)
     assert fetched.status_code == 200
     assert len(fetched.json()["study_cards"]) == len(body["study_cards"])
+
+
+def test_key_pool_429_cooldown_and_podcast_dict_unwrap_max_two_calls(monkeypatch):
+    from app.services.llm_service import GroqKeyPool, llm_service
+
+    pool = GroqKeyPool(["k1", "k2"])
+    pool.mark_rate_limited("k1", 60.0)
+    assert pool.get_rotated_keys()[0] == "k2"
+
+    calls = []
+
+    def fake_call_groq(prompt, system_message="", temperature=0.7, unwrap_list=True):
+        assert unwrap_list is False
+        calls.append({"prompt_len": len(prompt), "unwrap_list": unwrap_list})
+        if len(calls) == 1:
+            return {
+                "core_summary": "Overview of thermodynamics laws and entropy.",
+                "keywords": ["Thermodynamics", "Entropy", "Enthalpy"],
+                "main_sections": [
+                    {
+                        "heading": "First Law",
+                        "key_points": ["Energy conservation", "Internal energy"],
+                        "exam_tip": "Track sign of work done.",
+                        "simple_explanation": "Energy just changes form.",
+                        "real_world_example": "A car engine turning fuel into motion.",
+                    }
+                ],
+                "study_cards": [
+                    {
+                        "concept": "First Law",
+                        "core_idea": "Energy cannot be created or destroyed.",
+                        "simple_explanation": "Total energy stays constant.",
+                        "real_world_example": "Heating water in a closed kettle.",
+                        "exam_trap": "Watch heat vs work sign conventions.",
+                    }
+                ],
+                "student_takeaways": ["Conservation of energy"],
+            }
+        return {
+            "title": "Thermodynamics Deep Dive",
+            "summary": "Covers the first law and entropy.",
+            "key_takeaways": ["Energy conservation"],
+            "dialogue": [
+                {"speaker": "Riya", "voice_hint": "female", "text": "Welcome to our notes breakdown!"},
+                {"speaker": "Aarav", "voice_hint": "male", "text": "Let's start with the First Law."},
+            ],
+        }
+
+    monkeypatch.setattr(llm_service.groq_pool, "keys", ["fake-groq-key"])
+    monkeypatch.setattr(llm_service, "_call_groq", fake_call_groq)
+
+    long_notes = ("Thermodynamics studies heat, work, temperature, and entropy. " * 250)
+    assert len(long_notes) > 10000
+
+    result = llm_service.generate_podcast_script(
+        subject="Physics",
+        topic="Thermodynamics",
+        notes_text=long_notes,
+        language="English",
+    )
+
+    assert len(calls) == 2
+    assert len(result["study_cards"]) == 1
+    assert result["keywords"] == ["Thermodynamics", "Entropy", "Enthalpy"]
+    assert len(result["dialogue"]) == 2

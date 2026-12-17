@@ -99,13 +99,14 @@ def generate_quiz(
     if db_service and current_user and db_service.is_user_pro(current_user.id):
         limit *= 2
     
-    # Generate rate limit key - per-user for authenticated, IP+UA for anonymous
-    rate_limit_key = quiz_rate_limiter.get_client_key(http_request, current_user.id if current_user else None)
-    quiz_rate_limiter.check(
-        f"{rate_limit_key}:{bucket}",
-        limit,
-        "Too many quiz generation requests. Please wait a minute and try again.",
-    )
+    # Generate rate limit key - per-user for authenticated, IP+UA for anonymous (Admins exempt for QA)
+    if not current_user or current_user.role != "admin":
+        rate_limit_key = quiz_rate_limiter.get_client_key(http_request, current_user.id if current_user else None)
+        quiz_rate_limiter.check(
+            f"{rate_limit_key}:{bucket}",
+            limit,
+            "Too many quiz generation requests. Please wait a minute and try again.",
+        )
 
     effective_language = getattr(request, "language", "Auto")
     if "language" not in request.model_fields_set and current_user and getattr(current_user, "preferred_language", None):
@@ -358,12 +359,13 @@ def generate_fix_mistakes_quiz(
             detail="Database service unavailable.",
         )
 
-    rate_limit_key = quiz_rate_limiter.get_client_key(http_request, current_user.id)
-    quiz_rate_limiter.check(
-        f"{rate_limit_key}:std",
-        settings.QUIZ_RATE_LIMIT_PER_MIN,
-        "Too many quiz generation requests. Please wait a minute and try again.",
-    )
+    if current_user.role != "admin":
+        rate_limit_key = quiz_rate_limiter.get_client_key(http_request, current_user.id)
+        quiz_rate_limiter.check(
+            f"{rate_limit_key}:std",
+            settings.QUIZ_RATE_LIMIT_PER_MIN,
+            "Too many quiz generation requests. Please wait a minute and try again.",
+        )
 
     questions_list, resolved_subject, resolved_topic = db_service.get_student_mistake_questions(
         user_id=current_user.id,
