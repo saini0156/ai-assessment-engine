@@ -1524,13 +1524,13 @@ export default function UsersPage() {
                               {u.email}
                             </p>
                             {u.subscription_status === "active" && u.subscription_plan ? (
-                              <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                                <Crown className="h-3 w-3" />
-                                {u.subscription_plan}
+                              <span className="mt-1 inline-flex max-w-full flex-wrap items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
+                                <Crown className="h-3 w-3 shrink-0" />
+                                <span className="truncate">{u.subscription_plan}</span>
                                 {u.subscription_amount_inr ? ` · ₹${u.subscription_amount_inr}` : ""}
                               </span>
                             ) : u.subscription_status === "pending" ? (
-                              <span className="mt-1 inline-flex items-center rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
+                              <span className="mt-1 inline-flex items-center rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-500/20 dark:text-sky-200">
                                 Checkout Pending
                               </span>
                             ) : null}
@@ -1744,19 +1744,29 @@ export default function UsersPage() {
                         <p className="truncate text-xs" style={{ color: "var(--s8-muted)" }}>
                           {u.email}
                         </p>
-                        {u.subscription_status === "active" && u.subscription_plan && (
+                        {u.subscription_status === "active" && u.subscription_plan ? (
                           <span
-                            className="mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                            className="mt-1 inline-flex max-w-full flex-wrap items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
                             style={{
                               backgroundColor: "var(--ob-ok-soft)",
                               color: "var(--ob-ok)",
                             }}
                           >
-                            <Crown className="h-3 w-3" />
-                            {u.subscription_plan}
+                            <Crown className="h-3 w-3 shrink-0" />
+                            <span className="truncate">{u.subscription_plan}</span>
                             {u.subscription_amount_inr ? ` · ₹${u.subscription_amount_inr}` : ""}
                           </span>
-                        )}
+                        ) : u.subscription_status === "pending" ? (
+                          <span
+                            className="mt-1 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold"
+                            style={{
+                              backgroundColor: "var(--ob-warn-soft)",
+                              color: "var(--ob-warn)",
+                            }}
+                          >
+                            Checkout Pending
+                          </span>
+                        ) : null}
                       </div>
                     </div>
 

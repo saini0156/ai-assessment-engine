@@ -263,7 +263,7 @@ export default function AdminDashboard() {
               <Link
                 key={item.href}
                 href={item.href}
-                className="tap-btn space-y-1 rounded-[20px] p-3.5 text-left"
+                className="tap-btn space-y-1 rounded-[20px] p-3.5 text-left last:col-span-2"
                 style={{
                   backgroundColor: "var(--s8-surface)",
                   border: "1px solid var(--s8-border)",
@@ -362,7 +362,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* Quick Actions (makes all Admin tools one-tap on mobile & desktop) */}
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {[
           { href: "/admin/users", label: "Manage Users", icon: Users, sub: "Roles, passwords & activity" },
           { href: "/admin/plans", label: "Plans & Payments", icon: Crown, sub: "Edit pricing & paid students" },
