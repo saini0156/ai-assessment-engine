@@ -21,7 +21,7 @@ function PlansContent({ isMobile }: { isMobile: boolean }) {
             <Link
               href="/notes"
               aria-label="Back"
-              className="tap-btn flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold"
+              className="tap-btn flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold"
               style={{
                 backgroundColor: "var(--ob-soft)",
                 color: "var(--ob-text)",

@@ -400,7 +400,8 @@ export function MobileHomeView() {
             <div className="grid grid-cols-2 gap-2.5 pt-0.5">
               <Link
                 href="/quiz/new"
-                className="tap-btn flex min-h-[44px] items-center justify-center rounded-full bg-white px-3 text-xs font-extrabold text-[#121110] shadow-sm"
+                className="tap-btn flex min-h-[44px] items-center justify-center rounded-full px-3 text-xs font-extrabold shadow-sm"
+                style={{ backgroundColor: "#FFFFFF", color: "#121110" }}
               >
                 Quick Practice →
               </Link>
