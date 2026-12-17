@@ -195,7 +195,7 @@ export default function AdminPlansPage() {
             Activated Volume
           </p>
           <p className="mt-1 text-xl font-extrabold tabular-nums">
-            ₹{totalRevenue}
+            ₹{totalRevenue.toLocaleString()}
           </p>
         </div>
         <div
@@ -211,34 +211,34 @@ export default function AdminPlansPage() {
 
       {/* Tab Switch */}
       <div
-        className="inline-grid grid-cols-2 rounded-full p-1 text-xs font-bold"
+        className="grid w-full grid-cols-2 rounded-full p-1 text-[11px] font-bold sm:inline-grid sm:w-auto sm:text-xs"
         style={{ backgroundColor: "var(--ob-soft)" }}
       >
         <button
           type="button"
           onClick={() => setTab("packages")}
-          className="tap-btn inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full px-4 transition-colors"
+          className="tap-btn inline-flex min-h-[38px] items-center justify-center gap-1 rounded-full px-2 transition-colors sm:gap-1.5 sm:px-4"
           style={
             tab === "packages"
               ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
               : { color: "var(--ob-muted)" }
           }
         >
-          <IndianRupee className="h-3.5 w-3.5" />
-          Edit Package Prices ({plans.length})
+          <IndianRupee className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">Packages ({plans.length})</span>
         </button>
         <button
           type="button"
           onClick={() => setTab("payments")}
-          className="tap-btn inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full px-4 transition-colors"
+          className="tap-btn inline-flex min-h-[38px] items-center justify-center gap-1 rounded-full px-2 transition-colors sm:gap-1.5 sm:px-4"
           style={
             tab === "payments"
               ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
               : { color: "var(--ob-muted)" }
           }
         >
-          <Receipt className="h-3.5 w-3.5" />
-          Student Payments ({payments.length})
+          <Receipt className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">Payments ({payments.length})</span>
         </button>
       </div>
 
@@ -295,27 +295,29 @@ export default function AdminPlansPage() {
                   opacity: d.is_active ? 1 : 0.72,
                 }}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span
-                    className="rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold"
+                    className="max-w-full truncate rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold"
                     style={{ backgroundColor: "var(--ob-soft)", color: "var(--s8-muted)" }}
                   >
                     {plan.plan_id} · {plan.billing_cycle}
                   </span>
-                  <div className="flex items-center gap-3 text-[11px] font-semibold">
-                    <label className="inline-flex cursor-pointer items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-3 text-[11px] font-semibold">
+                    <label className="inline-flex min-h-[28px] cursor-pointer items-center gap-1.5">
                       <input
                         type="checkbox"
                         checked={d.popular}
                         onChange={(e) => updateDraft(plan.plan_id, "popular", e.target.checked)}
+                        className="h-4 w-4 accent-emerald-600 dark:accent-amber-400"
                       />
                       Popular
                     </label>
-                    <label className="inline-flex cursor-pointer items-center gap-1">
+                    <label className="inline-flex min-h-[28px] cursor-pointer items-center gap-1.5">
                       <input
                         type="checkbox"
                         checked={d.is_active}
                         onChange={(e) => updateDraft(plan.plan_id, "is_active", e.target.checked)}
+                        className="h-4 w-4 accent-emerald-600 dark:accent-amber-400"
                       />
                       Active
                     </label>
@@ -339,7 +341,7 @@ export default function AdminPlansPage() {
                   />
                 </div>
 
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                   <div>
                     <label className="block text-[10px] font-bold" style={{ color: "var(--s8-muted)" }}>
                       Price (₹)
@@ -453,15 +455,15 @@ export default function AdminPlansPage() {
           {payments.map((pay) => (
             <div
               key={pay.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4"
+              className="flex flex-col gap-2.5 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between"
               style={{
                 backgroundColor: "var(--s8-surface)",
                 border: "1px solid var(--s8-border)",
               }}
             >
-              <div className="min-w-0 space-y-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-bold">{pay.user_name}</span>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="truncate text-sm font-bold">{pay.user_name}</span>
                   <span
                     className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase"
                     style={
@@ -479,25 +481,30 @@ export default function AdminPlansPage() {
                     {pay.payment_provider}
                   </span>
                 </div>
-                <p className="truncate text-xs" style={{ color: "var(--s8-muted)" }}>
-                  {pay.user_email} · <b>{pay.plan_name}</b> ({pay.pdf_limit} PDFs / {pay.podcast_limit} Podcasts)
+                <p className="break-words text-xs" style={{ color: "var(--s8-muted)" }}>
+                  <span className="break-all">{pay.user_email}</span> ·{" "}
+                  <b style={{ color: "var(--s8-text)" }}>{pay.plan_name}</b> ({pay.pdf_limit} PDFs /{" "}
+                  {pay.podcast_limit} Podcasts)
                 </p>
-                <p className="truncate font-mono text-[10px]" style={{ color: "var(--s8-muted)" }}>
+                <p className="break-all font-mono text-[10px]" style={{ color: "var(--s8-muted)" }}>
                   Order: {pay.provider_order_id || "—"}
                   {pay.provider_payment_id ? ` · Payment: ${pay.provider_payment_id}` : ""}
                 </p>
               </div>
 
-              <div className="text-right">
+              <div
+                className="flex items-center justify-between gap-3 border-t pt-2 sm:block sm:shrink-0 sm:border-t-0 sm:pt-0 sm:text-right"
+                style={{ borderColor: "var(--s8-border)" }}
+              >
                 <p className="text-lg font-black tabular-nums">₹{pay.amount_inr}</p>
-                <p className="text-[10px]" style={{ color: "var(--s8-muted)" }}>
-                  Created: {formatDateTime(pay.created_at)}
-                </p>
-                {pay.expires_at && (
-                  <p className="text-[10px]" style={{ color: "var(--ob-ok)" }}>
-                    Expires: {formatDateTime(pay.expires_at)}
-                  </p>
-                )}
+                <div className="text-right text-[10px]" style={{ color: "var(--s8-muted)" }}>
+                  <p>Created: {formatDateTime(pay.created_at)}</p>
+                  {pay.expires_at && (
+                    <p style={{ color: "var(--ob-ok)" }}>
+                      Expires: {formatDateTime(pay.expires_at)}
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
           ))}

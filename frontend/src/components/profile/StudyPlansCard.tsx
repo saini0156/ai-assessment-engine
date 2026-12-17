@@ -363,7 +363,7 @@ export function StudyPlansCard() {
           {/* Dynamic Billing Cycle Switch */}
           {cycles.length > 1 && (
             <div
-              className="grid gap-1 rounded-full p-1 text-[11px] font-bold"
+              className="grid gap-1 rounded-full p-1 text-[10px] font-bold sm:text-xs"
               style={{
                 backgroundColor: "var(--ob-soft)",
                 gridTemplateColumns: `repeat(${Math.min(4, cycles.length)}, minmax(0, 1fr))`,
@@ -374,7 +374,7 @@ export function StudyPlansCard() {
                   key={c}
                   type="button"
                   onClick={() => handleCycleSelect(c)}
-                  className="tap-btn min-h-[34px] truncate rounded-full px-1.5 transition-colors"
+                  className="tap-btn min-h-[36px] whitespace-nowrap rounded-full px-1 transition-colors"
                   style={
                     selectedCycle === c
                       ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
@@ -388,7 +388,7 @@ export function StudyPlansCard() {
           )}
 
           {/* Live Plan Cards */}
-          <div className="space-y-2.5">
+          <div className="grid gap-3 sm:grid-cols-2">
             {cyclePlans.map((plan) => {
               const on = activePlan?.plan_id === plan.plan_id;
               return (
@@ -400,7 +400,7 @@ export function StudyPlansCard() {
                     setCheckoutError(null);
                     setPendingManual(null);
                   }}
-                  className="tap-btn w-full space-y-2 rounded-[22px] p-4 text-left"
+                  className="tap-btn flex h-full w-full flex-col justify-between space-y-2 rounded-[22px] p-4 text-left"
                   style={{
                     backgroundColor: "var(--ob-card)",
                     border: on
