@@ -5,11 +5,13 @@ import uuid
 from typing import List
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.config import settings
 from app.models.schemas import (
     AdminGrantSubscriptionRequest,
+    AdminPaymentItem,
+    AdminPlanUpdateRequest,
     SubscriptionCheckoutRequest,
     SubscriptionCheckoutResponse,
     SubscriptionPlanItem,
@@ -32,8 +34,58 @@ router = APIRouter(prefix="/subscriptions", tags=["Subscriptions"])
 
 @router.get("/plans", response_model=List[SubscriptionPlanItem])
 def list_subscription_plans():
-    """Return available Subject & Pro subscription plans with pricing and unlocked Pro perks."""
+    """Return available subscription plans with live pricing and unlocked Pro perks."""
+    if db_service:
+        return [SubscriptionPlanItem(**p) for p in db_service.get_subscription_plans(include_inactive=False)]
     return [SubscriptionPlanItem(**p) for p in SUBSCRIPTION_PLANS]
+
+
+@router.get("/admin/plans", response_model=List[SubscriptionPlanItem])
+def admin_list_subscription_plans(
+    current_admin: User = Depends(get_current_admin),
+):
+    """Admin Only: List all subscription packages (including disabled plans) for editing."""
+    if not db_service:
+        return [SubscriptionPlanItem(**p) for p in SUBSCRIPTION_PLANS]
+    return [SubscriptionPlanItem(**p) for p in db_service.get_subscription_plans(include_inactive=True)]
+
+
+@router.patch("/admin/plans/{plan_id}", response_model=SubscriptionPlanItem)
+def admin_update_subscription_plan(
+    plan_id: str,
+    payload: AdminPlanUpdateRequest,
+    current_admin: User = Depends(get_current_admin),
+):
+    """Admin Only: Update price, PDF limit, podcast limit, name, or visibility of any package."""
+    if not db_service:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database service unavailable.",
+        )
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide at least one field to update.",
+        )
+    updated = db_service.update_subscription_plan(plan_id, updates)
+    if not updated:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Subscription plan '{plan_id}' not found.",
+        )
+    return SubscriptionPlanItem(**updated)
+
+
+@router.get("/admin/payments", response_model=List[AdminPaymentItem])
+def admin_list_subscription_payments(
+    limit: int = 100,
+    current_admin: User = Depends(get_current_admin),
+):
+    """Admin Only: View all student subscription payments, Razorpay payment IDs, and active statuses."""
+    if not db_service:
+        return []
+    return [AdminPaymentItem(**row) for row in db_service.list_admin_payments(limit=limit)]
 
 
 @router.get("/me", response_model=UserEntitlementsResponse)
@@ -66,7 +118,7 @@ def create_subscription_checkout(
             detail="Database service unavailable.",
         )
 
-    plan = get_plan_by_id(request.plan_id)
+    plan = db_service.get_subscription_plan(request.plan_id)
     if not plan:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -176,7 +228,7 @@ def verify_subscription_payment(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found.")
     if sub_row["user_id"] != current_user.id and current_user.role != "admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized for this order.")
-    plan = get_plan_by_id(sub_row["plan_id"]) or {"duration_days": 30}
+    plan = db_service.get_subscription_plan(sub_row["plan_id"], include_inactive=True) or get_plan_by_id(sub_row["plan_id"]) or {"duration_days": 30}
 
     activated = db_service.activate_subscription_by_order(
         order_id=request.order_id.strip(),
@@ -201,7 +253,7 @@ def admin_grant_subscription(
             detail="Database service unavailable.",
         )
 
-    plan = get_plan_by_id(request.plan_id)
+    plan = db_service.get_subscription_plan(request.plan_id, include_inactive=True) or get_plan_by_id(request.plan_id)
     if not plan:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -231,3 +283,52 @@ def admin_grant_subscription(
         )
 
     return UserEntitlementsResponse(**db_service.get_user_entitlements(target_user_id))
+
+
+@router.post("/webhook")
+async def razorpay_subscription_webhook(request: Request):
+    """
+    Razorpay Server-to-Server Webhook (payment.captured / order.paid):
+    Automatically activates the user's subscription even if they close the browser right after paying.
+    """
+    if not db_service:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Database unavailable.")
+
+    webhook_secret = getattr(settings, "RAZORPAY_WEBHOOK_SECRET", "") or ""
+    if not webhook_secret:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Webhook secret not configured.")
+
+    raw_body = await request.body()
+    sig = (request.headers.get("X-Razorpay-Signature") or "").strip()
+    expected = hmac.new(webhook_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    if not sig or not hmac.compare_digest(expected, sig):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid webhook signature.")
+
+    try:
+        event_data = await request.json()
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid JSON payload.")
+
+    event_name = str(event_data.get("event") or "").strip()
+    if event_name not in {"payment.captured", "order.paid"}:
+        return {"status": "ignored", "event": event_name}
+
+    pay_entity = (((event_data.get("payload") or {}).get("payment") or {}).get("entity") or {})
+    order_entity = (((event_data.get("payload") or {}).get("order") or {}).get("entity") or {})
+    order_id = str(pay_entity.get("order_id") or order_entity.get("id") or "").strip()
+    payment_id = str(pay_entity.get("id") or f"wh_{uuid.uuid4().hex[:10]}").strip()
+
+    if not order_id:
+        return {"status": "ignored", "reason": "missing_order_id"}
+
+    sub_row = db_service.get_subscription_by_order(order_id)
+    if not sub_row:
+        return {"status": "ignored", "reason": "order_not_found"}
+
+    plan = db_service.get_subscription_plan(sub_row["plan_id"], include_inactive=True) or get_plan_by_id(sub_row["plan_id"]) or {"duration_days": 30}
+    activated = db_service.activate_subscription_by_order(
+        order_id=order_id,
+        payment_id=payment_id,
+        duration_days=int(plan["duration_days"]),
+    )
+    return {"status": "activated" if activated else "failed", "order_id": order_id}

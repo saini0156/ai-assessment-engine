@@ -24,7 +24,7 @@ from app.models.feedback import Feedback
 from app.models.curriculum_translation import CurriculumTranslation
 from app.models.free_trial_claim import FreeTrialClaim
 from app.models.podcast_episode import PodcastEpisode
-from app.models.subscription import UserSubscription
+from app.models.subscription import SubscriptionPlanConfig, UserSubscription
 from app.models.schemas import InternalQuizSession, QuestionReview, InternalQuestion, sanitize_language_name
 
 logger = logging.getLogger(__name__)
@@ -1486,6 +1486,19 @@ class DatabaseService:
                 for row in stats_rows
             }
 
+            sub_rows = (
+                db.query(UserSubscription)
+                .order_by(UserSubscription.created_at.desc())
+                .all()
+            )
+            sub_map: Dict[str, UserSubscription] = {}
+            for s in sub_rows:
+                uid = str(s.user_id)
+                cur = sub_map.get(uid)
+                if cur is None or (s.status == "active" and cur.status != "active"):
+                    sub_map[uid] = s
+
+            now_utc = datetime.now(timezone.utc)
             result = []
             for u in users:
                 user_stat = stats_map.get(
@@ -1493,6 +1506,21 @@ class DatabaseService:
                     {"quizzes_taken": 0, "avg_score": 0.0, "last_active": None}
                 )
                 role_display = "admin" if u.role == "admin" else "user"
+                user_sub = sub_map.get(str(u.id))
+                sub_plan = None
+                sub_status = "free"
+                sub_amount = None
+                sub_expires = None
+                sub_pay_id = None
+                if user_sub:
+                    exp = self._normalize_utc(user_sub.expires_at)
+                    is_active_valid = user_sub.status == "active" and (exp is None or exp >= now_utc)
+                    if is_active_valid or user_sub.status == "pending":
+                        sub_plan = user_sub.plan_name
+                        sub_status = user_sub.status
+                        sub_amount = int(user_sub.amount_inr or 0)
+                        sub_expires = exp.isoformat() if exp else None
+                        sub_pay_id = user_sub.provider_payment_id
                 result.append({
                     "id": str(u.id),
                     "name": u.full_name or "Anonymous",
@@ -1509,6 +1537,11 @@ class DatabaseService:
                     "quizzes_taken": user_stat["quizzes_taken"],
                     "avg_score": user_stat["avg_score"],
                     "last_active": user_stat["last_active"],
+                    "subscription_plan": sub_plan,
+                    "subscription_status": sub_status,
+                    "subscription_amount_inr": sub_amount,
+                    "subscription_expires_at": sub_expires,
+                    "last_payment_id": sub_pay_id,
                 })
             return result
         except Exception as e:
@@ -3126,6 +3159,14 @@ class DatabaseService:
         except Exception:
             takeaways = []
         try:
+            keywords = _json.loads(getattr(ep, "keywords_json", "[]") or "[]")
+        except Exception:
+            keywords = []
+        try:
+            main_sections = _json.loads(getattr(ep, "main_sections_json", "[]") or "[]")
+        except Exception:
+            main_sections = []
+        try:
             dialogue = _json.loads(ep.dialogue_json or "[]")
         except Exception:
             dialogue = []
@@ -3142,6 +3183,8 @@ class DatabaseService:
             "title": ep.title,
             "summary": ep.summary or "",
             "key_takeaways": takeaways if isinstance(takeaways, list) else [],
+            "keywords": keywords if isinstance(keywords, list) else [],
+            "main_sections": main_sections if isinstance(main_sections, list) else [],
             "dialogue": dialogue if isinstance(dialogue, list) else [],
             "audio_storage_path": ep.audio_storage_path,
             "audio_duration_seconds": int(ep.audio_duration_seconds or 0),
@@ -3191,6 +3234,8 @@ class DatabaseService:
                     title=payload["title"],
                     summary=payload.get("summary", ""),
                     key_takeaways_json=_json.dumps(payload.get("key_takeaways", []), ensure_ascii=False),
+                    keywords_json=_json.dumps(payload.get("keywords", []), ensure_ascii=False),
+                    main_sections_json=_json.dumps(payload.get("main_sections", []), ensure_ascii=False),
                     dialogue_json=_json.dumps(payload.get("dialogue", []), ensure_ascii=False),
                     audio_storage_path=payload.get("audio_storage_path"),
                     audio_duration_seconds=int(payload.get("audio_duration_seconds") or 0),
@@ -3203,6 +3248,8 @@ class DatabaseService:
                 ep.title = payload["title"]
                 ep.summary = payload.get("summary", "")
                 ep.key_takeaways_json = _json.dumps(payload.get("key_takeaways", []), ensure_ascii=False)
+                ep.keywords_json = _json.dumps(payload.get("keywords", []), ensure_ascii=False)
+                ep.main_sections_json = _json.dumps(payload.get("main_sections", []), ensure_ascii=False)
                 ep.dialogue_json = _json.dumps(payload.get("dialogue", []), ensure_ascii=False)
                 ep.audio_storage_path = payload.get("audio_storage_path")
                 ep.audio_duration_seconds = int(payload.get("audio_duration_seconds") or 0)
@@ -3464,6 +3511,162 @@ class DatabaseService:
             db.rollback()
             logger.error("Failed to delete podcast episode '%s': %s", episode_id, e, exc_info=True)
             return None
+        finally:
+            db.close()
+
+    @staticmethod
+    def _serialize_plan_config(row: SubscriptionPlanConfig) -> Dict[str, Any]:
+        import json as _json
+        try:
+            feats = _json.loads(row.features_json or "[]")
+        except Exception:
+            feats = []
+        return {
+            "plan_id": row.plan_id,
+            "tier": row.tier,
+            "name": row.name,
+            "billing_cycle": row.billing_cycle,
+            "duration_days": int(row.duration_days),
+            "amount_inr": int(row.amount_inr),
+            "currency": "INR",
+            "subject_limit": int(row.subject_limit),
+            "pdf_limit": int(row.pdf_limit),
+            "podcast_limit": int(row.podcast_limit),
+            "popular": bool(row.popular),
+            "is_active": bool(row.is_active),
+            "sort_order": int(row.sort_order or 0),
+            "features": feats if isinstance(feats, list) else [],
+        }
+
+    def _ensure_plans_seeded(self, db) -> None:
+        import json as _json
+        from app.services.subscription_plans import SUBSCRIPTION_PLANS
+
+        existing_ids = {r[0] for r in db.query(SubscriptionPlanConfig.plan_id).all()}
+        added = False
+        for idx, p in enumerate(SUBSCRIPTION_PLANS):
+            if p["plan_id"] in existing_ids:
+                continue
+            db.add(
+                SubscriptionPlanConfig(
+                    plan_id=p["plan_id"],
+                    tier=p["tier"],
+                    name=p["name"],
+                    billing_cycle=p["billing_cycle"],
+                    duration_days=int(p["duration_days"]),
+                    amount_inr=int(p["amount_inr"]),
+                    subject_limit=int(p.get("subject_limit", 999)),
+                    pdf_limit=int(p["pdf_limit"]),
+                    podcast_limit=int(p["podcast_limit"]),
+                    popular=bool(p.get("popular", False)),
+                    is_active=bool(p.get("is_active", True)),
+                    sort_order=int(p.get("sort_order", idx + 1)),
+                    features_json=_json.dumps(p.get("features", []), ensure_ascii=False),
+                )
+            )
+            added = True
+        if added:
+            db.commit()
+
+    def get_subscription_plans(self, include_inactive: bool = False) -> List[Dict[str, Any]]:
+        from app.services.subscription_plans import SUBSCRIPTION_PLANS
+
+        db = SessionLocal()
+        try:
+            self._ensure_plans_seeded(db)
+            query = db.query(SubscriptionPlanConfig)
+            if not include_inactive:
+                query = query.filter(SubscriptionPlanConfig.is_active == True)
+            rows = query.order_by(
+                SubscriptionPlanConfig.sort_order.asc(),
+                SubscriptionPlanConfig.amount_inr.asc(),
+            ).all()
+            return [self._serialize_plan_config(r) for r in rows]
+        except Exception as e:
+            db.rollback()
+            logger.warning("Falling back to static subscription plans: %s", e)
+            return list(SUBSCRIPTION_PLANS)
+        finally:
+            db.close()
+
+    def get_subscription_plan(self, plan_id: str, include_inactive: bool = False) -> Optional[Dict[str, Any]]:
+        from app.services.subscription_plans import get_plan_by_id
+
+        clean_id = (plan_id or "").strip().lower()
+        if not clean_id:
+            return None
+        db = SessionLocal()
+        try:
+            self._ensure_plans_seeded(db)
+            query = db.query(SubscriptionPlanConfig).filter(SubscriptionPlanConfig.plan_id == clean_id)
+            if not include_inactive:
+                query = query.filter(SubscriptionPlanConfig.is_active == True)
+            row = query.first()
+            return self._serialize_plan_config(row) if row else None
+        except Exception as e:
+            logger.warning("Plan lookup fallback for '%s': %s", clean_id, e)
+            return get_plan_by_id(clean_id)
+        finally:
+            db.close()
+
+    def update_subscription_plan(self, plan_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        clean_id = (plan_id or "").strip().lower()
+        db = SessionLocal()
+        try:
+            self._ensure_plans_seeded(db)
+            row = db.query(SubscriptionPlanConfig).filter(SubscriptionPlanConfig.plan_id == clean_id).first()
+            if not row:
+                return None
+            for field in ("name", "amount_inr", "duration_days", "pdf_limit", "podcast_limit", "popular", "is_active"):
+                if field in updates and updates[field] is not None:
+                    setattr(row, field, updates[field])
+            row.updated_at = datetime.now(timezone.utc)
+            db.commit()
+            db.refresh(row)
+            return self._serialize_plan_config(row)
+        except Exception as e:
+            db.rollback()
+            logger.error("Failed to update plan '%s': %s", clean_id, e, exc_info=True)
+            return None
+        finally:
+            db.close()
+
+    def list_admin_payments(self, limit: int = 100) -> List[Dict[str, Any]]:
+        db = SessionLocal()
+        try:
+            rows = (
+                db.query(UserSubscription, User)
+                .join(User, UserSubscription.user_id == User.id)
+                .order_by(UserSubscription.created_at.desc())
+                .limit(max(1, min(500, limit)))
+                .all()
+            )
+            items = []
+            for sub, user in rows:
+                items.append({
+                    "id": str(sub.id),
+                    "user_id": str(sub.user_id),
+                    "user_name": user.full_name or "Anonymous",
+                    "user_email": user.email,
+                    "plan_id": sub.plan_id,
+                    "plan_name": sub.plan_name,
+                    "amount_inr": int(sub.amount_inr or 0),
+                    "currency": sub.currency or "INR",
+                    "pdf_limit": int(sub.pdf_limit or 0),
+                    "podcast_limit": int(sub.podcast_limit or 0),
+                    "billing_cycle": sub.billing_cycle,
+                    "status": sub.status,
+                    "payment_provider": sub.payment_provider,
+                    "provider_order_id": sub.provider_order_id,
+                    "provider_payment_id": sub.provider_payment_id,
+                    "starts_at": sub.starts_at.isoformat() if sub.starts_at else None,
+                    "expires_at": sub.expires_at.isoformat() if sub.expires_at else None,
+                    "created_at": sub.created_at.isoformat() if sub.created_at else None,
+                })
+            return items
+        except Exception as e:
+            logger.error("Failed to list admin payments: %s", e, exc_info=True)
+            return []
         finally:
             db.close()
 

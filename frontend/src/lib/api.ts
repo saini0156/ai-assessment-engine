@@ -37,6 +37,8 @@ import {
   SubscriptionCheckoutResponse,
   SubscriptionVerifyRequest,
   AdminGrantSubscriptionRequest,
+  AdminPlanUpdateRequest,
+  AdminPaymentItem,
 } from "../types";
 
 import { getSession } from "./session";
@@ -1448,4 +1450,34 @@ export const apiClient = {
     invalidateApiCache("/admin/users");
     return res;
   },
+
+  /** Admin: List all plans (including disabled) for editing prices/quotas */
+  getAdminPlans: (): Promise<SubscriptionPlan[]> =>
+    request<SubscriptionPlan[]>(
+      "/subscriptions/admin/plans",
+      { auth: true },
+      "Failed to load admin plans"
+    ),
+
+  /** Admin: Update a package's price, limits, title, or active status */
+  updateAdminPlan: async (
+    planId: string,
+    payload: AdminPlanUpdateRequest
+  ): Promise<SubscriptionPlan> => {
+    const res = await request<SubscriptionPlan>(
+      `/subscriptions/admin/plans/${encodeURIComponent(planId)}`,
+      { method: "PATCH", auth: true, json: payload },
+      "Failed to update plan"
+    );
+    invalidateApiCache("/subscriptions/");
+    return res;
+  },
+
+  /** Admin: View student payment & active subscription ledger */
+  getAdminPayments: (limit = 100): Promise<AdminPaymentItem[]> =>
+    request<AdminPaymentItem[]>(
+      `/subscriptions/admin/payments?limit=${limit}`,
+      { auth: true },
+      "Failed to load payments"
+    ),
 };

@@ -444,10 +444,7 @@ export function StudyPlansCard() {
                   </div>
 
                   <div className="text-xs font-semibold" style={{ color: "var(--ob-ok)" }}>
-                    {plan.pdf_limit} PDFs · {plan.podcast_limit} Podcasts
-                    {plan.subject_limit !== null && plan.subject_limit < 100
-                      ? ` · ${plan.subject_limit} Subject${plan.subject_limit === 1 ? "" : "s"}`
-                      : " · Unlimited Subjects"}
+                    {plan.pdf_limit} PDFs (Any Subject) · {plan.podcast_limit} AI Podcasts
                   </div>
 
                   {Array.isArray(plan.features) && plan.features.length > 0 && (

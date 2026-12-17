@@ -192,3 +192,121 @@ def test_free_to_pro_unlocks_new_pdf_uploads_podcasts_and_all_features(client, d
     assert granted.status_code == 200
     assert granted.json()["is_pro"] is True
     assert granted.json()["pdf_limit"] == 12
+
+
+def test_admin_plan_pricing_update_webhook_and_podcast_analysis(client, db, monkeypatch):
+    import json as _json
+    monkeypatch.setattr(llm_service, "groq_pool", type("EmptyPool", (), {"total_keys": staticmethod(lambda: 0)})())
+    monkeypatch.setattr(llm_service, "gemini_keys", [])
+    monkeypatch.setattr(settings, "RAZORPAY_WEBHOOK_SECRET", "wh_test_secret_98765")
+
+    student, student_headers = _create_user_headers(db, "student")
+    admin, admin_headers = _create_user_headers(db, "admin")
+
+    # 1. Student cannot update plan pricing (403); Admin can edit price & limits live
+    assert (
+        client.patch(
+            "/api/v1/subscriptions/admin/plans/1_subject_monthly",
+            headers=student_headers,
+            json={"amount_inr": 1},
+        ).status_code
+        == 403
+    )
+
+    try:
+        patched = client.patch(
+            "/api/v1/subscriptions/admin/plans/1_subject_monthly",
+            headers=admin_headers,
+            json={"name": "Starter 7 PDFs — Monthly", "amount_inr": 75, "pdf_limit": 7, "podcast_limit": 7},
+        )
+        assert patched.status_code == 200
+        assert patched.json()["amount_inr"] == 75
+        assert patched.json()["pdf_limit"] == 7
+
+        # Public plans & checkout reflect updated price immediately
+        pub_plans = {p["plan_id"]: p for p in client.get("/api/v1/subscriptions/plans").json()}
+        assert pub_plans["1_subject_monthly"]["amount_inr"] == 75
+        assert pub_plans["1_subject_monthly"]["pdf_limit"] == 7
+
+        chk = client.post(
+            "/api/v1/subscriptions/checkout",
+            headers=student_headers,
+            json={"plan_id": "1_subject_monthly"},
+        )
+        assert chk.status_code == 200
+        assert chk.json()["amount_inr"] == 75
+        assert chk.json()["amount_paise"] == 7500
+        order_id = chk.json()["order_id"]
+
+        # 2. Razorpay webhook activates subscription automatically & shows in Admin payments + users
+        wh_payload = _json.dumps({
+            "event": "payment.captured",
+            "payload": {
+                "payment": {
+                    "entity": {
+                        "id": "pay_rzp_live_001",
+                        "order_id": order_id,
+                    }
+                }
+            },
+        }).encode("utf-8")
+        wh_sig = hmac.new(b"wh_test_secret_98765", wh_payload, hashlib.sha256).hexdigest()
+        wh_res = client.post(
+            "/api/v1/subscriptions/webhook",
+            content=wh_payload,
+            headers={"X-Razorpay-Signature": wh_sig, "Content-Type": "application/json"},
+        )
+        assert wh_res.status_code == 200
+        assert wh_res.json()["status"] == "activated"
+
+        ent = client.get("/api/v1/subscriptions/me", headers=student_headers).json()
+        assert ent["is_pro"] is True
+        assert ent["pdf_limit"] == 7
+
+        # Admin payments ledger & users list show the paid student
+        payments = client.get("/api/v1/subscriptions/admin/payments", headers=admin_headers)
+        assert payments.status_code == 200
+        matching = [p for p in payments.json() if p["provider_order_id"] == order_id]
+        assert len(matching) == 1
+        assert matching[0]["provider_payment_id"] == "pay_rzp_live_001"
+        assert matching[0]["amount_inr"] == 75
+        assert matching[0]["status"] == "active"
+
+        admin_users = client.get("/api/v1/admin/users", headers=admin_headers).json()
+        stu_row = next(u for u in admin_users if u["id"] == student.id)
+        assert stu_row["subscription_status"] == "active"
+        assert stu_row["subscription_amount_inr"] == 75
+
+        # 3. Podcast generation includes analyzed keywords & main_sections
+        up = client.post(
+            "/api/v1/syllabus/upload-my-pdf",
+            headers=student_headers,
+            data={"subject": f"Electrostatics {uuid.uuid4().hex[:4]}", "phone": f"91{uuid.uuid4().int % 10**8:08d}"},
+            files={
+                "file": (
+                    "physics.txt",
+                    io.BytesIO(
+                        b"Coulomb law defines electrostatic force between charges. "
+                        b"Electric flux through closed Gaussian surface depends on enclosed charge. "
+                        b"Capacitance stores electric energy inside dielectric medium."
+                    ),
+                    "text/plain",
+                )
+            },
+        )
+        assert up.status_code == 200
+        pod = client.post(
+            "/api/v1/podcast/generate",
+            headers=student_headers,
+            json={"document_id": up.json()["document_id"], "language": "English"},
+        )
+        assert pod.status_code == 200
+        pbody = pod.json()
+        assert len(pbody["keywords"]) > 0
+        assert len(pbody["main_sections"]) > 0
+    finally:
+        client.patch(
+            "/api/v1/subscriptions/admin/plans/1_subject_monthly",
+            headers=admin_headers,
+            json={"name": "Starter Pack (5 PDFs) — Monthly", "amount_inr": 50, "pdf_limit": 5, "podcast_limit": 5},
+        )
