@@ -45,7 +45,7 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
   const [quizTopic, setQuizTopic] = useState<string | undefined>(undefined);
   const [filter, setFilter] = useState<"all" | "missed">("all");
   const [startingFix, setStartingFix] = useState(false);
-  const [showReviews, setShowReviews] = useState(false);
+  const [showReviews, setShowReviews] = useState(true);
   const [tutorTarget, setTutorTarget] = useState<QuestionReview | null>(null);
 
   useEffect(() => {
@@ -317,25 +317,30 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
             </div>
           )}
 
-          {/* Interactive Question Bars */}
-          <div>
-            <div className="flex h-10 items-end justify-center gap-1.5 px-1">
+          {/* Interactive Question Bars (wraps cleanly for 10, 30, 45, 60 Qs) */}
+          <div className="pt-1">
+            <div className="grid grid-cols-10 gap-x-1 gap-y-2">
               {results.reviews.map((r, i) => (
                 <button
                   key={r.question_id}
                   type="button"
                   onClick={() => jumpToQuestion(r.question_id)}
                   aria-label={`Jump to question ${i + 1}`}
-                  className="flex flex-1 flex-col items-center gap-1"
+                  className="tap-btn flex min-w-0 flex-col items-center gap-1"
                 >
+                  <span className="flex h-5 w-full items-end justify-center">
+                    <span
+                      style={{
+                        height: r.is_correct ? "100%" : "45%",
+                        backgroundColor: r.is_correct ? "var(--ob-ok)" : "var(--ob-danger)",
+                      }}
+                      className="w-2.5 rounded-t"
+                    />
+                  </span>
                   <span
-                    style={{
-                      height: r.is_correct ? "100%" : "45%",
-                      backgroundColor: r.is_correct ? "var(--ob-ok)" : "var(--ob-danger)",
-                    }}
-                    className="w-full max-w-[14px] rounded-t"
-                  />
-                  <span className="text-[9px] tabular-nums" style={{ color: "var(--ob-muted)" }}>
+                    className="text-[9px] font-semibold leading-none tabular-nums"
+                    style={{ color: "var(--ob-muted)" }}
+                  >
                     {i + 1}
                   </span>
                 </button>
@@ -384,6 +389,29 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
               Practice Again →
             </button>
           </div>
+
+          {missed > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setFilter("missed");
+                setShowReviews(true);
+                setTimeout(() => {
+                  document
+                    .getElementById("mobile-review-section")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }, 50);
+              }}
+              className="tap-btn flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full text-xs font-bold"
+              style={{
+                backgroundColor: "var(--accent-soft)",
+                color: "var(--accent)",
+              }}
+            >
+              <Sparkles className="h-3.5 w-3.5" strokeWidth={2} />
+              Explain My Mistakes with AI Tutor ({missed}) ↓
+            </button>
+          )}
         </div>
 
       {/* Per-Topic Score Breakdown (Full Syllabus exams) */}
@@ -455,18 +483,22 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
         />
 
         {showReviews && (
-          <div className="space-y-3 pt-2">
-            <div className="inline-flex rounded-xl border border-slate-900/[0.08] bg-white p-1 text-xs font-medium">
+          <div id="mobile-review-section" className="space-y-3 pt-2">
+            <div
+              className="inline-flex rounded-full p-1 text-xs font-semibold"
+              style={{ backgroundColor: "var(--ob-soft)" }}
+            >
               {(["all", "missed"] as const).map((f) => (
                 <button
                   key={f}
                   type="button"
                   onClick={() => setFilter(f)}
-                  className={`rounded-lg px-4 py-1.5 tabular-nums transition-colors ${
+                  className="tap-btn rounded-full px-4 py-1.5 tabular-nums transition-colors"
+                  style={
                     filter === f
-                      ? "bg-slate-700 font-semibold text-white"
-                      : "text-slate-600"
-                  }`}
+                      ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                      : { color: "var(--ob-muted)" }
+                  }
                 >
                   {f === "all"
                     ? `All (${results.total_questions})`
@@ -479,7 +511,12 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
               <article
                 id={`result-q-${rev.question_id}`}
                 key={rev.question_id}
-                className="space-y-2.5 rounded-2xl border border-slate-900/[0.08] bg-white p-4"
+                className="space-y-2.5 rounded-3xl p-4"
+                style={{
+                  backgroundColor: "var(--surface)",
+                  border: "1px solid var(--border)",
+                  boxShadow: "var(--card-shadow)",
+                }}
               >
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-medium tabular-nums text-slate-500">
@@ -533,9 +570,13 @@ export function MobileQuizResultsView({ quizId }: { quizId: string }) {
                   <button
                     type="button"
                     onClick={() => setTutorTarget(rev)}
-                    className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-slate-700 text-xs font-semibold text-white"
+                    className="tap-btn flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl text-xs font-bold"
+                    style={{
+                      backgroundColor: "var(--primary)",
+                      color: "var(--primary-fg)",
+                    }}
                   >
-                    <Sparkles className="h-3.5 w-3.5" strokeWidth={1.6} />
+                    <Sparkles className="h-3.5 w-3.5" strokeWidth={1.8} />
                     Explain my mistake
                   </button>
                 )}
