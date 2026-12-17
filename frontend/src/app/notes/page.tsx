@@ -34,6 +34,8 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
   );
   const [activeDoc, setActiveDoc] = useState<SyllabusDocument | null>(null);
   const [activeSubjectKey, setActiveSubjectKey] = useState<string | undefined>(undefined);
+  const [docTopics, setDocTopics] = useState<string[]>([]);
+  const [selectedDocTopic, setSelectedDocTopic] = useState<string | undefined>(undefined);
   const [library, setLibrary] = useState<PodcastLibraryResponse | null>(null);
   const [libraryTab, setLibraryTab] = useState<"official" | "private">("official");
   const [selectedEpisode, setSelectedEpisode] = useState<PodcastEpisodeResponse | null>(null);
@@ -115,6 +117,30 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
   useEffect(() => {
     void loadNotesData();
   }, [loadNotesData]);
+
+  useEffect(() => {
+    setSelectedDocTopic(undefined);
+    if (!activeDoc || activeDoc.id.startsWith("subj-")) {
+      setDocTopics([]);
+      return;
+    }
+    if (Array.isArray(activeDoc.topics) && activeDoc.topics.length > 0) {
+      setDocTopics(activeDoc.topics);
+      return;
+    }
+    let cancelled = false;
+    apiClient
+      .getPodcastDocumentTopics(activeDoc.id)
+      .then((list) => {
+        if (!cancelled) setDocTopics(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (!cancelled) setDocTopics([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeDoc]);
 
   const podcastTrack = useMemo(() => {
     if (activeDoc) {
@@ -330,6 +356,59 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
         </>
       )}
 
+      {/* Topic Deep-Dive Pills for selected PDF */}
+      {activeDoc && !activeDoc.id.startsWith("subj-") && docTopics.length > 0 && (
+        <div
+          className="anim-enter rounded-[20px] p-3 space-y-2"
+          style={{
+            backgroundColor: "var(--s8-surface)",
+            border: "1px solid var(--s8-border)",
+          }}
+        >
+          <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--ob-muted)" }}>
+            Deep-Dive Topic Filter ({activeDoc.filename})
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedEpisode(null);
+                setSelectedDocTopic(undefined);
+              }}
+              className="tap-btn rounded-full px-3 py-1 text-[11px] font-bold"
+              style={
+                !selectedDocTopic
+                  ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                  : { backgroundColor: "var(--ob-soft)", color: "var(--ob-text)" }
+              }
+            >
+              Full PDF Overview
+            </button>
+            {docTopics.slice(0, 10).map((tp) => {
+              const on = selectedDocTopic === tp;
+              return (
+                <button
+                  key={tp}
+                  type="button"
+                  onClick={() => {
+                    setSelectedEpisode(null);
+                    setSelectedDocTopic(tp);
+                  }}
+                  className="tap-btn rounded-full px-3 py-1 text-[11px] font-semibold"
+                  style={
+                    on
+                      ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                      : { backgroundColor: "var(--ob-soft)", color: "var(--ob-text)" }
+                  }
+                >
+                  {tp}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* AI Audio Summary Podcast Player */}
       <AudioPodcastPlayer
         documentId={
@@ -338,7 +417,8 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
             : undefined
         }
         subjectKey={podcastTrack.subjectKey}
-        title={podcastTrack.title}
+        topic={selectedDocTopic}
+        title={selectedDocTopic ? `${podcastTrack.title} — ${selectedDocTopic}` : podcastTrack.title}
         subject={podcastTrack.subject}
         fallbackScript={podcastTrack.fallbackScript}
         initialEpisode={selectedEpisode}

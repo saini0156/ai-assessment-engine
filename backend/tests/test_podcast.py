@@ -230,3 +230,61 @@ def test_public_podcast_caching_and_audio_storage_mock(client, db, monkeypatch):
     assert del_res.status_code == 200
     assert del_res.json()["audio_deleted"] is True
     assert len(deleted_keys) == 1
+
+
+def test_full_pdf_feynman_study_cards_and_document_topics(client, db, monkeypatch):
+    monkeypatch.setattr(llm_service, "groq_pool", type("EmptyPool", (), {"total_keys": staticmethod(lambda: 0)})())
+    monkeypatch.setattr(llm_service, "gemini_keys", [])
+
+    # Check window splitting covers start, middle, and end on large PDFs
+    long_text = ("BEGINNING_CONCEPT " * 250) + ("MIDDLE_CONCEPT " * 250) + ("ENDING_CONCEPT " * 250)
+    windows = llm_service._split_note_windows(long_text, window_chars=3000, max_windows=4)
+    assert len(windows) >= 3
+    assert "BEGINNING_CONCEPT" in windows[0]
+    assert "ENDING_CONCEPT" in windows[-1]
+
+    s1 = _make_user_headers(db, "student")
+    s2 = _make_user_headers(db, "student")
+    phone = f"94{uuid.uuid4().int % 10**8:08d}"
+
+    up = client.post(
+        "/api/v1/syllabus/upload-my-pdf",
+        headers=s1,
+        data={"subject": f"Thermodynamics {uuid.uuid4().hex[:4]}", "phone": phone},
+        files={
+            "file": (
+                "thermo.txt",
+                io.BytesIO(
+                    b"First law of thermodynamics states internal energy change equals heat minus work. "
+                    b"Entropy measures disorder in isolated systems during spontaneous irreversible processes. "
+                    b"Carnot engine efficiency depends strictly on source and sink temperatures."
+                ),
+                "text/plain",
+            )
+        },
+    )
+    assert up.status_code == 200
+    doc_id = up.json()["document_id"]
+
+    # Topic endpoint works for owner and rejects other students (403)
+    t_owner = client.get(f"/api/v1/podcast/document-topics/{doc_id}", headers=s1)
+    assert t_owner.status_code == 200
+    assert isinstance(t_owner.json(), list)
+    assert client.get(f"/api/v1/podcast/document-topics/{doc_id}", headers=s2).status_code == 403
+
+    pod = client.post(
+        "/api/v1/podcast/generate",
+        headers=s1,
+        json={"document_id": doc_id, "language": "English"},
+    )
+    assert pod.status_code == 200
+    body = pod.json()
+    assert len(body["keywords"]) > 0
+    assert len(body["main_sections"]) > 0
+    assert len(body["study_cards"]) > 0
+    assert body["study_cards"][0]["simple_explanation"]
+
+    # Re-fetching episode preserves study_cards cleanly
+    fetched = client.get(f"/api/v1/podcast/episodes/{body['id']}", headers=s1)
+    assert fetched.status_code == 200
+    assert len(fetched.json()["study_cards"]) == len(body["study_cards"])

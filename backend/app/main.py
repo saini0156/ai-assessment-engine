@@ -205,6 +205,8 @@ def _ensure_podcast_columns(engine) -> None:
             conn.execute(text("ALTER TABLE podcast_episodes ADD COLUMN keywords_json TEXT NOT NULL DEFAULT '[]'"))
         if "main_sections_json" not in existing:
             conn.execute(text("ALTER TABLE podcast_episodes ADD COLUMN main_sections_json TEXT NOT NULL DEFAULT '[]'"))
+        if "study_cards_json" not in existing:
+            conn.execute(text("ALTER TABLE podcast_episodes ADD COLUMN study_cards_json TEXT NOT NULL DEFAULT '[]'"))
 
 
 def _bootstrap_db_background() -> None:

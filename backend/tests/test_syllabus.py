@@ -570,3 +570,67 @@ def test_private_student_upload_isolation_and_free_trial_anti_abuse(client, db, 
         files={"file": ("clone.txt", io.BytesIO(b"Unit 1: Clone cheat attempt"), "text/plain")},
     )
     assert clone_try.status_code == 402
+
+
+def test_scanned_pdf_ocr_fallback_and_batching(client, db, monkeypatch):
+    """Scanned/handwritten PDFs fall back to Gemini Vision OCR cleanly; 400 still raised if OCR returns nothing."""
+    from pypdf import PdfWriter
+    from app.services.llm_service import llm_service
+    from app.services.pdf_service import pdf_service
+
+    # Build a real 2-page blank-text PDF (simulating scanned image-only PDF)
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    writer.add_blank_page(width=200, height=200)
+    pdf_buf = io.BytesIO()
+    writer.write(pdf_buf)
+    blank_pdf_bytes = pdf_buf.getvalue()
+
+    admin_headers = _make_auth_header(db, "admin")
+
+    # 1. Without Gemini keys -> OCR returns None -> clean 400 error preserved
+    monkeypatch.setattr(llm_service, "gemini_keys", [])
+    fail_res = client.post(
+        "/api/v1/syllabus/upload-pdf",
+        headers=admin_headers,
+        data={"subject": f"ScannedFail_{uuid.uuid4().hex[:5]}"},
+        files={"file": ("scanned.pdf", io.BytesIO(blank_pdf_bytes), "application/pdf")},
+    )
+    assert fail_res.status_code == 400
+    assert "scanned image" in fail_res.json()["detail"].lower()
+
+    # 2. With Gemini Vision key -> OCR extracts text across pages and stores chunks cleanly
+    monkeypatch.setattr(llm_service, "gemini_keys", ["dummy-gemini-ocr-key"])
+    monkeypatch.setattr(
+        llm_service,
+        "_call_gemini_pdf_ocr",
+        lambda chunk, p_start, p_end: [
+            {"page": 1, "text": "Ohm law states current equals voltage divided by resistance in metallic conductors."},
+            {"page": 2, "text": "Kirchhoff loop rule confirms algebraic sum of potential differences equals zero."},
+        ],
+    )
+    from app.models.schemas import TopicItem
+    monkeypatch.setattr(
+        llm_service,
+        "extract_topics",
+        lambda text, subject: [
+            TopicItem(
+                topic_id="t_1",
+                topic_name="Ohm Law & Circuits",
+                summary="Voltage, current, and Kirchhoff rules.",
+                subtopics=["Ohm Law", "Kirchhoff Rule"],
+            )
+        ],
+    )
+    ocr_subj = f"HandwrittenPhysics_{uuid.uuid4().hex[:5]}"
+    ok_res = client.post(
+        "/api/v1/syllabus/upload-pdf",
+        headers=admin_headers,
+        data={"subject": ocr_subj},
+        files={"file": ("handwritten.pdf", io.BytesIO(blank_pdf_bytes), "application/pdf")},
+    )
+    assert ok_res.status_code == 200
+    body = ok_res.json()
+    assert body["total_pages_or_chunks"] == 2
+    assert body["document_id"]
+    assert len(body["extracted_topics"]) >= 1

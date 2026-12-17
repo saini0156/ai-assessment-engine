@@ -108,6 +108,12 @@ class PodcastEpisode(Base):
         default="[]",
     )
 
+    study_cards_json: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="[]",
+    )
+
     dialogue_json: Mapped[str] = mapped_column(
         Text,
         nullable=False,

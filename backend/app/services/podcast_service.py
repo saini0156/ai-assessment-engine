@@ -17,7 +17,7 @@ except ImportError:
     HAS_EDGE_TTS = False
 
 
-def sample_representative_chunks(chunks: List[str], max_chars: int = 10000) -> str:
+def sample_representative_chunks(chunks: List[str], max_chars: int = 24000) -> str:
     """
     Sample representative text evenly across short or 150-page documents so LLM script
     generation captures beginning, middle, and ending sections without timeout or OOM.
@@ -31,7 +31,7 @@ def sample_representative_chunks(chunks: List[str], max_chars: int = 10000) -> s
         return "\n\n".join(clean_chunks)
 
     total = len(clean_chunks)
-    target_slices = min(total, 10)
+    target_slices = min(total, 12)
     indices = sorted(
         {
             min(total - 1, round(i * (total - 1) / max(1, target_slices - 1)))
@@ -98,16 +98,25 @@ async def synthesize_podcast_mp3(
     voices = _select_voices(language)
 
     async def _run() -> bytes:
-        buffers: List[bytes] = []
-        for turn in dialogue:
+        turn_sem = asyncio.Semaphore(4)
+
+        async def _synth_indexed(idx: int, turn: Dict[str, str]) -> Tuple[int, bytes]:
             text = (turn.get("text") or "").strip()
             if not text:
-                continue
+                return idx, b""
             hint = "male" if str(turn.get("voice_hint") or "").lower() == "male" else "female"
-            audio_part = await _synthesize_turn_bytes(text, voices[hint])
-            if audio_part:
-                buffers.append(audio_part)
-        return b"".join(buffers)
+            async with turn_sem:
+                try:
+                    data = await _synthesize_turn_bytes(text, voices[hint])
+                    return idx, data
+                except Exception as turn_exc:
+                    logger.warning("Turn %s synthesis skipped: %s", idx, turn_exc)
+                    return idx, b""
+
+        tasks = [_synth_indexed(i, t) for i, t in enumerate(dialogue)]
+        parts = await asyncio.gather(*tasks)
+        parts.sort(key=lambda item: item[0])
+        return b"".join(buf for _, buf in parts if buf)
 
     try:
         async with _TTS_SEMAPHORE:

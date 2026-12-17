@@ -876,6 +876,14 @@ class PodcastDialogueLine(BaseModel):
     voice_hint: str = "female"
 
 
+class PodcastStudyCard(BaseModel):
+    heading: str
+    analogy: str = ""
+    simple_explanation: str
+    example: str = ""
+    exam_tip: str = ""
+
+
 class PodcastEpisodeResponse(BaseModel):
     id: str
     title: str
@@ -890,6 +898,7 @@ class PodcastEpisodeResponse(BaseModel):
     key_takeaways: List[str] = Field(default_factory=list)
     keywords: List[str] = Field(default_factory=list)
     main_sections: List[str] = Field(default_factory=list)
+    study_cards: List[PodcastStudyCard] = Field(default_factory=list)
     dialogue: List[PodcastDialogueLine] = Field(default_factory=list)
     audio_url: Optional[str] = None
     audio_available: bool = False

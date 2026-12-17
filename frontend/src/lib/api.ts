@@ -589,6 +589,7 @@ function mapSyllabusDocument(d: any): SyllabusDocument {
           : null,
     created_at: d?.created_at ?? d?.uploaded_at ?? null,
     is_private: Boolean(d?.is_private ?? d?.private),
+    topics: Array.isArray(d?.topics) ? d.topics.map(String) : undefined,
   };
 }
 
@@ -807,6 +808,15 @@ export const apiClient = {
       30_000
     );
   },
+
+  /** Fetch extracted topics for a specific PDF document */
+  getPodcastDocumentTopics: (documentId: string): Promise<string[]> =>
+    cachedRequest<string[]>(
+      `/podcast/document-topics/${encodeURIComponent(documentId)}`,
+      { auth: true },
+      "Failed to load document topics",
+      60_000
+    ),
 
   /** Fetch full podcast script + fresh signed MP3 URL for an episode */
   getPodcastEpisode: (episodeId: string): Promise<PodcastEpisodeResponse> =>
