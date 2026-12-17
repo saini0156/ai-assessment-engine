@@ -577,21 +577,27 @@ def _parse_generated(raw_data: Any) -> List[InternalQuestion]:
 # Multi-Key Rotation Manager for High Concurrency & Zero Rate Limit Errors
 # =========================================================================
 class GroqKeyPool:
-    """Thread-safe round-robin API key pool (shared by Groq and Gemini)."""
+    """Thread-safe round-robin API key pool with temporary 429 cooldown tracking."""
 
     def __init__(self, keys: List[str]):
         self.keys = [k.strip() for k in keys if k and k.strip()]
         self._lock = threading.Lock()
         self._cycler = itertools.cycle(self.keys) if self.keys else None
+        self._cooldowns: Dict[str, float] = {}
+
+    def mark_rate_limited(self, key: str, cooldown_seconds: float = 60.0) -> None:
+        """Temporarily deprioritize a key that returned HTTP 429 so healthy keys go first."""
+        if not key:
+            return
+        with self._lock:
+            self._cooldowns[key] = time.time() + max(5.0, float(cooldown_seconds))
 
     def get_key(self) -> Optional[str]:
-        if not self.keys:
-            return None
-        with self._lock:
-            return next(self._cycler)
+        rotated = self.get_rotated_keys()
+        return rotated[0] if rotated else None
 
     def get_rotated_keys(self, override_keys: Optional[List[str]] = None) -> List[str]:
-        """Return keys rotated round-robin so concurrent requests spread across the pool."""
+        """Return healthy keys rotated round-robin first, followed by cooldown keys ordered by soonest recovery."""
         with self._lock:
             if override_keys is not None:
                 cleaned = [k.strip() for k in override_keys if k and k.strip()]
@@ -602,7 +608,14 @@ class GroqKeyPool:
                 return []
             start_key = next(self._cycler)
             idx = self.keys.index(start_key)
-            return self.keys[idx:] + self.keys[:idx]
+            rotated = self.keys[idx:] + self.keys[:idx]
+            now = time.time()
+            healthy = [k for k in rotated if self._cooldowns.get(k, 0.0) <= now]
+            cooling = sorted(
+                (k for k in rotated if self._cooldowns.get(k, 0.0) > now),
+                key=lambda k: self._cooldowns.get(k, 0.0),
+            )
+            return healthy + cooling
 
     def total_keys(self) -> int:
         return len(self.keys)
@@ -657,7 +670,7 @@ class LLMService:
     # -------------------------------------------------------------
     # Groq API Caller with Model Fast-Fail & Multi-Key Rotation
     # -------------------------------------------------------------
-    def _call_groq(self, prompt: str, system_message: str = "", temperature: float = 0.7) -> Any:
+    def _call_groq(self, prompt: str, system_message: str = "", temperature: float = 0.7, unwrap_list: bool = True) -> Any:
         # Cap retries per request so a rate-limit spike fails over quickly to Gemini
         keys_to_try = self.groq_pool.get_rotated_keys()[:4]
         if not keys_to_try:
@@ -705,7 +718,8 @@ class LLMService:
                         break  # 404 is a model issue, don't try other keys!
 
                     if resp.status_code == 429:
-                        logger.warning("Groq 429 Rate Limit hit on key %s. Rotating to next key...", masked)
+                        self.groq_pool.mark_rate_limited(api_key, 60.0)
+                        logger.warning("Groq 429 Rate Limit hit on key %s. Cooling down 60s & rotating...", masked)
                         continue  # Try next API key
 
                     resp.raise_for_status()
@@ -720,8 +734,8 @@ class LLMService:
 
                     parsed = sanitize_and_parse_json(content)
 
-                    # Unpack wrapped lists if nested under keys like {'questions': [...]} or {'topics': [...]}
-                    if isinstance(parsed, dict):
+                    # Unpack wrapped lists if caller expects an array (disabled for structured object callers)
+                    if unwrap_list and isinstance(parsed, dict):
                         for val in parsed.values():
                             if isinstance(val, list):
                                 return val
@@ -745,6 +759,7 @@ class LLMService:
         prompt: str,
         temperature: float = 0.7,
         prefer_accuracy: bool = False,
+        unwrap_list: bool = True,
     ) -> Any:
         keys_to_try = self.gemini_pool.get_rotated_keys(self.gemini_keys)
         if not keys_to_try:
@@ -797,7 +812,8 @@ class LLMService:
                         break  # 404 is a model issue, don't try other keys!
 
                     if resp.status_code == 429:
-                        logger.warning("Gemini 429 rate limit hit on key %s. Rotating to next key...", masked)
+                        self.gemini_pool.mark_rate_limited(api_key, 60.0)
+                        logger.warning("Gemini 429 rate limit hit on key %s. Cooling down 60s & rotating...", masked)
                         continue  # Rotate to next key immediately
 
                     if resp.status_code == 503:
@@ -813,7 +829,7 @@ class LLMService:
                         if parts:
                             raw_text = parts[0].get("text", "").strip()
                             parsed = sanitize_and_parse_json(raw_text)
-                            if isinstance(parsed, dict):
+                            if unwrap_list and isinstance(parsed, dict):
                                 for val in parsed.values():
                                     if isinstance(val, list):
                                         return val
@@ -2217,9 +2233,10 @@ class LLMService:
                         prompt,
                         system_message="Return ONLY valid JSON for an educational podcast script.",
                         temperature=0.5,
+                        unwrap_list=False,
                     )
                 elif provider == "gemini" and len(self.gemini_keys) > 0:
-                    raw_data = self._call_gemini(prompt, temperature=0.5)
+                    raw_data = self._call_gemini(prompt, temperature=0.5, unwrap_list=False)
                 else:
                     continue
             except Exception as exc:
@@ -2268,9 +2285,9 @@ class LLMService:
         for provider in tier_order:
             try:
                 if provider == "groq" and self.groq_pool.total_keys() > 0:
-                    raw = self._call_groq(prompt, system_message=system_message, temperature=0.25)
+                    raw = self._call_groq(prompt, system_message=system_message, temperature=0.25, unwrap_list=False)
                 elif provider == "gemini" and len(self.gemini_keys) > 0:
-                    raw = self._call_gemini(prompt, temperature=0.25)
+                    raw = self._call_gemini(prompt, temperature=0.25, unwrap_list=False)
                 else:
                     continue
                 if isinstance(raw, dict):
@@ -2314,29 +2331,17 @@ class LLMService:
     ) -> Dict[str, Any]:
         """Stage 1: Full-document Map-Reduce analyzer extracting keywords, main parts, and Feynman study cards."""
         heuristic = self._heuristic_analyze_notes(subject, topic_label, notes_text)
-        windows = self._split_note_windows(notes_text, window_chars=5800, max_windows=4)
+        # Combine beginning, middle, and ending windows into 1 single compact Stage-1 call (prevents multi-call 429s)
+        windows = self._split_note_windows(notes_text, window_chars=2600, max_windows=4)
         if not windows:
             return heuristic
 
-        # Map pass only if document spans multiple windows; otherwise single direct deep analysis
-        mapped_notes = windows[0]
         if len(windows) > 1:
-            part_digests: List[str] = []
-            for idx, win in enumerate(windows, start=1):
-                map_prompt = (
-                    f"Summarize Section {idx}/{len(windows)} of these study notes ({subject} - {topic_label}).\n"
-                    "Extract ONLY valid JSON:\n"
-                    '{"section_theme": "Short title", "key_points": ["point 1", "point 2", "point 3"], "terms": ["term1", "term2"]}\n\n'
-                    f"SECTION {idx} TEXT:\n{win}"
-                )
-                mres = self._call_llm_json_fast(map_prompt, "Return ONLY valid JSON summarizing this PDF section.", tier_order)
-                if mres:
-                    theme = clean_math_text(str(mres.get("section_theme") or f"Part {idx}").strip())
-                    pts = "; ".join(clean_math_text(str(x)) for x in (mres.get("key_points") or [])[:4])
-                    terms = ", ".join(clean_math_text(str(x)) for x in (mres.get("terms") or [])[:5])
-                    part_digests.append(f"[Section {idx}: {theme}] Concepts: {pts} | Terms: {terms}")
-            if part_digests:
-                mapped_notes = "\n".join(part_digests) + "\n\nSAMPLE EXCERPT:\n" + windows[0][:1800]
+            mapped_notes = "\n\n".join(
+                f"[Part {idx}/{len(windows)}]\n{win}" for idx, win in enumerate(windows, start=1)
+            )
+        else:
+            mapped_notes = windows[0]
 
         reduce_prompt = (
             "Analyze the complete educational study notes below BEFORE creating a student-friendly lesson.\n"
@@ -2611,6 +2616,7 @@ class LLMService:
                         mark_model_dead(gemini_model)
                         break
                     if resp.status_code == 429:
+                        self.gemini_pool.mark_rate_limited(api_key, 60.0)
                         continue
                     if resp.status_code == 503:
                         mark_model_dead(gemini_model, duration=60.0)

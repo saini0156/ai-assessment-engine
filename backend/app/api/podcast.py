@@ -241,12 +241,13 @@ async def generate_podcast_episode(
                 detail=detail_msg,
             )
 
-    rate_cap = getattr(settings, "QUIZ_FRESH_RATE_LIMIT_PER_MIN", 5) * (2 if is_pro else 1)
-    podcast_rate_limiter.check(
-        current_user.id,
-        rate_cap,
-        "Too many podcast generation requests. Please wait a minute and try again.",
-    )
+    if current_user.role != "admin":
+        rate_cap = getattr(settings, "QUIZ_FRESH_RATE_LIMIT_PER_MIN", 5) * (2 if is_pro else 1)
+        podcast_rate_limiter.check(
+            current_user.id,
+            rate_cap,
+            "Too many podcast generation requests. Please wait a minute and try again.",
+        )
 
     script = await run_in_threadpool(
         llm_service.generate_podcast_script,
