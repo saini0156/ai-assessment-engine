@@ -4,12 +4,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
+  CheckSquare,
   ChevronLeft,
   Headphones,
   Home,
   Pause,
   Play,
-  Plus,
   Receipt,
   ShieldCheck,
 } from "lucide-react";
@@ -210,20 +210,8 @@ export function MobileStudentHeader({
         borderBottom: "1px solid var(--ob-border)",
       }}
     >
-      <Link href="/" className="flex min-w-0 items-center gap-2">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/icons/icon-192.png"
-          alt=""
-          aria-hidden="true"
-          className="h-7 w-7 shrink-0 rounded-lg object-cover ring-1 ring-white/15"
-        />
-        <span
-          className="truncate text-[15px] font-extrabold tracking-tight"
-          style={{ color: "var(--ob-text)" }}
-        >
-          KP Nexora
-        </span>
+      <Link href="/" aria-label="KP Nexora home" className="flex min-w-0 items-center">
+        <KPNexoraLogo size="sm" tone="dark" />
       </Link>
 
       <div className="flex shrink-0 items-center gap-1.5">
@@ -293,23 +281,23 @@ export function MobileStudentHeader({
 const TABS = [
   { href: "/", label: "Home", icon: Home, match: (p: string) => p === "/" },
   {
-    href: "/leaderboard",
-    label: "Stats",
-    icon: BarChart3,
-    match: (p: string) => p.startsWith("/leaderboard"),
-  },
-  {
-    href: "/quiz/new",
-    label: "New Quiz",
-    icon: Plus,
-    isCenterFab: true,
-    match: (p: string) => p.startsWith("/quiz"),
-  },
-  {
     href: "/notes",
     label: "Podcast",
     icon: Headphones,
     match: (p: string) => p.startsWith("/notes"),
+  },
+  {
+    href: "/quiz/new",
+    label: "Quiz",
+    icon: CheckSquare,
+    isCenterFab: true,
+    match: (p: string) => p.startsWith("/quiz"),
+  },
+  {
+    href: "/leaderboard",
+    label: "Stats",
+    icon: BarChart3,
+    match: (p: string) => p.startsWith("/leaderboard"),
   },
   {
     href: "/plans",
@@ -409,18 +397,21 @@ export function MobileBottomNav({
                 <div key={tab.href} className="flex justify-center">
                   <Link
                     href={tab.href}
-                    aria-label="Quick launch quiz"
+                    aria-label="Quiz"
                     aria-current={active ? "page" : undefined}
-                    className={`tap-btn ${spotlight ? "dock-spotlight" : ""} -mt-7 flex items-center justify-center rounded-full shadow-xl`}
+                    className={`tap-btn ${spotlight ? "dock-spotlight" : ""} -mt-7 flex flex-col items-center justify-center gap-0.5 rounded-full shadow-xl`}
                     style={{
-                      width: 52,
-                      height: 52,
+                      width: 56,
+                      height: 56,
                       background: "var(--fab-grad)",
                       color: "var(--fab-fg)",
                       boxShadow: "0 10px 24px rgba(82, 121, 111, 0.36)",
                     }}
                   >
-                    <Plus className="h-6 w-6" strokeWidth={2.4} />
+                    <CheckSquare className="h-4 w-4 shrink-0" strokeWidth={2.2} />
+                    <span className="text-[10px] font-extrabold leading-none tracking-tight">
+                      Quiz
+                    </span>
                   </Link>
                 </div>
               );

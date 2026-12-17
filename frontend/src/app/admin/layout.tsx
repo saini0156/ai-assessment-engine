@@ -16,6 +16,7 @@ import {
 import { getSession, saveSession } from "@/lib/session";
 import { apiClient } from "@/lib/api";
 import UserMenu from "@/components/admin/UserMenu";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 const links = [
@@ -90,13 +91,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         style={{ background: "var(--hdr-grad)" }}
       >
         <div className="space-y-6">
-          <Link href="/admin" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-sm font-extrabold text-white">
-              KP
-            </span>
-            <div className="min-w-0">
-              <div className="truncate text-sm font-extrabold leading-tight">KP Nexora</div>
-              <div className="truncate text-xs opacity-80">Admin Portal</div>
+          <Link href="/admin" className="block space-y-1">
+            <BrandLogo size="md" tone="light" />
+            <div className="text-[11px] font-semibold uppercase tracking-wider opacity-75">
+              Admin Portal
             </div>
           </Link>
 
@@ -145,11 +143,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         style={{ background: "var(--hdr-grad)" }}
       >
         <div className="flex min-w-0 items-center gap-2.5">
-          <Link
-            href="/admin"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-xs font-black text-white"
-          >
-            KP
+          <Link href="/admin" className="flex shrink-0 items-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/kp-mark.png"
+              alt="KP Nexora"
+              className="h-8 w-8 shrink-0 object-contain"
+            />
           </Link>
           <div className="min-w-0">
             <div className="truncate text-sm font-extrabold leading-tight">KP Admin</div>

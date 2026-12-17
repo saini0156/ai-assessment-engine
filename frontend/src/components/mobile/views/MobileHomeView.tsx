@@ -28,6 +28,7 @@ import type {
 import { MobileBottomNav } from "@/components/mobile/MobileShell";
 import { MobileFrame, useIsMobile } from "@/components/mobile/ResponsiveView";
 import { StudentPrivateNotesCard } from "@/components/notes/StudentPrivateNotesCard";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 const GUIDE_SEEN_KEY = "kp_s8_guide_seen";
@@ -46,7 +47,7 @@ const GUIDE_STEPS = [
     badge: "Step 2 of 4 · Smart Quiz",
     icon: "✨",
     title: "Timed MCQs + AI Tutor",
-    desc: "Tap the raised + button anytime for timed MCQs in English, Hindi, or Hinglish.",
+    desc: "Tap the raised Quiz button anytime for timed MCQs in English, Hindi, or Hinglish.",
     pointerLeft: "50%",
   },
   {
@@ -55,7 +56,7 @@ const GUIDE_STEPS = [
     icon: "🎧",
     title: "PDF Notes → AI Audio Podcast",
     desc: "Upload digital, scanned, or handwritten PDFs (up to 10 MB) and listen step-by-step.",
-    pointerLeft: "70%",
+    pointerLeft: "30%",
   },
   {
     href: "/leaderboard",
@@ -63,7 +64,7 @@ const GUIDE_STEPS = [
     icon: "📊",
     title: "Track Mastery & Fix Mistakes",
     desc: "Review your topic bar breakdown, unlock 11 learner badges, and climb rankings.",
-    pointerLeft: "30%",
+    pointerLeft: "70%",
   },
 ];
 
@@ -390,24 +391,8 @@ export function MobileHomeView() {
         className="rounded-b-[28px] px-5 pb-12 pt-3 text-white"
         style={{ background: "var(--hdr-grad)" }}
       >
-        <div className="flex items-center justify-between gap-2">
-          <Link
-            href={user ? "/profile" : "/login"}
-            className="tap-btn flex min-w-0 items-center gap-2.5"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={user?.avatar_url || "/images/kp-avatar-student.jpg"}
-              alt={displayName}
-              className="h-10 w-10 shrink-0 rounded-full border-2 border-white/35 object-cover shadow-sm"
-            />
-            <div className="min-w-0">
-              <div className="truncate text-xs font-medium opacity-85">{displayName}</div>
-              <div className="truncate text-xs font-bold tabular-nums">
-                {user ? `${streakDays}-Day Streak · ${insights?.total_xp ?? 0} XP` : "Sign in to sync"}
-              </div>
-            </div>
-          </Link>
+        <div className="flex items-center justify-between gap-2 pb-3">
+          <BrandLogo size="sm" tone="light" />
 
           <div className="flex shrink-0 items-center gap-1.5">
             {user?.role === "admin" && (
@@ -427,7 +412,7 @@ export function MobileHomeView() {
               }}
               aria-label="Open app guide"
               title="App Guide"
-              className="tap-btn flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-xs font-extrabold text-white backdrop-blur-sm"
+              className="tap-btn flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-xs font-extrabold text-white backdrop-blur-sm"
             >
               ?
             </button>
@@ -435,13 +420,30 @@ export function MobileHomeView() {
           </div>
         </div>
 
-        <div className="mt-4 space-y-0.5 text-center">
-          <div className="text-xs opacity-80">Mastery Score &amp; Allowance</div>
-          <div className="text-3xl font-extrabold tracking-tight tabular-nums">
-            {user ? `${readinessPct}%` : "KP Nexora"}{" "}
-            <span className="text-base font-semibold opacity-85">
-              • {pdfsRemaining} {pdfsRemaining === 1 ? "PDF" : "PDFs"}
-            </span>
+        <div className="flex items-center justify-between gap-3">
+          <Link
+            href={user ? "/profile" : "/login"}
+            className="tap-btn flex min-w-0 items-center gap-2.5"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={user?.avatar_url || "/images/kp-avatar-student.jpg"}
+              alt={displayName}
+              className="h-10 w-10 shrink-0 rounded-full border-2 border-white/35 object-cover shadow-sm"
+            />
+            <div className="min-w-0">
+              <div className="truncate text-xs font-medium opacity-85">{displayName}</div>
+              <div className="truncate text-xs font-bold tabular-nums">
+                {user ? `${streakDays}-Day Streak · ${insights?.total_xp ?? 0} XP` : "Sign in to sync"}
+              </div>
+            </div>
+          </Link>
+
+          <div className="shrink-0 text-right">
+            <div className="text-[10px] font-medium opacity-80">Mastery &amp; Quota</div>
+            <div className="text-base font-extrabold tracking-tight tabular-nums">
+              {user ? `${readinessPct}%` : "Ready"} · {pdfsRemaining} {pdfsRemaining === 1 ? "PDF" : "PDFs"}
+            </div>
           </div>
         </div>
       </div>
