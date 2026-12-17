@@ -590,9 +590,9 @@ function QuizConfigForm() {
             <Image
               src="/images/logowhite.png"
               alt="KP Nexora"
-              width={410}
-              height={200}
-              className="h-8 w-auto sm:h-24"
+              width={934}
+              height={468}
+              className="h-12 w-auto sm:h-20"
               priority
             />
           </Link>

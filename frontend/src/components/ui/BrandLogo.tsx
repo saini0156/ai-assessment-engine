@@ -5,45 +5,55 @@ interface BrandLogoProps {
 }
 
 /**
- * Single unified KP Nexora logo mark + wordmark used across desktop, mobile, auth, and admin.
+ * Unified KP Nexora neural brand logo across desktop, mobile, auth, and admin.
+ * Uses transparent light-bg (/images/logoblack.png) and dark-bg (/images/logowhite.png) variants.
  */
 export function BrandLogo({
   size = "md",
   tone = "dark",
   className = "",
 }: BrandLogoProps) {
-  const iconBox =
+  const heightCls =
     size === "lg"
-      ? "h-10 w-10 rounded-xl"
+      ? "h-12 sm:h-14"
       : size === "sm"
-      ? "h-7 w-7 rounded-lg"
-      : "h-8 w-8 rounded-lg";
-  const textSize =
-    size === "lg"
-      ? "text-xl font-bold"
-      : size === "sm"
-      ? "text-[15px] font-bold"
-      : "text-lg font-bold";
+      ? "h-8 sm:h-9"
+      : "h-10 sm:h-11";
   const isLight = tone === "light";
 
+  if (isLight) {
+    return (
+      <span className={`inline-flex shrink-0 items-center select-none ${className}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/images/logowhite.png"
+          alt="KP Nexora"
+          width={934}
+          height={468}
+          className={`w-auto object-contain drop-shadow-sm ${heightCls}`}
+        />
+      </span>
+    );
+  }
+
   return (
-    <span className={`inline-flex items-center gap-2.5 select-none ${className}`}>
+    <span className={`inline-flex shrink-0 items-center select-none ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src="/icons/icon-192.png"
-        alt=""
-        aria-hidden="true"
-        className={`shrink-0 object-cover shadow-sm ring-1 ${iconBox} ${
-          isLight ? "ring-white/20" : "ring-slate-900/10"
-        }`}
+        src="/images/logoblack.png"
+        alt="KP Nexora"
+        width={934}
+        height={468}
+        className={`block w-auto object-contain dark:hidden ${heightCls}`}
       />
-      <span
-        className={`tracking-tight leading-none ${textSize} ${
-          isLight ? "text-white drop-shadow-sm" : "text-slate-900 dark:text-white"
-        }`}
-      >
-        KP Nexora
-      </span>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/images/logowhite.png"
+        alt="KP Nexora"
+        width={934}
+        height={468}
+        className={`hidden w-auto object-contain dark:block ${heightCls}`}
+      />
     </span>
   );
 }
