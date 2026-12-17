@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  Crown,
   Library,
   ListChecks,
   MessageSquare,
@@ -249,6 +250,11 @@ export default function AdminDashboard() {
                 sub: `${userCount ?? "—"} accounts`,
               },
               {
+                href: "/admin/plans",
+                title: "Plans & Payments",
+                sub: "Edit prices & view orders",
+              },
+              {
                 href: "/admin/feedback",
                 title: "Feedback",
                 sub: `${feedbackCount ?? 0} total reports`,
@@ -359,6 +365,7 @@ export default function AdminDashboard() {
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { href: "/admin/users", label: "Manage Users", icon: Users, sub: "Roles, passwords & activity" },
+          { href: "/admin/plans", label: "Plans & Payments", icon: Crown, sub: "Edit pricing & paid students" },
           { href: "/admin/upload-pdf", label: "Upload PDF", icon: UploadCloud, sub: "Syllabi & PDF Manager" },
           { href: "/admin/subjects", label: "Browse Subjects", icon: Library, sub: "Topics & summaries" },
           { href: "/admin/feedback", label: "View Feedback", icon: MessageSquare, sub: "Student reports" },

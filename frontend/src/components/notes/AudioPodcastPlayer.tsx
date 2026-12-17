@@ -477,6 +477,50 @@ export function AudioPodcastPlayer({
             </button>
           </div>
 
+          {episode.keywords && episode.keywords.length > 0 && (
+            <div className="space-y-1">
+              <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--ob-muted)" }}>
+                Key Keywords Analyzed
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {episode.keywords.slice(0, 8).map((kw, idx) => (
+                  <span
+                    key={idx}
+                    className="rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+                    style={{
+                      backgroundColor: "var(--ob-ok-soft)",
+                      color: "var(--ob-ok)",
+                    }}
+                  >
+                    #{kw}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {episode.main_sections && episode.main_sections.length > 0 && (
+            <div className="space-y-1">
+              <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--ob-muted)" }}>
+                Main Parts Summarized
+              </div>
+              <div className="space-y-1">
+                {episode.main_sections.slice(0, 4).map((sec, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-xl px-2.5 py-1.5 text-[11px]"
+                    style={{
+                      backgroundColor: "var(--ob-soft)",
+                      color: "var(--ob-text)",
+                    }}
+                  >
+                    {idx + 1}. {sec}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {episode.key_takeaways.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {episode.key_takeaways.slice(0, 4).map((t, idx) => (

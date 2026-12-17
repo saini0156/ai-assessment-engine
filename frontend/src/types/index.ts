@@ -297,6 +297,11 @@ export interface AdminUserListItem {
   quizzes_taken: number;
   avg_score: number | null;
   last_active: string | null;
+  subscription_plan?: string | null;
+  subscription_status?: string;
+  subscription_amount_inr?: number | null;
+  subscription_expires_at?: string | null;
+  last_payment_id?: string | null;
 }
 
 export interface AdminUserUpdateRequest {
@@ -392,6 +397,8 @@ export interface PodcastEpisodeResponse {
   status: string;
   summary: string;
   key_takeaways: string[];
+  keywords?: string[];
+  main_sections?: string[];
   dialogue: PodcastDialogueLine[];
   audio_url?: string | null;
   audio_available: boolean;
@@ -412,6 +419,8 @@ export interface PodcastEpisodeListItem {
   language: string;
   status: string;
   summary: string;
+  keywords?: string[];
+  main_sections?: string[];
   audio_available: boolean;
   audio_duration_seconds: number;
   created_at?: string | null;
@@ -440,6 +449,8 @@ export interface SubscriptionPlan {
   pdf_limit: number;
   podcast_limit: number;
   popular?: boolean;
+  is_active?: boolean;
+  sort_order?: number;
   features: string[];
 }
 
@@ -485,4 +496,35 @@ export interface AdminGrantSubscriptionRequest {
   email?: string;
   plan_id: string;
   note?: string;
+}
+
+export interface AdminPlanUpdateRequest {
+  name?: string;
+  amount_inr?: number;
+  duration_days?: number;
+  pdf_limit?: number;
+  podcast_limit?: number;
+  popular?: boolean;
+  is_active?: boolean;
+}
+
+export interface AdminPaymentItem {
+  id: string;
+  user_id: string;
+  user_name: string;
+  user_email: string;
+  plan_id: string;
+  plan_name: string;
+  amount_inr: number;
+  currency: string;
+  pdf_limit: number;
+  podcast_limit: number;
+  billing_cycle: string;
+  status: string;
+  payment_provider: string;
+  provider_order_id?: string | null;
+  provider_payment_id?: string | null;
+  starts_at?: string | null;
+  expires_at?: string | null;
+  created_at?: string | null;
 }

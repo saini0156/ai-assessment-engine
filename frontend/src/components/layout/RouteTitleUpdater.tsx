@@ -23,6 +23,7 @@ const STATIC_TITLES: Record<string, string> = {
   "/cookie-policy": "Cookie Policy | KP Nexora",
   "/admin": "Admin Dashboard | KP Nexora",
   "/admin/users": "Admin Users | KP Nexora",
+  "/admin/plans": "Plans & Payments | KP Nexora",
   "/admin/upload-pdf": "Upload PDF | KP Nexora",
   "/admin/subjects": "Admin Subjects | KP Nexora",
   "/admin/feedback": "Admin Feedback | KP Nexora",

@@ -728,6 +728,11 @@ class AdminUserListItem(BaseModel):
     quizzes_taken: int = 0
     avg_score: Optional[float] = 0.0
     last_active: Optional[str] = None
+    subscription_plan: Optional[str] = None
+    subscription_status: str = "free"
+    subscription_amount_inr: Optional[int] = None
+    subscription_expires_at: Optional[str] = None
+    last_payment_id: Optional[str] = None
 
 
 class AdminUserUpdateRequest(BaseModel):
@@ -883,6 +888,8 @@ class PodcastEpisodeResponse(BaseModel):
     status: str = "ready"
     summary: str
     key_takeaways: List[str] = Field(default_factory=list)
+    keywords: List[str] = Field(default_factory=list)
+    main_sections: List[str] = Field(default_factory=list)
     dialogue: List[PodcastDialogueLine] = Field(default_factory=list)
     audio_url: Optional[str] = None
     audio_available: bool = False
@@ -903,6 +910,8 @@ class PodcastEpisodeListItem(BaseModel):
     language: str
     status: str = "ready"
     summary: str
+    keywords: List[str] = Field(default_factory=list)
+    main_sections: List[str] = Field(default_factory=list)
     audio_available: bool = False
     audio_duration_seconds: int = 0
     created_at: Optional[str] = None
@@ -935,6 +944,8 @@ class SubscriptionPlanItem(BaseModel):
     pdf_limit: int
     podcast_limit: int
     popular: bool = False
+    is_active: bool = True
+    sort_order: int = 0
     features: List[str] = Field(default_factory=list)
 
 
@@ -984,3 +995,34 @@ class AdminGrantSubscriptionRequest(BaseModel):
     email: Optional[str] = None
     plan_id: str = Field(..., min_length=2, max_length=64)
     note: Optional[str] = Field(default="Activated by Admin", max_length=200)
+
+
+class AdminPlanUpdateRequest(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    amount_inr: Optional[int] = Field(default=None, ge=1, le=100000)
+    duration_days: Optional[int] = Field(default=None, ge=1, le=3650)
+    pdf_limit: Optional[int] = Field(default=None, ge=1, le=10000)
+    podcast_limit: Optional[int] = Field(default=None, ge=1, le=10000)
+    popular: Optional[bool] = None
+    is_active: Optional[bool] = None
+
+
+class AdminPaymentItem(BaseModel):
+    id: str
+    user_id: str
+    user_name: str
+    user_email: str
+    plan_id: str
+    plan_name: str
+    amount_inr: int
+    currency: str = "INR"
+    pdf_limit: int
+    podcast_limit: int
+    billing_cycle: str
+    status: str
+    payment_provider: str
+    provider_order_id: Optional[str] = None
+    provider_payment_id: Optional[str] = None
+    starts_at: Optional[str] = None
+    expires_at: Optional[str] = None
+    created_at: Optional[str] = None

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Crown,
   LayoutDashboard,
   Users,
   UploadCloud,
@@ -23,6 +24,7 @@ const links = [
   { href: "/admin/upload-pdf", label: "Upload PDF", shortLabel: "PDFs", icon: UploadCloud },
   { href: "/admin/subjects", label: "Subjects", shortLabel: "Subjects", icon: Library },
   { href: "/admin/users", label: "Users", shortLabel: "Users", icon: Users },
+  { href: "/admin/plans", label: "Plans & Payments", shortLabel: "Plans", icon: Crown },
   { href: "/admin/feedback", label: "Feedback", shortLabel: "Reports", icon: MessageSquare },
 ];
 
@@ -195,7 +197,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       >
         <nav
           aria-label="Admin mobile navigation"
-          className="grid grid-cols-5 gap-1 px-2 py-2 backdrop-blur-md"
+          className="grid grid-cols-6 gap-1 px-1.5 py-2 backdrop-blur-md"
           style={{
             backgroundColor: "var(--s8-dock)",
             borderTop: "1px solid var(--s8-border)",
@@ -208,7 +210,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 key={href}
                 href={href}
                 aria-current={on ? "page" : undefined}
-                className="tap-btn flex min-h-[42px] flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-bold"
+                className="tap-btn flex min-h-[42px] flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-bold"
                 style={
                   on
                     ? {

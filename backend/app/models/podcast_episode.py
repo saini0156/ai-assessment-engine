@@ -96,6 +96,18 @@ class PodcastEpisode(Base):
         default="[]",
     )
 
+    keywords_json: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="[]",
+    )
+
+    main_sections_json: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="[]",
+    )
+
     dialogue_json: Mapped[str] = mapped_column(
         Text,
         nullable=False,

@@ -192,6 +192,21 @@ def _ensure_private_upload_schema(engine) -> None:
             ))
 
 
+def _ensure_podcast_columns(engine) -> None:
+    """Idempotently add keywords_json and main_sections_json columns to podcast_episodes."""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    if "podcast_episodes" not in set(inspector.get_table_names()):
+        return
+    existing = {col["name"] for col in inspector.get_columns("podcast_episodes")}
+    with engine.begin() as conn:
+        if "keywords_json" not in existing:
+            conn.execute(text("ALTER TABLE podcast_episodes ADD COLUMN keywords_json TEXT NOT NULL DEFAULT '[]'"))
+        if "main_sections_json" not in existing:
+            conn.execute(text("ALTER TABLE podcast_episodes ADD COLUMN main_sections_json TEXT NOT NULL DEFAULT '[]'"))
+
+
 def _bootstrap_db_background() -> None:
     """Initialize schema and seed defaults without blocking server port binding on cold starts."""
     from app.database import Base, engine, SessionLocal
@@ -203,6 +218,7 @@ def _bootstrap_db_background() -> None:
         _ensure_document_columns(engine)
         _ensure_performance_indexes(engine)
         _ensure_private_upload_schema(engine)
+        _ensure_podcast_columns(engine)
         db = SessionLocal()
         seed_default_users(db)
     except Exception as e:

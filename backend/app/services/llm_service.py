@@ -2155,33 +2155,48 @@ class LLMService:
         focus_line = f"Focus especially on: {safe_focus}\n" if safe_focus else ""
         topic_label = safe_topic or safe_subject
 
+        # Stage 1: Analyze the PDF notes first to extract core keywords & main thematic parts
+        analysis = self._analyze_notes_for_podcast(
+            subject=safe_subject,
+            topic_label=topic_label,
+            notes_text=safe_notes,
+            lang_clean=lang_clean,
+            tier_order=tier_order,
+        )
+        keywords_block = "\n".join(f"- {k}" for k in analysis.get("keywords", []))
+        sections_block = "\n".join(f"{i+1}. {s}" for i, s in enumerate(analysis.get("main_sections", [])))
+        core_summary = analysis.get("core_summary") or ""
+
+        # Stage 2: Teach those main parts & keywords conversationally (never reading raw PDF sentences)
         prompt = (
             "You are an expert teacher and engaging educational audio podcast writer.\n"
-            f"Create a deep, clear 2-host audio lesson between 'Riya' (a warm, knowledgeable teacher) and "
-            f"'Kabir' (an attentive learner asking 'why' and 'how' questions) that EXPLAINS the actual concepts, "
-            f"definitions, rules, and examples inside the PDF notes below.\n\n"
+            f"Using the ANALYZED PDF BLUEPRINT below, write a clear 2-host audio lesson between 'Riya' (teacher) and "
+            f"'Kabir' (curious learner asking 'why' and 'how') that SUMMARIZES the main parts and EXPLAINS the key concepts & keywords.\n\n"
             f"Subject: {safe_subject}\n"
             f"Topic / Document: {topic_label}\n"
             f"{focus_line}"
             f"Language Rules:\n{lang_rules}\n\n"
+            f"ANALYZED CORE SUMMARY:\n{core_summary}\n\n"
+            f"MAIN PARTS TO COVER IN ORDER:\n{sections_block}\n\n"
+            f"MUST-EXPLAIN KEYWORDS:\n{keywords_block}\n\n"
             "Constraints:\n"
             "- Write 10 to 16 natural spoken turns alternating Riya and Kabir.\n"
-            "- Explain the PDF material clearly step-by-step (beginning, middle, and key rules) using everyday examples.\n"
-            "- DO NOT talk about taking quizzes, MCQs, practice sprints, or test tricks — stay 100% focused on teaching and explaining the PDF concepts themselves.\n"
-            "- Keep each spoken line clean plain text (no markdown, no asterisks, no LaTeX backslashes) so TTS reads it smoothly.\n"
-            "- Include 3 to 5 clear concept takeaways summarized directly from the PDF.\n"
-            "- Ground every explanation strictly in the study notes below.\n\n"
+            "- DO NOT read the PDF line by line. Instead, synthesize and explain each main part cleanly using cause-and-effect, analogies, and real-world examples.\n"
+            "- Explicitly break down each keyword from MUST-EXPLAIN KEYWORDS in plain everyday language.\n"
+            "- DO NOT mention quizzes, MCQs, practice sprints, or test tricks — stay 100% focused on teaching the PDF concepts.\n"
+            "- Keep each spoken line clean plain text (no markdown, no asterisks, no LaTeX backslashes) so TTS reads smoothly.\n"
+            "- Include 3 to 5 clear concept takeaways summarized from the analyzed blueprint.\n\n"
             "Output ONLY valid JSON in this exact structure:\n"
             "{\n"
             '  "title": "Clear episode title about the PDF topic",\n'
-            '  "summary": "2-sentence overview of what this PDF chapter explains",\n'
-            '  "key_takeaways": ["Concept 1", "Concept 2", "Concept 3"],\n'
+            '  "summary": "2-sentence overview synthesizing the main parts of this PDF",\n'
+            '  "key_takeaways": ["Takeaway 1", "Takeaway 2", "Takeaway 3"],\n'
             '  "dialogue": [\n'
             '    {"speaker": "Riya", "text": "..."},\n'
             '    {"speaker": "Kabir", "text": "..."}\n'
             "  ]\n"
             "}\n\n"
-            f"PDF STUDY NOTES:\n{safe_notes}"
+            f"REFERENCE NOTES EXCERPT:\n{safe_notes[:4200]}"
         )
 
         for provider in tier_order:
@@ -2191,24 +2206,154 @@ class LLMService:
                     raw_data = self._call_groq(
                         prompt,
                         system_message="Return ONLY valid JSON for an educational podcast script.",
-                        temperature=0.55,
+                        temperature=0.5,
                     )
                 elif provider == "gemini" and len(self.gemini_keys) > 0:
-                    raw_data = self._call_gemini(prompt, temperature=0.55)
+                    raw_data = self._call_gemini(prompt, temperature=0.5)
                 else:
                     continue
             except Exception as exc:
                 logger.warning("Podcast script via %s failed: %s", provider, exc)
                 continue
 
-            parsed = self._normalize_podcast_payload(raw_data, safe_subject, topic_label)
+            parsed = self._normalize_podcast_payload(
+                raw_data,
+                safe_subject,
+                topic_label,
+                default_keywords=analysis.get("keywords"),
+                default_sections=analysis.get("main_sections"),
+            )
             if parsed:
                 return parsed
 
-        return self._fallback_podcast_script(safe_subject, topic_label, safe_notes, lang_clean)
+        return self._fallback_podcast_script(
+            safe_subject,
+            topic_label,
+            safe_notes,
+            lang_clean,
+            analysis=analysis,
+        )
+
+    def _analyze_notes_for_podcast(
+        self,
+        subject: str,
+        topic_label: str,
+        notes_text: str,
+        lang_clean: str,
+        tier_order: List[str],
+    ) -> Dict[str, Any]:
+        """Stage 1: Analyze PDF notes to extract main thematic sections, core summary, and keywords."""
+        heuristic = self._heuristic_analyze_notes(subject, topic_label, notes_text)
+        prompt = (
+            "Analyze the educational PDF study notes below BEFORE creating an audio summary.\n"
+            "Identify:\n"
+            "1) core_summary: 2 crisp sentences explaining the overarching thesis of the notes.\n"
+            "2) main_sections: 3 to 5 logical main themes/pillars summarizing the major parts of the document (e.g. 'Part 1: Concept — brief meaning').\n"
+            "3) keywords: 5 to 8 critical keywords, formulas, or technical terms with ultra-short plain-English definitions.\n\n"
+            f"Subject: {subject} | Document: {topic_label} | Target explanation language: {lang_clean}\n"
+            "Return ONLY valid JSON:\n"
+            "{\n"
+            '  "core_summary": "...",\n'
+            '  "main_sections": ["Part 1: ...", "Part 2: ..."],\n'
+            '  "keywords": ["Term: short meaning", "..."]\n'
+            "}\n\n"
+            f"NOTES:\n{notes_text[:5500]}"
+        )
+        for provider in tier_order:
+            try:
+                if provider == "groq" and self.groq_pool.total_keys() > 0:
+                    raw = self._call_groq(
+                        prompt,
+                        system_message="Return ONLY valid JSON analyzing the study document.",
+                        temperature=0.25,
+                    )
+                elif provider == "gemini" and len(self.gemini_keys) > 0:
+                    raw = self._call_gemini(prompt, temperature=0.25)
+                else:
+                    continue
+                if isinstance(raw, dict):
+                    kws = [
+                        clean_math_text(str(x).strip())[:100]
+                        for x in (raw.get("keywords") or [])[:8]
+                        if str(x).strip()
+                    ]
+                    secs = [
+                        clean_math_text(str(x).strip())[:180]
+                        for x in (raw.get("main_sections") or [])[:5]
+                        if str(x).strip()
+                    ]
+                    csum = clean_math_text(str(raw.get("core_summary") or "").strip())[:450]
+                    if kws or secs:
+                        return {
+                            "core_summary": csum or heuristic["core_summary"],
+                            "keywords": kws or heuristic["keywords"],
+                            "main_sections": secs or heuristic["main_sections"],
+                        }
+            except Exception as exc:
+                logger.warning("Podcast PDF analysis via %s skipped: %s", provider, exc)
+                continue
+        return heuristic
 
     @staticmethod
-    def _normalize_podcast_payload(raw_data: Any, subject: str, topic_label: str) -> Optional[Dict[str, Any]]:
+    def _heuristic_analyze_notes(subject: str, topic_label: str, notes_text: str) -> Dict[str, Any]:
+        """Deterministic offline analyzer extracting keywords & main thematic segments from raw notes."""
+        import re as _re
+        from collections import Counter
+
+        stop = {
+            "about", "after", "again", "against", "between", "could", "during", "every",
+            "first", "found", "great", "important", "large", "other", "should", "since",
+            "small", "still", "study", "notes", "chapter", "which", "where", "while",
+            "these", "those", "their", "there", "through", "under", "using", "would",
+            "because", "before", "being", "below", "means", "called", "known", "system",
+            "basic", "concept", "concepts", "explain", "explains", "example",
+        }
+        cleaned_text = _re.sub(r"\[Page\s+\d+\]", " ", notes_text or "")
+        tokens = _re.findall(r"\b[A-Za-z][A-Za-z0-9_-]{3,24}\b", cleaned_text)
+        counts = Counter(t for t in tokens if t.lower() not in stop)
+        # Preserve meaningful casing where frequent
+        keywords = [w for w, _ in counts.most_common(7)]
+        if not keywords:
+            keywords = [topic_label, subject]
+
+        sentences = [
+            s.strip()
+            for s in _re.split(r"(?<=[.!?।])\s+|\n+", cleaned_text)
+            if len(s.strip()) >= 22
+        ]
+        main_sections: List[str] = []
+        if sentences:
+            step = max(1, len(sentences) // 3)
+            labels = ["Core Foundation", "Key Mechanism & Rules", "Applications & Summary"]
+            for idx, start in enumerate(range(0, len(sentences), step)):
+                if idx >= 3:
+                    break
+                snippet = sentences[start][:150].rstrip(".")
+                main_sections.append(f"{labels[idx]}: {snippet}.")
+        if not main_sections:
+            main_sections = [
+                f"Core Foundation: Foundational principles of {topic_label}",
+                f"Key Ideas: How core concepts connect in {subject}",
+            ]
+
+        core_summary = (
+            f"Analyzes {topic_label} ({subject}) across {len(main_sections)} main parts focusing on "
+            f"key concepts: {', '.join(keywords[:5])}."
+        )
+        return {
+            "core_summary": core_summary,
+            "keywords": keywords,
+            "main_sections": main_sections,
+        }
+
+    @staticmethod
+    def _normalize_podcast_payload(
+        raw_data: Any,
+        subject: str,
+        topic_label: str,
+        default_keywords: Optional[List[str]] = None,
+        default_sections: Optional[List[str]] = None,
+    ) -> Optional[Dict[str, Any]]:
         """Validate and sanitize LLM JSON output into the canonical podcast script schema."""
         if not isinstance(raw_data, dict):
             return None
@@ -2254,59 +2399,60 @@ class LLMService:
             "title": title[:250],
             "summary": summary[:600],
             "key_takeaways": takeaways,
+            "keywords": list(default_keywords or [])[:8],
+            "main_sections": list(default_sections or [])[:5],
             "dialogue": dialogue,
         }
 
     @staticmethod
-    def _fallback_podcast_script(subject: str, topic_label: str, notes_text: str, language: str) -> Dict[str, Any]:
-        """Deterministic offline/fallback 2-host podcast script that explains the actual PDF notes."""
-        import re as _re
-        cleaned_lines = []
-        for raw_line in _re.split(r"(?<=[.!?।])\s+|\n+", notes_text or ""):
-            s = _re.sub(r"^\[Page\s+\d+\]\s*", "", raw_line.strip())
-            if len(s) >= 20:
-                cleaned_lines.append(s)
+    def _fallback_podcast_script(
+        subject: str,
+        topic_label: str,
+        notes_text: str,
+        language: str,
+        analysis: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Deterministic offline/fallback 2-host podcast script teaching analyzed main parts & keywords."""
+        if not analysis:
+            analysis = LLMService._heuristic_analyze_notes(subject, topic_label, notes_text)
+        keywords = list(analysis.get("keywords") or [])[:6]
+        sections = list(analysis.get("main_sections") or [])[:4]
+        kw_str = ", ".join(keywords[:5]) or topic_label
 
-        highlights = cleaned_lines[:6] or [
-            f"{topic_label} explains the foundational concepts and definitions of {subject}.",
-            "Notice how each idea builds step by step from the basic principles to real-world application.",
-        ]
         is_hi = "hindi" in language.lower() or "hinglish" in language.lower()
         if is_hi:
             dialogue = [
-                {"speaker": "Riya", "voice_hint": "female", "text": f"Namaste! Aaj ke audio lesson mein hum {subject} ke notes '{topic_label}' ko bilkul aasaan bhasha mein step-by-step samjhenge."},
-                {"speaker": "Kabir", "voice_hint": "male", "text": "Bahut badhiya Riya! Chaliye bilkul shuruwat se samajhte hain — is PDF ka sabse pehla core concept kya kehta hai?"},
-                {"speaker": "Riya", "voice_hint": "female", "text": f"Dekho, notes ki shuruwat isi basic idea se hoti hai: {highlights[0][:280]}"},
+                {"speaker": "Riya", "voice_hint": "female", "text": f"Namaste! Aaj hum {subject} ke PDF '{topic_label}' ko line-by-line padhne ke bajaye iske main parts aur key words ko samjhenge."},
+                {"speaker": "Kabir", "voice_hint": "male", "text": "Badhiya Riya! Sabse pehle is poore chapter ke sabse important keywords aur main pillar kya hain?"},
+                {"speaker": "Riya", "voice_hint": "female", "text": f"Is PDF mein mukhya focus in keywords par hai: {kw_str}. Pehla main part yeh samjhata hai: {sections[0] if sections else topic_label}"},
             ]
-            if len(highlights) > 1:
-                dialogue.append({"speaker": "Kabir", "voice_hint": "male", "text": "Aur jab hum is concept ko aage badhate hain, toh isse juda agla niyam ya idea kya hai?"})
-                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Agla important hissa yeh explain karta hai: {highlights[1][:280]}"})
-            if len(highlights) > 2:
-                dialogue.append({"speaker": "Kabir", "voice_hint": "male", "text": f"Samajh aa gaya! Aur iske baad PDF mein {highlights[2][:220]} likha hai — iska matlab simple words mein kya hua?"})
-                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Iska seedha matlab yeh hai ki har step ek dusre se connected rehta hai. {highlights[3][:240] if len(highlights) > 3 else highlights[2][:240]}"})
-            if len(highlights) > 4:
-                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Aakhir mein notes ek aur khaas baat clear karte hain: {highlights[4][:260]}"})
-            dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Toh yeh tha '{topic_label}' ka poora simple explanation! Chaho toh notes dobara suno aur concepts ko achhe se dimaag mein bitha lo."})
+            if len(sections) > 1:
+                dialogue.append({"speaker": "Kabir", "voice_hint": "male", "text": "Samajh gaya! Ab doosre main hisse mein yeh ideas aage kaise connect hote hain?"})
+                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Doosra main part is par focus karta hai: {sections[1]}"})
+            if len(sections) > 2:
+                dialogue.append({"speaker": "Kabir", "voice_hint": "male", "text": "Aur aakhiri part ka practical takeaway ya rule kya nikalta hai?"})
+                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Aakhiri main hissa is baat par zor deta hai: {sections[2]}"})
+            dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Short mein, agar aap {kw_str} aur in main pillars ko yaad rakhein, toh poora PDF chapter clear ho jaata hai."})
         else:
             dialogue = [
-                {"speaker": "Riya", "voice_hint": "female", "text": f"Welcome! In today's audio walkthrough, we will break down and explain {topic_label} from your {subject} notes step by step."},
-                {"speaker": "Kabir", "voice_hint": "male", "text": "Sounds great, Riya! Let's start from the beginning — what is the core concept these notes introduce first?"},
-                {"speaker": "Riya", "voice_hint": "female", "text": f"The notes open with this foundational idea: {highlights[0][:280]}"},
+                {"speaker": "Riya", "voice_hint": "female", "text": f"Welcome! Instead of reading '{topic_label}' line by line, today we'll break down the main sections and core keywords from your {subject} PDF."},
+                {"speaker": "Kabir", "voice_hint": "male", "text": "Sounds super helpful! What are the key keywords and the first big idea we should anchor on?"},
+                {"speaker": "Riya", "voice_hint": "female", "text": f"First, keep these core keywords in mind: {kw_str}. Our first major pillar covers: {sections[0] if sections else topic_label}"},
             ]
-            if len(highlights) > 1:
-                dialogue.append({"speaker": "Kabir", "voice_hint": "male", "text": "That makes sense. How do the notes build on that idea next?"})
-                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Right after that, the PDF explains: {highlights[1][:280]}"})
-            if len(highlights) > 2:
-                dialogue.append({"speaker": "Kabir", "voice_hint": "male", "text": f"And could you clarify this part too: {highlights[2][:220]}?"})
-                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Of course! Notice how the two concepts fit together: {highlights[3][:240] if len(highlights) > 3 else highlights[2][:240]}"})
-            if len(highlights) > 4:
-                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Finally, the latter part of the notes highlights this key detail: {highlights[4][:260]}"})
-            dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"And that wraps up our complete walkthrough of {topic_label} — feel free to replay any section whenever you want a clear refresher."})
+            if len(sections) > 1:
+                dialogue.append({"speaker": "Kabir", "voice_hint": "male", "text": "Got it. How does the second main section of the PDF build on this foundation?"})
+                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"The second major part focuses on how those ideas work together: {sections[1]}"})
+            if len(sections) > 2:
+                dialogue.append({"speaker": "Kabir", "voice_hint": "male", "text": "And what is the closing takeaway from the final main part?"})
+                dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"Finally, the last core pillar highlights: {sections[2]}"})
+            dialogue.append({"speaker": "Riya", "voice_hint": "female", "text": f"That summarizes the main sections and keywords of {topic_label} clearly — replay anytime to reinforce the concepts!"})
 
         return {
-            "title": f"{topic_label} — Complete PDF Explanation",
-            "summary": f"Step-by-step 2-host audio walkthrough explaining {topic_label} from your {subject} notes.",
-            "key_takeaways": [h[:200] for h in highlights[:4]],
+            "title": f"{topic_label} — Main Concepts & Keywords Summary",
+            "summary": str(analysis.get("core_summary") or f"Structured summary of {topic_label} highlighting key keywords and main themes."),
+            "key_takeaways": sections[:4] or [f"Key terms: {kw_str}"],
+            "keywords": keywords,
+            "main_sections": sections,
             "dialogue": dialogue,
         }
 
