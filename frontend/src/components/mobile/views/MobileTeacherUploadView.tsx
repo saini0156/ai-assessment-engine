@@ -390,8 +390,15 @@ export function MobileTeacherUploadView() {
                     border: "1px solid var(--s8-sage-border)",
                   }}
                 >
-                  {file ? formatDocSize(file.size) : "Max 10 MB, max 150 pages"}
+                  {file
+                    ? formatDocSize(file.size)
+                    : "Supports digital, scanned & handwritten PDFs · Max 10 MB, 150 pages"}
                 </span>
+                {!file && (
+                  <p className="mt-1 text-[10px]" style={{ color: "var(--ob-muted)" }}>
+                    OCR auto-scans up to 30 pages · PDF or TXT
+                  </p>
+                )}
                 <input
                   type="file"
                   accept=".pdf,.txt"

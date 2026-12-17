@@ -517,9 +517,12 @@ function DesktopUploadPdfPage() {
                     <span className="lg:hidden">Tap to choose a file</span>
                     <span className="hidden lg:inline">Drop your file here or click to browse</span>
                   </p>
-                  <p className="text-xs text-neutral-500">
-                PDF or TXT · Max 10 MB, max 150 pages
-              </p>
+                  <p className="mt-0.5 text-xs text-neutral-500">
+                    Supports digital, scanned &amp; handwritten PDFs · Max 10 MB, 150 pages
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-neutral-400">
+                    OCR scans handwritten &amp; scanned pages automatically (up to 30 pages)
+                  </p>
                   <input
                     type="file"
                     accept=".pdf,.txt"

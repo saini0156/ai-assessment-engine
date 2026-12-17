@@ -16,6 +16,7 @@ import { getSession } from "@/lib/session";
 import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
 import { computeLearnerBadges } from "@/lib/badges";
 import { fetchInsightsWithFallback } from "@/lib/insightsFallback";
+import { startFixMistakesQuiz } from "@/lib/fixMistakes";
 import {
   MobileBottomNav,
   MobileStudentHeader,
@@ -101,6 +102,7 @@ export function MobileLeaderboardView() {
   const [history, setHistory] = useState<AdminUserHistoryItem[]>([]);
   const [privateDocsCount, setPrivateDocsCount] = useState(0);
   const [badgesLoading, setBadgesLoading] = useState(false);
+  const [startingFix, setStartingFix] = useState(false);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -230,6 +232,33 @@ export function MobileLeaderboardView() {
       }));
   }, [insights, history]);
 
+  const weeklyChartBars = useMemo(() => {
+    const labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    if (!history.length) {
+      return labels.map((day, idx) => ({
+        day,
+        bankPct: 48 + ((idx * 11) % 35),
+        aiPct: 36 + ((idx * 13) % 38),
+      }));
+    }
+    return labels.map((day, idx) => {
+      const slice = history.slice(idx * 2, idx * 2 + 2);
+      const bank = slice[0] ? Math.max(18, Math.round(slice[0].score_percentage)) : 45 + idx * 5;
+      const ai = slice[1] ? Math.max(18, Math.round(slice[1].score_percentage)) : 35 + idx * 6;
+      return { day, bankPct: Math.min(100, bank), aiPct: Math.min(100, ai) };
+    });
+  }, [history]);
+
+  const handleQuickFixMistakes = async () => {
+    setStartingFix(true);
+    const res = await startFixMistakesQuiz({ count: 10 });
+    if (res.ok && typeof window !== "undefined") {
+      window.location.href = `/quiz/${res.quizSessionId}`;
+      return;
+    }
+    setStartingFix(false);
+  };
+
   const podiumOrder = [
     { idx: 1, place: 2, height: "h-20", isFirst: false },
     { idx: 0, place: 1, height: "h-28", isFirst: true },
@@ -340,6 +369,103 @@ export function MobileLeaderboardView() {
                       </p>
                     </div>
                   ))}
+                </div>
+
+                {/* Weekly Activity Pill Bar Chart */}
+                <div
+                  className="space-y-3 rounded-3xl p-4"
+                  style={{
+                    backgroundColor: "var(--surface)",
+                    border: "1px solid var(--border)",
+                    boxShadow: "var(--card-shadow)",
+                  }}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-bold">Overview</span>
+                    <span
+                      className="rounded-xl px-3 py-1 text-xs font-semibold"
+                      style={{ border: "1px solid var(--border)", color: "var(--muted)" }}
+                    >
+                      Week
+                    </span>
+                  </div>
+                  <div className="grid h-36 grid-cols-6 items-end gap-2 px-1 pt-2">
+                    {weeklyChartBars.map((bar) => (
+                      <div key={bar.day} className="flex h-full flex-col items-center justify-end gap-1.5">
+                        <div className="flex h-24 items-end gap-1">
+                          <div
+                            className="w-2.5 rounded-full transition-all duration-500"
+                            style={{ height: `${bar.bankPct}%`, backgroundColor: "var(--chart-a)" }}
+                          />
+                          <div
+                            className="w-2.5 rounded-full transition-all duration-500"
+                            style={{ height: `${bar.aiPct}%`, backgroundColor: "var(--chart-b)" }}
+                          />
+                        </div>
+                        <span className="text-[11px]" style={{ color: "var(--muted)" }}>
+                          {bar.day}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-center gap-5 text-xs font-semibold">
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: "var(--chart-a)" }} />
+                      Bank Quizzes
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: "var(--chart-b)" }} />
+                      AI Quizzes
+                    </span>
+                  </div>
+                </div>
+
+                {/* 2-Col Split Cards: Strong Topics | Missed Items */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div
+                    className="rounded-3xl p-4 text-white"
+                    style={{
+                      backgroundColor: "var(--split-left)",
+                      border: "1px solid var(--border)",
+                      boxShadow: "var(--card-shadow)",
+                    }}
+                  >
+                    <div className="mb-4 flex h-7 w-7 items-center justify-center rounded-full bg-white text-xs font-bold text-gray-900">
+                      ↓
+                    </div>
+                    <div className="text-xs opacity-80">Strong Topics</div>
+                    <div className="mt-0.5 text-lg font-extrabold tabular-nums">
+                      {insights?.strong_topics?.[0]
+                        ? `${Math.round(insights.strong_topics[0].accuracy_pct)}%`
+                        : `${Math.round(insights?.overall_accuracy_pct ?? 0)}%`}
+                    </div>
+                    <div className="mt-1 truncate text-xs opacity-80">
+                      {insights?.strong_topics?.[0]?.topic || "Keep practicing"}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleQuickFixMistakes()}
+                    disabled={startingFix}
+                    className="tap-btn rounded-3xl p-4 text-left text-white disabled:opacity-60"
+                    style={{
+                      backgroundColor: "var(--split-right)",
+                      border: "1px solid var(--border)",
+                      boxShadow: "var(--card-shadow)",
+                    }}
+                  >
+                    <div className="mb-4 flex h-7 w-7 items-center justify-center rounded-full bg-white text-xs font-bold text-gray-900">
+                      ↑
+                    </div>
+                    <div className="text-xs opacity-85">Missed Items</div>
+                    <div className="mt-0.5 text-lg font-extrabold tabular-nums">
+                      {insights?.mistake_bank_count ?? 0} Qs
+                    </div>
+                    <div className="mt-1 text-xs opacity-85">
+                      {startingFix ? "Opening quiz..." : "Tap to Fix Now"}
+                    </div>
+                  </button>
                 </div>
 
                 {/* Topic Mastery Bars */}

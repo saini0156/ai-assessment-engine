@@ -6,12 +6,12 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   ArrowRight,
-  BarChart3,
+  Award,
   BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  CircleHelp,
+  Crown,
   ExternalLink,
   History,
   Info,
@@ -22,8 +22,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
-  Star,
-  Trophy,
   User,
   XCircle,
 } from "lucide-react";
@@ -38,12 +36,11 @@ import {
 } from "@/components/mobile/MobileShell";
 import { MobileTutorSheet } from "@/components/mobile/MobileTutorSheet";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
-import { TopicMasterySection } from "@/components/insights/TopicMasterySection";
-import { StudyPlansCard } from "@/components/profile/StudyPlansCard";
 import { MobileDropdown } from "@/components/mobile/MobileDropdown";
 import type {
   AdminUserHistoryItem,
   AuthUser,
+  MySubscriptionResponse,
   QuestionReview,
   QuizInsightsResponse,
   QuizSubmitResponse,
@@ -98,6 +95,7 @@ export function MobileProfileView() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [history, setHistory] = useState<AdminUserHistoryItem[]>([]);
   const [insights, setInsights] = useState<QuizInsightsResponse | null>(null);
+  const [mySub, setMySub] = useState<MySubscriptionResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [historyError, setHistoryError] = useState<string | null>(null);
 
@@ -153,7 +151,14 @@ export function MobileProfileView() {
       })
       .catch(() => null);
 
-    void Promise.all([meTask, histTask, insTask]).then(async ([, , insRes]) => {
+    const subTask = apiClient
+      .getMySubscription()
+      .then((sub) => {
+        setMySub(sub);
+      })
+      .catch(() => {});
+
+    void Promise.all([meTask, histTask, insTask, subTask]).then(async ([, , insRes]) => {
       if (!insRes && loadedHistory.length > 0) {
         const derived = await fetchInsightsWithFallback(loadedHistory).catch(() => null);
         if (derived) setInsights(derived);
@@ -178,24 +183,6 @@ export function MobileProfileView() {
     () => ["All", ...Array.from(new Set(byDate.map((i) => i.subject)))],
     [byDate]
   );
-
-  const subjectBreakdown = useMemo(() => {
-    const acc: Record<string, { subject: string; count: number; sum: number }> = {};
-    for (const item of byDate) {
-      if (!acc[item.subject]) {
-        acc[item.subject] = { subject: item.subject, count: 0, sum: 0 };
-      }
-      acc[item.subject].count += 1;
-      acc[item.subject].sum += item.score_percentage;
-    }
-    return Object.values(acc)
-      .map((x) => ({
-        subject: x.subject,
-        count: x.count,
-        avg: Math.round(x.sum / x.count),
-      }))
-      .sort((a, b) => b.count - a.count);
-  }, [byDate]);
 
   const visible = useMemo(() => {
     const list = byDate.filter(
@@ -304,7 +291,6 @@ export function MobileProfileView() {
     router.replace("/login");
   };
 
-  const chartItems = useMemo(() => [...byDate].slice(0, 8).reverse(), [byDate]);
   const displayedAttempts = useMemo(
     () => visible.slice(0, visibleCount),
     [visible, visibleCount]
@@ -314,28 +300,28 @@ export function MobileProfileView() {
     <div className="flex flex-1 flex-col">
       <MobileStudentHeader isAdmin={user?.role === "admin"} />
 
-      <div className="flex-1 space-y-3.5 p-4 pb-6">
-        {/* Account Card */}
+      <div className="flex-1 space-y-4 p-4 pb-6">
+        {/* Account Header Card */}
         {user ? (
           <div
-            className="anim-enter rounded-[22px] p-4"
+            className="anim-enter space-y-3 rounded-[24px] p-4"
             style={{
-              backgroundColor: "var(--s8-surface)",
-              border: "1px solid var(--s8-border)",
+              backgroundColor: "var(--ob-card)",
+              border: "1px solid var(--ob-border)",
             }}
           >
-            <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
                 {user.avatar_url ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
                     src={user.avatar_url}
                     alt={user.name}
-                    className="h-12 w-12 shrink-0 rounded-2xl object-cover shadow-sm"
+                    className="h-14 w-14 shrink-0 rounded-2xl object-cover shadow-sm"
                   />
                 ) : (
                   <span
-                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-base font-extrabold"
+                    className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-lg font-extrabold"
                     style={{
                       backgroundColor: "var(--ob-pill)",
                       color: "var(--ob-pill-fg)",
@@ -345,38 +331,35 @@ export function MobileProfileView() {
                   </span>
                 )}
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-bold">
-                    {user.name}
-                  </p>
+                  <p className="truncate text-base font-extrabold">{user.name}</p>
                   <p className="truncate text-xs" style={{ color: "var(--ob-muted)" }}>
-                    {insights ? `${insights.total_xp.toLocaleString()} XP · ` : ""}
                     {user.email}
                   </p>
+                  {(insights || user.preferred_language) && (
+                    <p
+                      className="mt-0.5 truncate text-[11px] font-semibold"
+                      style={{ color: "var(--ob-ok)" }}
+                    >
+                      {insights ? `${insights.tier} · ${insights.total_xp.toLocaleString()} XP` : ""}
+                      {insights && user.preferred_language ? " · " : ""}
+                      {user.preferred_language ? user.preferred_language : ""}
+                    </p>
+                  )}
                 </div>
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
                 <Link
-                  href="/plans"
-                  className="tap-btn inline-flex min-h-[38px] items-center rounded-full px-3 text-xs font-extrabold"
-                  style={{
-                    backgroundColor: "var(--ob-pill)",
-                    color: "var(--ob-pill-fg)",
-                  }}
-                >
-                  Go Pro
-                </Link>
-                <Link
                   href="/profile"
                   aria-label="Edit profile"
-                  className="tap-btn inline-flex min-h-[38px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold"
+                  className="tap-btn inline-flex min-h-[38px] items-center gap-1 rounded-full px-3 text-xs font-bold"
                   style={{
                     backgroundColor: "var(--ob-soft)",
                     color: "var(--ob-text)",
                     border: "1px solid var(--ob-border)",
                   }}
                 >
-                  <Pencil className="h-3.5 w-3.5" strokeWidth={1.6} />
+                  <Pencil className="h-3.5 w-3.5" strokeWidth={1.7} />
                   Edit
                 </Link>
                 <button
@@ -389,58 +372,50 @@ export function MobileProfileView() {
                     color: "var(--ob-danger)",
                   }}
                 >
-                  <LogOut className="h-3.5 w-3.5" strokeWidth={1.6} />
+                  <LogOut className="h-3.5 w-3.5" strokeWidth={1.7} />
                 </button>
               </div>
             </div>
 
-            {(user.bio || user.phone || user.preferred_language) && (
-              <div
-                className="mt-3 space-y-1.5 pt-2.5 text-xs"
+            {user.bio && (
+              <p
+                className="line-clamp-2 pt-2 text-xs leading-relaxed"
                 style={{
-                  borderTop: "1px solid var(--s8-border)",
-                  color: "var(--s8-muted)",
+                  borderTop: "1px solid var(--ob-border)",
+                  color: "var(--ob-muted)",
                 }}
               >
-                {user.bio && (
-                  <p className="line-clamp-2 leading-relaxed">{user.bio}</p>
-                )}
-                <div className="flex flex-wrap gap-2 text-[11px]">
-                  {user.phone && <span>Phone: {user.phone}</span>}
-                  {user.preferred_language && (
-                    <span>Language: {user.preferred_language}</span>
-                  )}
-                </div>
-              </div>
+                {user.bio}
+              </p>
             )}
           </div>
         ) : (
           <div
-            className="anim-enter rounded-[22px] p-6 text-center"
+            className="anim-enter rounded-[24px] p-6 text-center"
             style={{
-              backgroundColor: "var(--s8-surface)",
-              border: "1px solid var(--s8-border)",
+              backgroundColor: "var(--ob-card)",
+              border: "1px solid var(--ob-border)",
             }}
           >
             <span
               className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl"
               style={{
-                backgroundColor: "var(--s8-elevated)",
-                color: "var(--s8-sage)",
+                backgroundColor: "var(--ob-soft)",
+                color: "var(--ob-ok)",
               }}
             >
               <User className="h-6 w-6" strokeWidth={1.6} />
             </span>
             <h2 className="mt-3 text-base font-bold">Not signed in</h2>
-            <p className="mt-1 text-xs" style={{ color: "var(--s8-muted)" }}>
+            <p className="mt-1 text-xs" style={{ color: "var(--ob-muted)" }}>
               Sign in to view your quiz history, score trends, and AI tutor notes.
             </p>
             <Link
               href="/login"
-              className="tap-btn mt-4 inline-flex h-11 min-h-[44px] items-center justify-center gap-2 rounded-2xl px-6 text-xs font-bold"
+              className="tap-btn mt-4 inline-flex h-11 min-h-[44px] items-center justify-center gap-2 rounded-full px-6 text-xs font-extrabold"
               style={{
-                backgroundColor: "var(--s8-primary)",
-                color: "var(--s8-primary-fg)",
+                backgroundColor: "var(--ob-pill)",
+                color: "var(--ob-pill-fg)",
               }}
             >
               <LogIn className="h-3.5 w-3.5" strokeWidth={1.6} />
@@ -449,17 +424,58 @@ export function MobileProfileView() {
           </div>
         )}
 
+        {/* Single-Row Study Plan Link Card (full catalog lives on /plans) */}
+        <Link
+          href="/plans"
+          className="tap-btn anim-enter flex min-h-[54px] items-center justify-between gap-3 rounded-[22px] px-4 py-3"
+          style={{
+            backgroundColor: mySub?.is_pro ? "var(--ob-ok-soft)" : "var(--ob-card)",
+            border: mySub?.is_pro ? "1px solid var(--ob-ok)" : "1px solid var(--ob-border)",
+          }}
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+              style={{
+                backgroundColor: mySub?.is_pro ? "var(--ob-card)" : "var(--ob-warn-soft)",
+                color: mySub?.is_pro ? "var(--ob-ok)" : "var(--ob-warn)",
+              }}
+            >
+              <Crown className="h-4 w-4" strokeWidth={2} />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-extrabold">
+                {mySub?.is_pro ? mySub.plan_name || "KP Nexora Pro Active" : "Upgrade to KP Nexora Pro"}
+              </p>
+              <p className="truncate text-[11px]" style={{ color: "var(--ob-muted)" }}>
+                {mySub?.is_pro
+                  ? `${mySub.pdfs_remaining} PDFs · ${mySub.podcasts_remaining} Podcasts left`
+                  : "Unlock multi-PDF uploads & AI Podcasts"}
+              </p>
+            </div>
+          </div>
+          <span
+            className="shrink-0 rounded-full px-3 py-1 text-[11px] font-extrabold"
+            style={{
+              backgroundColor: "var(--ob-pill)",
+              color: "var(--ob-pill-fg)",
+            }}
+          >
+            {mySub?.is_pro ? "Manage" : "Plans →"}
+          </span>
+        </Link>
+
         {user?.role === "admin" && (
           <Link
             href="/admin"
-            className="tap-btn anim-enter flex min-h-[52px] items-center justify-between rounded-[22px] px-4 py-3.5 shadow-sm"
+            className="tap-btn anim-enter flex min-h-[50px] items-center justify-between rounded-[22px] px-4 py-3"
             style={{
-              backgroundColor: "var(--s8-sage-soft)",
-              color: "var(--s8-sage)",
-              border: "1px solid var(--s8-sage-border)",
+              backgroundColor: "var(--ob-ok-soft)",
+              color: "var(--ob-ok)",
+              border: "1px solid var(--ob-ok)",
             }}
           >
-            <span className="flex items-center gap-2.5 text-sm font-bold">
+            <span className="flex items-center gap-2.5 text-xs font-extrabold">
               <ShieldCheck className="h-4 w-4" strokeWidth={2} />
               Open Admin Portal
             </span>
@@ -467,175 +483,60 @@ export function MobileProfileView() {
           </Link>
         )}
 
-        {/* Streak, XP & Weak/Strong Topic Mastery */}
-        {user && insights && (
-          <TopicMasterySection insights={insights} variant="mobile" />
-        )}
-
-        {/* Stats Grid + Score Trend + Subject Accuracy */}
+        {/* Compact 3-Metric Summary Strip + Link to Mastery & Badges (/leaderboard?tab=badges) */}
         {user && loading && !stats ? (
-          <div className="grid grid-cols-2 gap-2.5">
-            {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-20 animate-pulse rounded-[20px]"
-                style={{ backgroundColor: "var(--ob-soft)" }}
-              />
-            ))}
-          </div>
+          <div
+            className="h-20 animate-pulse rounded-[22px]"
+            style={{ backgroundColor: "var(--ob-soft)" }}
+          />
         ) : (
           user &&
           stats && (
-            <>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div
-                  className="rounded-[20px] p-3.5"
-                  style={{
-                    backgroundColor: "var(--ob-card)",
-                    border: "1px solid var(--ob-border)",
-                  }}
-                >
-                  <div className="flex items-center justify-between" style={{ color: "var(--ob-muted)" }}>
-                    <span className="text-[11px] font-medium">Attempts</span>
-                    <Trophy className="h-4 w-4 text-amber-500" strokeWidth={1.6} />
-                  </div>
-                  <p className="mt-1 text-xl font-bold tabular-nums">
-                    {stats.attempts}
+            <div
+              className="anim-enter space-y-3 rounded-[22px] p-4"
+              style={{
+                backgroundColor: "var(--ob-card)",
+                border: "1px solid var(--ob-border)",
+              }}
+            >
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-2xl py-2" style={{ backgroundColor: "var(--ob-soft)" }}>
+                  <p className="text-base font-extrabold tabular-nums">{stats.attempts}</p>
+                  <p className="text-[10px]" style={{ color: "var(--ob-muted)" }}>
+                    Quizzes
                   </p>
                 </div>
-
-                <div
-                  className="rounded-[20px] p-3.5"
-                  style={{
-                    backgroundColor: "var(--ob-card)",
-                    border: "1px solid var(--ob-border)",
-                  }}
-                >
-                  <div className="flex items-center justify-between" style={{ color: "var(--ob-muted)" }}>
-                    <span className="text-[11px] font-medium">Average score</span>
-                    <BarChart3 className="h-4 w-4" strokeWidth={1.6} />
-                  </div>
-                  <p className="mt-1 text-xl font-bold tabular-nums">
-                    {stats.avg}%
+                <div className="rounded-2xl py-2" style={{ backgroundColor: "var(--ob-soft)" }}>
+                  <p className="text-base font-extrabold tabular-nums">{stats.avg}%</p>
+                  <p className="text-[10px]" style={{ color: "var(--ob-muted)" }}>
+                    Average
                   </p>
                 </div>
-
-                <div
-                  className="rounded-[20px] p-3.5"
-                  style={{
-                    backgroundColor: "var(--ob-card)",
-                    border: "1px solid var(--ob-border)",
-                  }}
-                >
-                  <div className="flex items-center justify-between" style={{ color: "var(--ob-muted)" }}>
-                    <span className="text-[11px] font-medium">Best score</span>
-                    <Star className="h-4 w-4 text-emerald-500" strokeWidth={1.6} />
-                  </div>
-                  <p className="mt-1 text-xl font-bold tabular-nums" style={{ color: "var(--ob-ok)" }}>
+                <div className="rounded-2xl py-2" style={{ backgroundColor: "var(--ob-soft)" }}>
+                  <p className="text-base font-extrabold tabular-nums" style={{ color: "var(--ob-ok)" }}>
                     {stats.best}%
                   </p>
-                </div>
-
-                <div
-                  className="rounded-[20px] p-3.5"
-                  style={{
-                    backgroundColor: "var(--ob-card)",
-                    border: "1px solid var(--ob-border)",
-                  }}
-                >
-                  <div className="flex items-center justify-between" style={{ color: "var(--ob-muted)" }}>
-                    <span className="text-[11px] font-medium">Questions</span>
-                    <CircleHelp className="h-4 w-4" strokeWidth={1.6} />
-                  </div>
-                  <p className="mt-1 text-xl font-bold tabular-nums">
-                    {stats.questions}
+                  <p className="text-[10px]" style={{ color: "var(--ob-muted)" }}>
+                    Best Score
                   </p>
                 </div>
               </div>
 
-              {chartItems.length >= 2 && (
-                <div
-                  className="rounded-[22px] p-4"
-                  style={{
-                    backgroundColor: "var(--ob-card)",
-                    border: "1px solid var(--ob-border)",
-                  }}
-                >
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-bold">Recent score trend</h3>
-                    <span className="text-[11px] tabular-nums" style={{ color: "var(--ob-muted)" }}>
-                      Last {chartItems.length} quizzes
-                    </span>
-                  </div>
-
-                  <div className="mt-3 flex h-24 items-end gap-2">
-                    {chartItems.map((item) => {
-                      const t = scoreTone(item.score_percentage);
-                      return (
-                        <div
-                          key={item.quiz_session_id}
-                          className="flex flex-1 flex-col items-center gap-1"
-                        >
-                          <span
-                            className="text-[9px] font-semibold tabular-nums"
-                            style={{ color: "var(--ob-muted)" }}
-                          >
-                            {Math.round(item.score_percentage)}%
-                          </span>
-                          <div
-                            className="flex h-14 w-full items-end rounded-md p-0.5"
-                            style={{ backgroundColor: "var(--ob-soft)" }}
-                          >
-                            <span
-                              style={{
-                                height: `${Math.max(12, item.score_percentage)}%`,
-                              }}
-                              className={`w-full rounded ${t.bar}`}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {subjectBreakdown.length > 0 && (
-                <div
-                  className="space-y-2.5 rounded-[22px] p-4"
-                  style={{
-                    backgroundColor: "var(--ob-card)",
-                    border: "1px solid var(--ob-border)",
-                  }}
-                >
-                  <h3 className="text-xs font-bold">Accuracy by subject</h3>
-                  <div className="space-y-2.5">
-                    {subjectBreakdown.slice(0, 4).map((row) => (
-                      <div key={row.subject} className="space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="truncate font-semibold">{row.subject}</span>
-                          <span className="shrink-0 tabular-nums" style={{ color: "var(--ob-muted)" }}>
-                            {row.avg}% · {row.count} {row.count === 1 ? "quiz" : "quizzes"}
-                          </span>
-                        </div>
-                        <div
-                          className="h-1.5 w-full overflow-hidden rounded-full"
-                          style={{ backgroundColor: "var(--ob-soft)" }}
-                        >
-                          <div
-                            style={{
-                              width: `${Math.max(4, row.avg)}%`,
-                              backgroundColor: "var(--ob-ok)",
-                            }}
-                            className="h-full rounded-full"
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
+              <Link
+                href="/leaderboard?tab=badges"
+                className="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-bold"
+                style={{
+                  backgroundColor: "var(--ob-soft)",
+                  color: "var(--ob-text)",
+                }}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Award className="h-3.5 w-3.5" style={{ color: "var(--ob-ok)" }} />
+                  Topic Mastery &amp; 11 Badges
+                </span>
+                <ChevronRight className="h-4 w-4" style={{ color: "var(--ob-muted)" }} />
+              </Link>
+            </div>
           )
         )}
 
@@ -1023,53 +924,46 @@ export function MobileProfileView() {
           </section>
         )}
 
-        {/* Study Plans (Monthly / Quarterly / Yearly) */}
-        <StudyPlansCard />
-
-        {/* Appearance, Privacy & 2x2 Legal Grid */}
+        {/* Appearance, Privacy & Compact Legal Links */}
         <section
-          className="rounded-[22px] p-3 space-y-2.5"
+          className="space-y-2 rounded-[22px] p-3"
           style={{
-            backgroundColor: "var(--s8-surface)",
-            border: "1px solid var(--s8-border)",
+            backgroundColor: "var(--ob-card)",
+            border: "1px solid var(--ob-border)",
           }}
         >
           <ThemeToggle variant="row" />
           {user && (
             <Link
               href="/profile#privacy-data-heading"
-              className="flex min-h-[44px] items-center justify-between rounded-xl px-2.5 text-xs font-medium"
+              className="flex min-h-[42px] items-center justify-between rounded-xl px-3 text-xs font-semibold"
               style={{
-                backgroundColor: "var(--s8-elevated)",
-                color: "var(--s8-text)",
+                backgroundColor: "var(--ob-soft)",
+                color: "var(--ob-text)",
               }}
             >
               <span>Download My Data &amp; Delete Account</span>
-              <ChevronRight className="h-4 w-4" style={{ color: "var(--s8-muted)" }} strokeWidth={1.75} />
+              <ChevronRight className="h-4 w-4" style={{ color: "var(--ob-muted)" }} strokeWidth={1.75} />
             </Link>
           )}
         </section>
 
-        <div className="grid grid-cols-2 gap-2 text-center text-xs" style={{ color: "var(--s8-muted)" }}>
+        <nav
+          aria-label="Legal and support"
+          className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pb-1 text-[11px] font-semibold"
+          style={{ color: "var(--ob-muted)" }}
+        >
           {[
             { href: "/faq", label: "FAQ" },
             { href: "/privacy-policy", label: "Privacy Policy" },
             { href: "/terms", label: "Terms" },
             { href: "/cookie-policy", label: "Cookie Policy" },
           ].map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="tap-btn rounded-xl p-2.5 font-semibold"
-              style={{
-                backgroundColor: "var(--s8-surface)",
-                border: "1px solid var(--s8-border)",
-              }}
-            >
+            <Link key={item.href} href={item.href} className="py-1 hover:underline">
               {item.label}
             </Link>
           ))}
-        </div>
+        </nav>
       </div>
 
       {tutorTarget && (

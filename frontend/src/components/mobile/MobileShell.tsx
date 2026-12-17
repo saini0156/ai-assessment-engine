@@ -3,17 +3,20 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  CheckSquare,
+  BarChart3,
   ChevronLeft,
-  FileText,
+  Headphones,
   Home,
+  Pause,
+  Play,
+  Plus,
+  Receipt,
   ShieldCheck,
-  Trophy,
-  User,
 } from "lucide-react";
 
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { usePodcastPlayer } from "@/components/notes/PodcastPlayerContext";
 
 /**
  * Shared KP Nexora logo + crisp wordmark for mobile headers and banners.
@@ -290,31 +293,32 @@ export function MobileStudentHeader({
 const TABS = [
   { href: "/", label: "Home", icon: Home, match: (p: string) => p === "/" },
   {
+    href: "/leaderboard",
+    label: "Stats",
+    icon: BarChart3,
+    match: (p: string) => p.startsWith("/leaderboard"),
+  },
+  {
     href: "/quiz/new",
-    label: "Quiz",
-    icon: CheckSquare,
+    label: "New Quiz",
+    icon: Plus,
+    isCenterFab: true,
     match: (p: string) => p.startsWith("/quiz"),
   },
   {
     href: "/notes",
-    label: "Audio",
-    icon: FileText,
+    label: "Podcast",
+    icon: Headphones,
     match: (p: string) => p.startsWith("/notes"),
   },
   {
-    href: "/leaderboard",
-    label: "Ranks",
-    icon: Trophy,
-    match: (p: string) => p.startsWith("/leaderboard"),
-  },
-  {
-    href: "/history",
-    label: "Profile",
-    icon: User,
+    href: "/plans",
+    label: "Plans",
+    icon: Receipt,
     match: (p: string) =>
+      p.startsWith("/plans") ||
       p.startsWith("/history") ||
       p.startsWith("/profile") ||
-      p.startsWith("/plans") ||
       p.startsWith("/admin"),
   },
 ];
@@ -325,48 +329,126 @@ export function MobileBottomNav({
   spotlightHref?: string;
 } = {}) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { track, playing, togglePlayPause } = usePodcastPlayer();
+  const showMiniPlayer = Boolean(playing && track && !pathname.startsWith("/notes"));
 
   return (
     <>
       <div
         aria-hidden="true"
-        className="mt-auto h-[68px] shrink-0 sm:hidden"
+        className={`mt-auto shrink-0 sm:hidden ${showMiniPlayer ? "h-[124px]" : "h-[72px]"}`}
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       />
-      <nav
-        aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 mx-auto grid w-full max-w-md grid-cols-5 gap-1 px-2 pt-2 backdrop-blur-md sm:hidden"
-        style={{
-          backgroundColor: "var(--ob-dock)",
-          borderTop: "1px solid var(--ob-border)",
-          paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom, 0px))",
-        }}
-      >
-        {TABS.map((tab) => {
-          const active = tab.match(pathname);
-          const spotlight = spotlightHref === tab.href;
-          const Icon = tab.icon;
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              aria-current={active ? "page" : undefined}
-              className={`tap-btn ${spotlight ? "dock-spotlight" : ""} flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-bold`}
-              style={
-                active
-                  ? {
-                      backgroundColor: "var(--ob-pill)",
-                      color: "var(--ob-pill-fg)",
-                    }
-                  : { color: "var(--ob-muted)" }
+      <div className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-md sm:hidden">
+        {showMiniPlayer && track && (
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => router.push("/notes")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                router.push("/notes");
               }
+            }}
+            className="tap-btn mx-3 mb-2 flex cursor-pointer items-center justify-between gap-2.5 rounded-2xl px-3 py-2"
+            style={{
+              backgroundColor: "var(--primary)",
+              color: "var(--primary-fg)",
+              boxShadow: "var(--card-shadow)",
+            }}
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/kp-podcast-cover.jpg"
+                alt=""
+                className="h-8 w-8 shrink-0 rounded-lg object-cover"
+              />
+              <div className="min-w-0">
+                <div className="truncate text-xs font-bold">{track.title}</div>
+                <div className="truncate text-[11px] opacity-80">{track.subtitle}</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                void togglePlayPause();
+              }}
+              aria-label={playing ? "Pause podcast" : "Play podcast"}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15"
             >
-              <Icon className="h-4 w-4" strokeWidth={2.1} />
-              <span>{tab.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
+              {playing ? (
+                <Pause className="h-3.5 w-3.5" />
+              ) : (
+                <Play className="ml-0.5 h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+        )}
+
+        <nav
+          aria-label="Mobile navigation"
+          className="grid grid-cols-5 items-center gap-1 px-3 pt-1.5 backdrop-blur-md"
+          style={{
+            backgroundColor: "var(--surface)",
+            boxShadow: "var(--dock-shadow)",
+            borderTop: "1px solid var(--border)",
+            paddingBottom: "calc(0.45rem + env(safe-area-inset-bottom, 0px))",
+          }}
+        >
+          {TABS.map((tab) => {
+            const active = tab.match(pathname);
+            const spotlight = spotlightHref === tab.href;
+            const Icon = tab.icon;
+
+            if (tab.isCenterFab) {
+              return (
+                <div key={tab.href} className="flex justify-center">
+                  <Link
+                    href={tab.href}
+                    aria-label="Quick launch quiz"
+                    aria-current={active ? "page" : undefined}
+                    className={`tap-btn ${spotlight ? "dock-spotlight" : ""} -mt-7 flex items-center justify-center rounded-full shadow-xl`}
+                    style={{
+                      width: 52,
+                      height: 52,
+                      background: "var(--fab-grad)",
+                      color: "var(--fab-fg)",
+                      boxShadow: "0 10px 24px rgba(82, 121, 111, 0.36)",
+                    }}
+                  >
+                    <Plus className="h-6 w-6" strokeWidth={2.4} />
+                  </Link>
+                </div>
+              );
+            }
+
+            return (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                aria-current={active ? "page" : undefined}
+                aria-label={tab.label}
+                className={`tap-btn ${spotlight ? "dock-spotlight" : ""} flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-semibold`}
+                style={
+                  active
+                    ? {
+                        backgroundColor: "var(--accent-soft)",
+                        color: "var(--accent)",
+                      }
+                    : { color: "var(--muted)" }
+                }
+              >
+                <Icon className="h-[19px] w-[19px]" strokeWidth={2} />
+                <span>{tab.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
     </>
   );
 }

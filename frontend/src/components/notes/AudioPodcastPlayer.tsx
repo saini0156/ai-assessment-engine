@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ChevronDown,
@@ -15,10 +15,9 @@ import {
   RotateCw,
 } from "lucide-react";
 import { apiClient, ApiError } from "@/lib/api";
-import { AstroBannerArt } from "@/components/mobile/ObsidianArt";
-import type { PodcastDialogueLine, PodcastEpisodeResponse } from "@/types";
+import { usePodcastPlayer } from "@/components/notes/PodcastPlayerContext";
+import type { PodcastEpisodeResponse } from "@/types";
 
-const SPEEDS = [1, 1.25, 1.5] as const;
 const PODCAST_LANGUAGES = ["Hinglish", "English", "Hindi"] as const;
 const BAR_HEIGHTS = [
   40, 70, 95, 55, 80, 100, 65, 45, 90, 75,
@@ -51,167 +50,74 @@ export function AudioPodcastPlayer({
   initialEpisode?: PodcastEpisodeResponse | null;
   onEpisodeLoaded?: (ep: PodcastEpisodeResponse) => void;
 }) {
-  const [playing, setPlaying] = useState(false);
+  const {
+    track: activeTrack,
+    playing: globalPlaying,
+    elapsed: globalElapsed,
+    duration: globalDuration,
+    speed,
+    activeTurnIdx: globalActiveTurnIdx,
+    startTrack,
+    togglePlayPause,
+    stopPlayback,
+    seekTo: globalSeekTo,
+    cycleSpeed,
+  } = usePodcastPlayer();
+
   const [loadingAudio, setLoadingAudio] = useState(false);
-  const [speedIdx, setSpeedIdx] = useState(1); // default 1.25x
   const [language, setLanguage] = useState<(typeof PODCAST_LANGUAGES)[number]>("Hinglish");
-  const [elapsed, setElapsed] = useState(0);
-  const [duration, setDuration] = useState(180);
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [episode, setEpisode] = useState<PodcastEpisodeResponse | null>(initialEpisode ?? null);
-  const [activeTurnIdx, setActiveTurnIdx] = useState<number | null>(null);
+  const [localEpisode, setLocalEpisode] = useState<PodcastEpisodeResponse | null>(initialEpisode ?? null);
   const [showScript, setShowScript] = useState(false);
+  const [showStudyCards, setShowStudyCards] = useState(true);
   const [focusPrompt, setFocusPrompt] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [upgradePrompt, setUpgradePrompt] = useState(false);
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const cancelledSpeechRef = useRef(false);
-  const speed = SPEEDS[speedIdx];
+  const trackKey = `${documentId ?? ""}|${subjectKey ?? ""}|${topic ?? ""}|${title}`;
+  const isCurrentGlobal = Boolean(
+    activeTrack &&
+      (activeTrack.key === trackKey ||
+        (initialEpisode && activeTrack.episode?.id === initialEpisode.id) ||
+        (!initialEpisode && globalPlaying))
+  );
 
-  const stopAllPlayback = useCallback(() => {
-    cancelledSpeechRef.current = true;
-    setPlaying(false);
-    setActiveTurnIdx(null);
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current = null;
-    }
-  }, []);
+  const episode = isCurrentGlobal && activeTrack?.episode ? activeTrack.episode : localEpisode;
+  const playing = isCurrentGlobal ? globalPlaying : false;
+  const elapsed = isCurrentGlobal ? globalElapsed : 0;
+  const duration = isCurrentGlobal
+    ? globalDuration
+    : episode?.audio_duration_seconds && episode.audio_duration_seconds > 0
+      ? episode.audio_duration_seconds
+      : 180;
+  const audioUrl = episode?.audio_url ?? (isCurrentGlobal ? activeTrack?.audioUrl ?? null : null);
 
-  // Sync external initialEpisode selection (e.g. from Saved Episodes)
+  // Sync external initialEpisode selection (e.g. from Saved Episodes) without stopping active track unless changed
   useEffect(() => {
-    stopAllPlayback();
-    setElapsed(0);
     setErrorMsg(null);
     setUpgradePrompt(false);
     if (initialEpisode) {
-      setEpisode(initialEpisode);
-      setAudioUrl(initialEpisode.audio_url ?? null);
-      if (initialEpisode.audio_duration_seconds > 0) {
-        setDuration(initialEpisode.audio_duration_seconds);
-      }
+      setLocalEpisode(initialEpisode);
       const matchedLang = PODCAST_LANGUAGES.find(
         (l) => l.toLowerCase() === initialEpisode.language?.toLowerCase()
       );
       if (matchedLang) setLanguage(matchedLang);
-    } else {
-      setEpisode(null);
-      setAudioUrl(null);
+    } else if (!globalPlaying) {
+      setLocalEpisode(null);
     }
-  }, [initialEpisode, documentId, subjectKey, title, stopAllPlayback]);
+  }, [initialEpisode, documentId, subjectKey, title, globalPlaying]);
 
-  useEffect(() => {
-    return () => {
-      stopAllPlayback();
-    };
-  }, [stopAllPlayback]);
-
-  // Progress timer during browser Web Speech fallback
-  useEffect(() => {
-    if (!playing || audioUrl) return;
-    const id = window.setInterval(() => {
-      setElapsed((e) => (e + 1 >= duration ? e : e + 1));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [playing, audioUrl, duration]);
-
-  const cycleSpeed = () => {
-    const nextIdx = (speedIdx + 1) % SPEEDS.length;
-    setSpeedIdx(nextIdx);
-    const nextSpeed = SPEEDS[nextIdx];
-    if (audioRef.current) {
-      audioRef.current.playbackRate = nextSpeed;
-    }
-  };
-
-  const speakDialogueLines = (lines: PodcastDialogueLine[], fallbackText: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      setPlaying(true);
-      return;
-    }
-
-    window.speechSynthesis.cancel();
-    cancelledSpeechRef.current = false;
-
-    const turns: PodcastDialogueLine[] =
-      lines.length > 0
-        ? lines
-        : [{ speaker: "Riya", voice_hint: "female", text: fallbackText }];
-
-    const totalWords = turns.reduce((acc, t) => acc + t.text.split(/\s+/).length, 0);
-    setDuration((prev) =>
-      Math.max(20, episode?.audio_duration_seconds || prev || Math.round((totalWords / 2.2) / speed))
-    );
-    setPlaying(true);
-
-    let idx = 0;
-    const speakNext = () => {
-      if (cancelledSpeechRef.current || idx >= turns.length) {
-        if (!cancelledSpeechRef.current) {
-          setPlaying(false);
-          setActiveTurnIdx(null);
-          setElapsed(0);
-        }
-        return;
-      }
-      const turn = turns[idx];
-      setActiveTurnIdx(idx);
-      const utter = new SpeechSynthesisUtterance(turn.text);
-      utter.lang = language === "English" ? "en-IN" : "hi-IN";
-      utter.rate = speed;
-      utter.pitch = turn.voice_hint === "male" ? 0.92 : 1.08;
-      utter.onend = () => {
-        idx += 1;
-        speakNext();
-      };
-      utter.onerror = () => {
-        setPlaying(false);
-        setActiveTurnIdx(null);
-      };
-      window.speechSynthesis.speak(utter);
-    };
-    speakNext();
-  };
-
-  const playAudioUrl = async (url: string, knownDuration?: number) => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current = null;
-    }
-    const el = new Audio(url);
-    el.playbackRate = speed;
-    el.ontimeupdate = () => setElapsed(Math.floor(el.currentTime));
-    el.onloadedmetadata = () => {
-      if (Number.isFinite(el.duration) && el.duration > 0) {
-        setDuration(Math.round(el.duration));
-      }
-    };
-    el.onended = () => {
-      setPlaying(false);
-      setElapsed(0);
-    };
-    if (knownDuration && knownDuration > 0) setDuration(knownDuration);
-    audioRef.current = el;
-    await el.play();
-    setPlaying(true);
-  };
+  const stopAllPlayback = useCallback(() => {
+    stopPlayback();
+  }, [stopPlayback]);
 
   const seekTo = (nextSeconds: number) => {
-    const clamped = Math.max(0, Math.min(duration || 0, Math.floor(nextSeconds)));
-    setElapsed(clamped);
-    if (audioRef.current) {
-      audioRef.current.currentTime = clamped;
-    }
+    globalSeekTo(nextSeconds);
   };
 
   // Approximate active dialogue line during Studio MP3 playback by word-count proportion
   const syncedTurnIdx = useMemo(() => {
-    if (activeTurnIdx !== null) return activeTurnIdx;
-    if (!playing || !audioRef.current || !episode?.dialogue?.length || duration <= 0) {
+    if (isCurrentGlobal && globalActiveTurnIdx !== null) return globalActiveTurnIdx;
+    if (!playing || !audioUrl || !episode?.dialogue?.length || duration <= 0) {
       return null;
     }
     const weights = episode.dialogue.map((d) => Math.max(4, (d.text || "").split(/\s+/).length));
@@ -223,7 +129,7 @@ export function AudioPodcastPlayer({
       if (target <= cum) return i;
     }
     return episode.dialogue.length - 1;
-  }, [activeTurnIdx, playing, episode, elapsed, duration]);
+  }, [isCurrentGlobal, globalActiveTurnIdx, playing, audioUrl, episode, elapsed, duration]);
 
   const loadAndPlay = async (regenerate = false) => {
     try {
@@ -242,29 +148,36 @@ export function AudioPodcastPlayer({
 
     if (regenerate) {
       stopAllPlayback();
-      setAudioUrl(null);
     }
 
-    // Resume/start loaded MP3 if same language & not regenerating
+    // Resume already loaded track if same language & not regenerating
     if (
       !regenerate &&
-      audioUrl &&
-      episode &&
-      episode.language.toLowerCase() === language.toLowerCase()
+      isCurrentGlobal &&
+      activeTrack &&
+      activeTrack.language.toLowerCase() === language.toLowerCase()
     ) {
-      await playAudioUrl(audioUrl, episode.audio_duration_seconds);
+      await togglePlayPause();
       return;
     }
 
-    // Resume dialogue via speech fallback if episode already matches
     if (
       !regenerate &&
       episode &&
-      episode.dialogue.length > 0 &&
       episode.language.toLowerCase() === language.toLowerCase() &&
-      !episode.audio_available
+      (episode.audio_url || episode.dialogue.length > 0)
     ) {
-      speakDialogueLines(episode.dialogue, episode.summary || fallbackScript);
+      await startTrack({
+        key: trackKey,
+        title: episode.title || title || subject,
+        subtitle: episode.audio_available
+          ? `Studio MP3 · ${episode.language}`
+          : `2-Host Voice Walkthrough · ${episode.language}`,
+        audioUrl: episode.audio_url ?? null,
+        language,
+        episode,
+        fallbackText: episode.summary || fallbackScript,
+      });
       return;
     }
 
@@ -280,18 +193,20 @@ export function AudioPodcastPlayer({
           focus_prompt: focusPrompt.trim() || null,
           regenerate,
         });
-        setEpisode(res);
-        setAudioUrl(res.audio_url ?? null);
-        if (res.audio_duration_seconds > 0) {
-          setDuration(res.audio_duration_seconds);
-        }
+        setLocalEpisode(res);
         onEpisodeLoaded?.(res);
 
-        if (res.audio_url) {
-          await playAudioUrl(res.audio_url, res.audio_duration_seconds);
-        } else {
-          speakDialogueLines(res.dialogue ?? [], res.summary || fallbackScript);
-        }
+        await startTrack({
+          key: trackKey,
+          title: res.title || title || subject,
+          subtitle: res.audio_available
+            ? `Studio MP3 · ${res.language}${res.cached ? " · Cached" : ""}`
+            : `2-Host Voice Walkthrough · ${res.language}`,
+          audioUrl: res.audio_url ?? null,
+          language,
+          episode: res,
+          fallbackText: res.summary || fallbackScript,
+        });
         setLoadingAudio(false);
         return;
       } catch (err) {
@@ -314,7 +229,15 @@ export function AudioPodcastPlayer({
       }
     }
 
-    speakDialogueLines([], fallbackScript);
+    await startTrack({
+      key: trackKey,
+      title: title || subject,
+      subtitle: `2-Host AI Podcast · ${language}`,
+      audioUrl: null,
+      language,
+      episode: null,
+      fallbackText: fallbackScript,
+    });
   };
 
   const displayTitle = episode?.title || title || subject;
@@ -324,16 +247,45 @@ export function AudioPodcastPlayer({
       : `2-Host Voice Walkthrough · ${episode.language}`
     : "2-Host AI Podcast (Riya & Kabir)";
 
+  const seekPct = duration > 0 ? Math.min(100, Math.max(0, (elapsed / duration) * 100)) : 0;
+
   return (
     <div className="space-y-4">
       <div
-        className="anim-enter rounded-[24px] p-4 space-y-3.5"
+        className="anim-enter space-y-3.5 rounded-3xl p-4"
         style={{
           backgroundColor: "var(--ob-card)",
           border: "1px solid var(--ob-border)",
+          boxShadow: "var(--card-shadow)",
         }}
       >
-        <AstroBannerArt className="h-32 w-full rounded-[18px]" />
+        <div className="relative h-28 w-full overflow-hidden rounded-2xl sm:h-32">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/kp-podcast-cover.jpg"
+            alt="AI Audio Podcast cover"
+            className="h-full w-full object-cover"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0"
+            style={{
+              background:
+                "linear-gradient(180deg, rgba(24,35,32,0.12) 0%, rgba(24,35,32,0.88) 100%)",
+            }}
+          />
+          <div className="absolute bottom-2.5 left-3.5 right-3.5 flex items-end justify-between gap-2 text-white">
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase tracking-wider opacity-85">
+                {documentId ? "PDF Audio Studio" : "AI Audio Studio"}
+              </div>
+              <div className="truncate text-sm font-extrabold">{displayTitle}</div>
+            </div>
+            <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold backdrop-blur-sm">
+              {language}
+            </span>
+          </div>
+        </div>
 
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -343,61 +295,12 @@ export function AudioPodcastPlayer({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            {audioUrl && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => seekTo(elapsed - 15)}
-                  aria-label="Rewind 15 seconds"
-                  title="-15s"
-                  className="tap-btn inline-flex min-h-[36px] items-center gap-0.5 rounded-full px-2 text-[10px] font-bold"
-                  style={{
-                    backgroundColor: "var(--ob-soft)",
-                    color: "var(--ob-text)",
-                    border: "1px solid var(--ob-border)",
-                  }}
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  15
-                </button>
-                <button
-                  type="button"
-                  onClick={() => seekTo(elapsed + 15)}
-                  aria-label="Forward 15 seconds"
-                  title="+15s"
-                  className="tap-btn inline-flex min-h-[36px] items-center gap-0.5 rounded-full px-2 text-[10px] font-bold"
-                  style={{
-                    backgroundColor: "var(--ob-soft)",
-                    color: "var(--ob-text)",
-                    border: "1px solid var(--ob-border)",
-                  }}
-                >
-                  15
-                  <RotateCw className="h-3 w-3" />
-                </button>
-                <a
-                  href={audioUrl}
-                  download={`${(displayTitle || "kpnexora-podcast").replace(/[^a-z0-9_-]+/gi, "_")}.mp3`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Download MP3"
-                  title="Download MP3"
-                  className="tap-btn inline-flex h-9 w-9 items-center justify-center rounded-full"
-                  style={{
-                    backgroundColor: "var(--ob-soft)",
-                    color: "var(--ob-text)",
-                    border: "1px solid var(--ob-border)",
-                  }}
-                >
-                  <Download className="h-3.5 w-3.5" />
-                </a>
-              </>
-            )}
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={cycleSpeed}
-              className="tap-btn inline-flex min-h-[36px] items-center rounded-full px-3 text-[11px] font-bold"
+              aria-label={`Playback speed ${speed}x`}
+              className="tap-btn inline-flex min-h-[44px] items-center rounded-full px-3.5 text-xs font-bold"
               style={{
                 backgroundColor: "var(--ob-soft)",
                 color: "var(--ob-text)",
@@ -411,7 +314,7 @@ export function AudioPodcastPlayer({
               onClick={() => void loadAndPlay(false)}
               disabled={loadingAudio}
               aria-label={playing ? "Pause podcast" : "Play podcast"}
-              className="tap-btn flex h-10 w-10 items-center justify-center rounded-full text-xs font-black disabled:opacity-60"
+              className="tap-btn flex h-11 w-11 items-center justify-center rounded-full text-xs font-black disabled:opacity-60"
               style={{
                 backgroundColor: "var(--ob-pill)",
                 color: "var(--ob-pill-fg)",
@@ -428,8 +331,8 @@ export function AudioPodcastPlayer({
           </div>
         </div>
 
-        {/* Equalizer */}
-        <div className="space-y-1.5">
+        {/* Equalizer + Seek Timeline */}
+        <div className="space-y-2">
           <div className="flex h-7 items-end gap-1">
             {BAR_HEIGHTS.map((h, i) => {
               const pctProgress = duration > 0 ? elapsed / duration : 0;
@@ -456,13 +359,66 @@ export function AudioPodcastPlayer({
             value={Math.min(elapsed, duration)}
             disabled={!audioUrl}
             onChange={(e) => seekTo(Number(e.target.value))}
-            className="h-1.5 w-full cursor-pointer accent-current disabled:cursor-default disabled:opacity-60"
-            style={{ color: "var(--ob-text)" }}
+            className="ob-range w-full cursor-pointer disabled:cursor-default disabled:opacity-60"
+            style={{ "--seek-pct": `${seekPct}%` } as React.CSSProperties}
           />
           <div className="flex justify-between font-mono text-[10px]" style={{ color: "var(--ob-muted)" }}>
             <span>{formatClock(elapsed)}</span>
             <span>{formatClock(duration)}</span>
           </div>
+
+          {audioUrl && (
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => seekTo(elapsed - 15)}
+                  aria-label="Rewind 15 seconds"
+                  title="-15s"
+                  className="tap-btn inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 text-[11px] font-bold"
+                  style={{
+                    backgroundColor: "var(--ob-soft)",
+                    color: "var(--ob-text)",
+                    border: "1px solid var(--ob-border)",
+                  }}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  -15s
+                </button>
+                <button
+                  type="button"
+                  onClick={() => seekTo(elapsed + 15)}
+                  aria-label="Forward 15 seconds"
+                  title="+15s"
+                  className="tap-btn inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 text-[11px] font-bold"
+                  style={{
+                    backgroundColor: "var(--ob-soft)",
+                    color: "var(--ob-text)",
+                    border: "1px solid var(--ob-border)",
+                  }}
+                >
+                  +15s
+                  <RotateCw className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <a
+                href={audioUrl}
+                download={`${(displayTitle || "kpnexora-podcast").replace(/[^a-z0-9_-]+/gi, "_")}.mp3`}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Download MP3"
+                className="tap-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-[11px] font-bold"
+                style={{
+                  backgroundColor: "var(--ob-soft)",
+                  color: "var(--ob-text)",
+                  border: "1px solid var(--ob-border)",
+                }}
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download MP3
+              </a>
+            </div>
+          )}
         </div>
 
         {/* Language switch + Regenerate */}
@@ -648,44 +604,63 @@ export function AudioPodcastPlayer({
 
           {episode.study_cards && episode.study_cards.length > 0 && (
             <div className="space-y-2">
-              <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--ob-muted)" }}>
-                <Lightbulb className="h-3 w-3" style={{ color: "var(--ob-ok)" }} />
-                Easy Concept Breakdown
-              </div>
-              <div className="space-y-2">
-                {episode.study_cards.map((card, idx) => (
-                  <div
-                    key={idx}
-                    className="space-y-1 rounded-2xl p-3 text-xs"
-                    style={{
-                      backgroundColor: "var(--ob-soft)",
-                      border: "1px solid var(--ob-border)",
-                    }}
-                  >
-                    <p className="font-bold" style={{ color: "var(--ob-text)" }}>
-                      {idx + 1}. {card.heading}
-                    </p>
-                    {card.analogy && (
-                      <p className="text-[11px]" style={{ color: "var(--ob-ok)" }}>
-                        <b>Analogy:</b> {card.analogy}
+              <button
+                type="button"
+                onClick={() => setShowStudyCards((v) => !v)}
+                aria-expanded={showStudyCards}
+                className="flex min-h-[36px] w-full items-center justify-between gap-2 text-left"
+              >
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--ob-muted)" }}>
+                  <Lightbulb className="h-3.5 w-3.5" style={{ color: "var(--ob-ok)" }} />
+                  Easy Concept Breakdown ({episode.study_cards.length})
+                </span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold" style={{ color: "var(--ob-muted)" }}>
+                  {showStudyCards ? "Hide" : "Show"}
+                  {showStudyCards ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                </span>
+              </button>
+              {showStudyCards && (
+                <div className="space-y-2.5">
+                  {episode.study_cards.map((card, idx) => (
+                    <div
+                      key={idx}
+                      className="space-y-2 rounded-2xl p-3.5 text-xs"
+                      style={{
+                        backgroundColor: "var(--ob-soft)",
+                        border: "1px solid var(--ob-border)",
+                      }}
+                    >
+                      <p className="break-words text-xs font-bold leading-snug" style={{ color: "var(--ob-text)" }}>
+                        {idx + 1}. {card.heading}
                       </p>
-                    )}
-                    <p className="text-[11px] leading-relaxed" style={{ color: "var(--ob-text)" }}>
-                      {card.simple_explanation}
-                    </p>
-                    {card.example && (
-                      <p className="text-[11px]" style={{ color: "var(--ob-muted)" }}>
-                        <b>Example:</b> {card.example}
+                      {card.analogy && (
+                        <p className="break-words text-[11px] leading-relaxed" style={{ color: "var(--ob-ok)" }}>
+                          <b>Analogy:</b> {card.analogy}
+                        </p>
+                      )}
+                      <p className="break-words text-[11px] leading-relaxed" style={{ color: "var(--ob-text)" }}>
+                        {card.simple_explanation}
                       </p>
-                    )}
-                    {card.exam_tip && (
-                      <p className="text-[10px] font-semibold" style={{ color: "var(--ob-warn)" }}>
-                        Tip: {card.exam_tip}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
+                      {card.example && (
+                        <p className="break-words text-[11px] leading-relaxed" style={{ color: "var(--ob-muted)" }}>
+                          <b style={{ color: "var(--ob-text)" }}>Example:</b> {card.example}
+                        </p>
+                      )}
+                      {card.exam_tip && (
+                        <p
+                          className="break-words rounded-xl px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed"
+                          style={{
+                            backgroundColor: "var(--ob-warn-soft)",
+                            color: "var(--ob-warn)",
+                          }}
+                        >
+                          Tip: {card.exam_tip}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -716,12 +691,16 @@ export function AudioPodcastPlayer({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
             <Link
               href={`/quiz/new?subject=${encodeURIComponent(subjectKey || subject)}`}
-              className="font-bold underline"
+              className="tap-btn inline-flex min-h-[44px] items-center font-bold underline"
               style={{ color: "var(--ob-ok)" }}
             >
               Take Practice Quiz on This →
             </Link>
-            <Link href="/plans" className="font-bold underline">
+            <Link
+              href="/plans"
+              className="tap-btn inline-flex min-h-[44px] items-center font-bold underline"
+              style={{ color: "var(--ob-text)" }}
+            >
               Upgrade Pro →
             </Link>
           </div>

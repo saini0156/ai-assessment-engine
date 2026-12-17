@@ -73,31 +73,34 @@ export function DesktopStudentInsights() {
         </div>
       ) : (
         insights && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#E1E5DF] bg-white px-5 py-4 dark:border-slate-800 dark:bg-slate-900"
+          style={{ boxShadow: "var(--card-shadow)" }}
+        >
           <div className="flex flex-wrap items-center gap-3 sm:gap-5">
             <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3.5 py-2 text-sm font-bold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
               <span aria-hidden="true">🔥</span>
               <span className="tabular-nums">{insights.current_streak_days} Day Streak</span>
             </div>
 
-            <div className="flex items-center gap-2 rounded-xl bg-indigo-50 px-3.5 py-2 text-sm font-bold text-indigo-900 dark:bg-indigo-500/15 dark:text-indigo-200">
+            <div className="flex items-center gap-2 rounded-xl bg-[#EDF1EE] px-3.5 py-2 text-sm font-bold text-[#2F3E46] dark:bg-indigo-500/15 dark:text-indigo-200">
               <span aria-hidden="true">⭐</span>
               <span className="tabular-nums">{insights.total_xp} XP</span>
             </div>
 
-            <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3.5 py-2 text-sm font-bold text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200">
+            <div className="flex items-center gap-2 rounded-xl bg-[#52796F]/15 px-3.5 py-2 text-sm font-bold text-[#2F3E46] dark:bg-emerald-500/15 dark:text-emerald-200">
               <span aria-hidden="true">🏅</span>
               <span>{insights.tier}</span>
             </div>
 
-            <div className="flex items-center gap-2 rounded-xl bg-stone-100 px-3.5 py-2 text-sm font-bold text-stone-900 dark:bg-slate-800 dark:text-white">
+            <div className="flex items-center gap-2 rounded-xl bg-[#EDF1EE] px-3.5 py-2 text-sm font-bold text-[#1A2320] dark:bg-slate-800 dark:text-white">
               <span className="tabular-nums">{accuracy}% Accuracy</span>
             </div>
           </div>
 
           <Link
             href="/history"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-700 transition hover:text-black dark:text-slate-200 dark:hover:text-white"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#52796F] transition hover:text-[#1A2320] dark:text-slate-200 dark:hover:text-white"
           >
             <span>Topic Mastery &amp; History</span>
             <ArrowRight className="h-4 w-4" />
