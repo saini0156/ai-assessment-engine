@@ -405,7 +405,7 @@ export function AudioPodcastPlayer({
               type="button"
               disabled={loadingAudio}
               onClick={() => void loadAndPlay(true)}
-              className="tap-btn inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold disabled:opacity-50"
+              className="tap-btn inline-flex min-h-[34px] items-center gap-1 rounded-full px-3 text-[11px] font-bold disabled:opacity-50"
               style={{
                 backgroundColor: "var(--ob-soft)",
                 color: "var(--ob-text)",
@@ -454,31 +454,37 @@ export function AudioPodcastPlayer({
       </div>
 
       {/* PDF Concept Explanation & Upgrade Pro footer */}
-      {episode && (episode.key_takeaways.length > 0 || episode.dialogue.length > 0) && (
+      {episode &&
+        ((episode.keywords?.length ?? 0) > 0 ||
+          (episode.main_sections?.length ?? 0) > 0 ||
+          episode.key_takeaways.length > 0 ||
+          episode.dialogue.length > 0) && (
         <div
-          className="space-y-2.5 rounded-[24px] p-4"
+          className="space-y-3 rounded-[24px] p-4"
           style={{
             backgroundColor: "var(--ob-card)",
             border: "1px solid var(--ob-border)",
           }}
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--ob-muted)" }}>
               PDF Concept Explanation
             </span>
-            <button
-              type="button"
-              onClick={() => setShowScript((v) => !v)}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold"
-              style={{ color: "var(--ob-muted)" }}
-            >
-              {showScript ? "Collapse" : `All ${episode.dialogue.length} turns`}
-              {showScript ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            </button>
+            {episode.dialogue.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowScript((v) => !v)}
+                className="inline-flex min-h-[32px] items-center gap-1 text-[11px] font-semibold"
+                style={{ color: "var(--ob-muted)" }}
+              >
+                {showScript ? "Collapse" : `All ${episode.dialogue.length} turns`}
+                {showScript ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </button>
+            )}
           </div>
 
           {episode.keywords && episode.keywords.length > 0 && (
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--ob-muted)" }}>
                 Key Keywords Analyzed
               </div>
@@ -486,7 +492,7 @@ export function AudioPodcastPlayer({
                 {episode.keywords.slice(0, 8).map((kw, idx) => (
                   <span
                     key={idx}
-                    className="rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+                    className="max-w-full whitespace-normal break-words rounded-2xl px-2.5 py-1 text-[11px] font-bold leading-snug"
                     style={{
                       backgroundColor: "var(--ob-ok-soft)",
                       color: "var(--ob-ok)",
@@ -500,21 +506,30 @@ export function AudioPodcastPlayer({
           )}
 
           {episode.main_sections && episode.main_sections.length > 0 && (
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--ob-muted)" }}>
                 Main Parts Summarized
               </div>
-              <div className="space-y-1">
-                {episode.main_sections.slice(0, 4).map((sec, idx) => (
+              <div className="space-y-1.5">
+                {episode.main_sections.slice(0, 5).map((sec, idx) => (
                   <div
                     key={idx}
-                    className="rounded-xl px-2.5 py-1.5 text-[11px]"
+                    className="flex items-start gap-2 rounded-xl px-2.5 py-2 text-[11px] leading-relaxed"
                     style={{
                       backgroundColor: "var(--ob-soft)",
                       color: "var(--ob-text)",
                     }}
                   >
-                    {idx + 1}. {sec}
+                    <span
+                      className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-extrabold"
+                      style={{
+                        backgroundColor: "var(--ob-pill)",
+                        color: "var(--ob-pill-fg)",
+                      }}
+                    >
+                      {idx + 1}
+                    </span>
+                    <span className="min-w-0 flex-1 break-words">{sec}</span>
                   </div>
                 ))}
               </div>
@@ -526,7 +541,7 @@ export function AudioPodcastPlayer({
               {episode.key_takeaways.slice(0, 4).map((t, idx) => (
                 <span
                   key={idx}
-                  className="rounded-full px-2.5 py-1 text-[10px] font-semibold"
+                  className="max-w-full whitespace-normal break-words rounded-2xl px-2.5 py-1 text-[11px] font-semibold leading-snug"
                   style={{
                     backgroundColor: "var(--ob-soft)",
                     color: "var(--ob-text)",

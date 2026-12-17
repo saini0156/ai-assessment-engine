@@ -94,8 +94,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--s8-bg)] text-[var(--s8-text)] md:flex-row md:bg-neutral-50 md:text-neutral-900 md:dark:bg-[#0f172a] md:dark:text-white">
       {/* ---------- Desktop sidebar ---------- */}
-      <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-64 shrink-0 flex-col border-r border-neutral-200 bg-white md:flex">
-        <div className="border-b border-neutral-200 px-6 py-5">
+      <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-64 shrink-0 flex-col border-r border-neutral-200 bg-white dark:border-slate-800 dark:bg-slate-900 md:flex">
+        <div className="border-b border-neutral-200 px-6 py-5 dark:border-slate-800">
           <Logo />
         </div>
 
@@ -190,43 +190,39 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         {children}
       </main>
 
-      {/* Theme 08 Native 5-Tab Admin Bottom Dock */}
-      <div
-        className="fixed inset-x-0 bottom-0 z-30 md:hidden"
-        style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+      {/* Theme 08 Native 6-Tab Admin Bottom Dock */}
+      <nav
+        aria-label="Admin mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 gap-0.5 px-1 pt-1.5 backdrop-blur-md md:hidden"
+        style={{
+          backgroundColor: "var(--s8-dock)",
+          borderTop: "1px solid var(--s8-border)",
+          paddingBottom: "calc(0.4rem + env(safe-area-inset-bottom, 0px))",
+        }}
       >
-        <nav
-          aria-label="Admin mobile navigation"
-          className="grid grid-cols-6 gap-1 px-1.5 py-2 backdrop-blur-md"
-          style={{
-            backgroundColor: "var(--s8-dock)",
-            borderTop: "1px solid var(--s8-border)",
-          }}
-        >
-          {links.map(({ href, shortLabel, icon: Icon }) => {
-            const on = isActive(href);
-            return (
-              <Link
-                key={href}
-                href={href}
-                aria-current={on ? "page" : undefined}
-                className="tap-btn flex min-h-[42px] flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-bold"
-                style={
-                  on
-                    ? {
-                        backgroundColor: "var(--ob-pill)",
-                        color: "var(--ob-pill-fg)",
-                      }
-                    : { color: "var(--ob-muted)" }
-                }
-              >
-                <Icon className="h-[18px] w-[18px]" strokeWidth={2} />
-                <span>{shortLabel}</span>
-              </Link>
-            );
-          })}
-        </nav>
-      </div>
+        {links.map(({ href, shortLabel, icon: Icon }) => {
+          const on = isActive(href);
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={on ? "page" : undefined}
+              className="tap-btn flex min-h-[42px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 text-[9.5px] font-bold leading-none tracking-tight"
+              style={
+                on
+                  ? {
+                      backgroundColor: "var(--ob-pill)",
+                      color: "var(--ob-pill-fg)",
+                    }
+                  : { color: "var(--ob-muted)" }
+              }
+            >
+              <Icon className="h-4 w-4 shrink-0" strokeWidth={2} />
+              <span className="max-w-full truncate">{shortLabel}</span>
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }

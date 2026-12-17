@@ -41,7 +41,7 @@ function PlansContent({ isMobile }: { isMobile: boolean }) {
   }
 
   return (
-    <div className="mx-auto max-w-2xl py-8">
+    <div className="mx-auto max-w-3xl py-8">
       <StudyPlansCard />
     </div>
   );
