@@ -124,66 +124,117 @@ export default function AdminDashboard() {
     <div className="mx-auto max-w-[1400px]">
       {/* Mobile Theme 08 Overview */}
       <div className="space-y-4 md:hidden">
-        {/* Welcome Hero Card + Animated SVG */}
-        <div
-          className="anim-enter flex items-center justify-between gap-3 rounded-[22px] p-4"
-          style={{
-            backgroundColor: "var(--s8-surface)",
-            border: "1px solid var(--s8-border)",
-          }}
-        >
-          <div className="min-w-0 space-y-1">
-            <span
-              className="inline-block rounded-full px-2.5 py-0.5 text-xs font-bold"
-              style={{
-                backgroundColor: "var(--s8-sage-soft)",
-                color: "var(--s8-sage)",
-                border: "1px solid var(--s8-sage-border)",
-              }}
-            >
-              Admin Workspace
-            </span>
-            <h1 className="truncate text-base font-extrabold leading-snug">
-              Welcome back, {name}
-            </h1>
-            <p className="text-xs leading-relaxed" style={{ color: "var(--s8-muted)" }}>
-              {feedbackCount !== null ? `${feedbackCount} reports` : "Platform live"} ·{" "}
-              {backendOnline === false ? "API offline" : "Storage healthy"}
-            </p>
+        {/* Curved Theme 08 Admin Hero + Overlapping 3-Col Summary Strip */}
+        <div className="-mx-4 -mt-4">
+          <div
+            className="rounded-b-[28px] px-5 pb-11 pt-4 text-white"
+            style={{ background: "var(--hdr-grad)" }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs opacity-80">KP Nexora Admin</div>
+                <div className="truncate text-sm font-extrabold">{name}</div>
+              </div>
+              <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold">
+                {feedbackCount !== null ? `${feedbackCount} Reports` : "Rate-Limit Exempt"}
+              </span>
+            </div>
+            <div className="mt-3 text-center">
+              <div className="text-xs opacity-80">Platform Accounts &amp; Storage</div>
+              <div className="text-2xl font-extrabold tabular-nums">
+                {userCount ?? "—"}{" "}
+                <span className="text-sm font-semibold opacity-85">
+                  Learners • {storageLabel}
+                </span>
+              </div>
+            </div>
           </div>
 
-          <svg className="float-art shrink-0" width="76" height="68" viewBox="0 0 88 76" fill="none">
-            <circle cx="44" cy="38" r="32" fill="var(--s8-sage-soft)" />
-            <rect
-              x="24"
-              y="24"
-              width="28"
-              height="34"
-              rx="6"
-              fill="var(--s8-surface)"
-              stroke="var(--s8-sage)"
-              strokeWidth="1.8"
-            />
-            <rect
-              x="36"
-              y="18"
-              width="28"
-              height="34"
-              rx="6"
-              fill="var(--s8-surface)"
-              stroke="var(--s8-primary)"
-              strokeWidth="1.8"
-            />
-            <path d="M43 30h14M43 36h10" stroke="var(--s8-sage)" strokeWidth="2" strokeLinecap="round" />
-            <circle cx="64" cy="52" r="9" fill="var(--s8-ok)" />
-            <path
-              d="M60.5 52l2.3 2.3 4.7-4.7"
-              stroke="#fff"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <div className="-mt-7 px-4">
+            <div
+              className="grid grid-cols-3 gap-2 rounded-2xl p-3 text-center text-xs"
+              style={{
+                backgroundColor: "var(--surface)",
+                border: "1px solid var(--border)",
+                boxShadow: "var(--card-shadow)",
+              }}
+            >
+              <div>
+                <div style={{ color: "var(--muted)" }}>Subjects</div>
+                <div className="text-base font-extrabold tabular-nums">{show(subjects.length)}</div>
+              </div>
+              <div>
+                <div style={{ color: "var(--muted)" }}>Official PDFs</div>
+                <div className="text-base font-extrabold tabular-nums">
+                  {storageStats?.total_documents ?? 0}
+                </div>
+              </div>
+              <div>
+                <div style={{ color: "var(--muted)" }}>API Health</div>
+                <div
+                  className="text-base font-extrabold"
+                  style={{ color: backendOnline === false ? "var(--warn)" : "var(--ok)" }}
+                >
+                  {backendOnline === false ? "Check" : "Healthy"}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 4-Col Quick Management Icon Grid */}
+        <div
+          className="grid grid-cols-4 gap-2 rounded-3xl p-4"
+          style={{
+            backgroundColor: "var(--surface)",
+            border: "1px solid var(--border)",
+            boxShadow: "var(--card-shadow)",
+          }}
+        >
+          {[
+            {
+              href: "/admin/upload-pdf",
+              lbl: "Upload PDF",
+              cls: "bg-[#EDF1EE] text-[#2F3E46] dark:bg-[#1C1917] dark:text-[#4ADE80]",
+              icon: UploadCloud,
+            },
+            {
+              href: "/admin/plans",
+              lbl: "Pricing",
+              cls: "bg-[#16A34A]/12 text-[#16A34A] dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]",
+              icon: Crown,
+            },
+            {
+              href: "/admin/subjects",
+              lbl: "Subjects",
+              cls: "bg-[#52796F]/15 text-[#52796F] dark:bg-[#1C1917] dark:text-white",
+              icon: Library,
+            },
+            {
+              href: "/admin/users",
+              lbl: "Users",
+              cls: "bg-[#D97706]/12 text-[#D97706] dark:bg-[#FBBF24]/15 dark:text-[#FBBF24]",
+              icon: Users,
+            },
+          ].map((tile) => {
+            const Icon = tile.icon;
+            return (
+              <Link
+                key={tile.href}
+                href={tile.href}
+                className="tap-btn flex flex-col items-center gap-1.5"
+              >
+                <span
+                  className={`flex h-12 w-12 items-center justify-center rounded-2xl ring-1 ring-black/5 dark:ring-white/10 ${tile.cls}`}
+                >
+                  <Icon className="h-5 w-5" strokeWidth={2} />
+                </span>
+                <span className="text-center text-[11px] font-medium" style={{ color: "var(--muted)" }}>
+                  {tile.lbl}
+                </span>
+              </Link>
+            );
+          })}
         </div>
 
         {/* 2x2 KPI Grid */}

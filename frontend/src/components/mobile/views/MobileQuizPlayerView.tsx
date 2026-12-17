@@ -18,7 +18,6 @@ import {
 import { apiClient, ApiError } from "@/lib/api";
 import { saveResultLocally } from "@/lib/resultsCache";
 import { MathText } from "@/components/ui/MathText";
-import { AstroBannerArt } from "@/components/mobile/ObsidianArt";
 import type { PublicQuestion, QuizGenerateResponse } from "@/types";
 
 const SECONDS_PER_QUESTION = 30;
@@ -278,79 +277,94 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
 
   return (
     <div className="flex flex-1 flex-col">
-      {/* Obsidian Minimal Top Bar: Palette/Exit | Thin Progress Bar | Monospace Timer */}
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-3 px-4 backdrop-blur-md" style={{ backgroundColor: "var(--ob-dock)" }}>
-        <button
-          type="button"
-          onClick={() => setShowPalette(true)}
-          className="tap-btn flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-bold tabular-nums"
-          style={{
-            backgroundColor: "var(--ob-soft)",
-            color: "var(--ob-text)",
-          }}
-        >
-          <LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.9} />
-          {currentIndex + 1}/{total}
-        </button>
+      {/* Theme 08 Curved Quiz Header */}
+      <header
+        className="rounded-b-[28px] px-4 pb-8 pt-3 text-white"
+        style={{ background: "var(--hdr-grad)" }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setShowPalette(true)}
+            aria-label="Question palette"
+            className="tap-btn flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-white/15 px-3 text-xs font-bold tabular-nums text-white backdrop-blur-sm"
+          >
+            <LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.9} />
+            Q {currentIndex + 1} / {total}
+          </button>
 
-        <div className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: "var(--ob-soft)" }}>
+          <span className="truncate text-xs font-bold opacity-90">{quizData.subject}</span>
+
           <div
-            className="h-full rounded-full transition-all duration-300"
-            style={{ width: `${progressPct}%`, backgroundColor: "var(--ob-text)" }}
-          />
+            role="timer"
+            aria-label="Time remaining"
+            className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3 font-mono text-xs font-bold tabular-nums backdrop-blur-sm ${
+              timeLeft < 60 ? "bg-rose-500/85 text-white" : "bg-white/15 text-white"
+            }`}
+          >
+            <Timer className="h-3.5 w-3.5" strokeWidth={1.8} />
+            {formatTime(timeLeft)}
+          </div>
         </div>
 
-        <div
-          role="timer"
-          aria-label="Time remaining"
-          className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-semibold tabular-nums"
-          style={{ color: timeLeft < 60 ? "var(--ob-danger)" : "var(--ob-muted)" }}
-        >
-          <Timer className="h-3.5 w-3.5" strokeWidth={1.7} />
-          {formatTime(timeLeft)}
+        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/20">
+          <div
+            className="h-full rounded-full bg-white transition-all duration-300"
+            style={{ width: `${progressPct}%` }}
+          />
         </div>
       </header>
 
-      <div className="flex flex-1 flex-col justify-between gap-4 px-4 pb-5 pt-2">
-        <div className="space-y-4">
-          {/* Question Title + Stacked Obsidian Card Deck */}
-          <div className="space-y-3">
+      <div className="-mt-5 flex flex-1 flex-col justify-between gap-4 px-4 pb-5">
+        <div className="space-y-3.5">
+          {/* Question Card + Concept Visual */}
+          <div
+            className="anim-enter space-y-3 rounded-3xl p-4"
+            style={{
+              backgroundColor: "var(--surface)",
+              border: "1px solid var(--border)",
+              boxShadow: "var(--card-shadow)",
+            }}
+          >
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="truncate font-semibold" style={{ color: "var(--ob-muted)" }}>
+              <span
+                className="max-w-[70%] truncate rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
+              >
                 {quizData.topic}
               </span>
-              {isFlagged && (
+              {isFlagged ? (
                 <span
                   className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
-                  style={{ backgroundColor: "var(--ob-warn-soft)", color: "var(--ob-warn)" }}
+                  style={{ backgroundColor: "var(--warn-soft)", color: "var(--warn)" }}
                 >
                   Flagged
+                </span>
+              ) : (
+                <span className="text-[11px] font-medium" style={{ color: "var(--muted)" }}>
+                  Timed Mode
                 </span>
               )}
             </div>
 
-            <div className="relative pb-2.5">
-              <div
-                className="absolute inset-x-6 bottom-0 h-5 rounded-[22px] opacity-40"
-                style={{ backgroundColor: "var(--ob-card)", border: "1px solid var(--ob-border)" }}
+            <div
+              className="relative overflow-hidden rounded-2xl"
+              style={{ border: "1px solid var(--border)" }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/kp-quiz-visual.jpg"
+                alt={quizData.subject}
+                className="h-28 w-full object-cover"
               />
-              <div
-                className="absolute inset-x-3 bottom-1.5 h-5 rounded-[22px] opacity-70"
-                style={{ backgroundColor: "var(--ob-card)", border: "1px solid var(--ob-border)" }}
-              />
-              <div
-                className="anim-enter relative space-y-3 rounded-[24px] p-3.5"
-                style={{
-                  backgroundColor: "var(--ob-card)",
-                  border: "1px solid var(--ob-border)",
-                }}
-              >
-                <AstroBannerArt className="h-24 w-full rounded-[16px]" />
-                <h2 className="text-[15px] font-bold leading-relaxed">
-                  <MathText text={currentQ.question} />
-                </h2>
-              </div>
+              <span className="absolute bottom-2 right-2 rounded-lg bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white backdrop-blur-sm">
+                {quizData.subject} · Visual
+              </span>
             </div>
+
+            <h2 className="text-sm font-bold leading-relaxed">
+              <MathText text={currentQ.question} />
+            </h2>
           </div>
 
           {/* 2-col crisp grid (or 1-col for long sentences) */}
@@ -363,39 +377,44 @@ export function MobileQuizPlayerView({ quizId }: { quizId: string }) {
                   type="button"
                   onClick={() => setAnswer(currentQ.id, key)}
                   aria-pressed={selected}
-                  className="tap-btn flex min-h-[48px] items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-xs font-bold transition-colors"
-                  style={
-                    selected
-                      ? {
-                          backgroundColor: "var(--ob-pill)",
-                          color: "var(--ob-pill-fg)",
-                        }
-                      : {
-                          backgroundColor: "var(--ob-card)",
-                          border: "1px solid var(--ob-border)",
-                          color: "var(--ob-text)",
-                        }
-                  }
+                  className="tap-btn flex min-h-[48px] items-center justify-between gap-2.5 rounded-2xl p-3.5 text-left text-xs font-semibold transition-colors"
+                  style={{
+                    backgroundColor: "var(--surface)",
+                    boxShadow: "var(--card-shadow)",
+                    border: selected
+                      ? "1.5px solid var(--primary)"
+                      : "1px solid var(--border)",
+                    color: "var(--ink)",
+                  }}
                 >
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <span
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold"
+                      style={
+                        selected
+                          ? {
+                              backgroundColor: "var(--primary)",
+                              color: "var(--primary-fg)",
+                            }
+                          : {
+                              backgroundColor: "var(--elevated)",
+                              color: "var(--ink)",
+                            }
+                      }
+                    >
+                      {key}
+                    </span>
+                    <span className="min-w-0 flex-1 leading-snug">
+                      <MathText text={label} />
+                    </span>
+                  </div>
                   <span
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold"
-                    style={
-                      selected
-                        ? {
-                            backgroundColor: "var(--ob-bg)",
-                            color: "var(--ob-text)",
-                          }
-                        : {
-                            backgroundColor: "var(--ob-soft)",
-                            color: "var(--ob-text)",
-                          }
-                    }
-                  >
-                    {selected ? "✓" : key}
-                  </span>
-                  <span className="min-w-0 flex-1 leading-snug">
-                    <MathText text={label} />
-                  </span>
+                    className="h-4 w-4 shrink-0 rounded-full border-2"
+                    style={{
+                      borderColor: selected ? "var(--primary)" : "var(--muted)",
+                      backgroundColor: selected ? "var(--primary)" : "transparent",
+                    }}
+                  />
                 </button>
               );
             })}

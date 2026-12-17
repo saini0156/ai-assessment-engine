@@ -4,14 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ChevronDown,
   ChevronRight,
-  ChevronUp,
-  Headphones,
   Loader2,
   Lock,
   Play,
   RefreshCw,
+  ShieldCheck,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import { computeLearnerBadges } from "@/lib/badges";
@@ -22,15 +20,15 @@ import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
 import type {
   AdminUserHistoryItem,
   AuthUser,
+  MySubscriptionResponse,
   QuizGenerateResponse,
   QuizInsightsResponse,
+  UploadQuotaResponse,
 } from "@/types";
-import {
-  MobileBottomNav,
-  MobileStudentHeader,
-} from "@/components/mobile/MobileShell";
+import { MobileBottomNav } from "@/components/mobile/MobileShell";
 import { MobileFrame, useIsMobile } from "@/components/mobile/ResponsiveView";
 import { StudentPrivateNotesCard } from "@/components/notes/StudentPrivateNotesCard";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 const GUIDE_SEEN_KEY = "kp_s8_guide_seen";
 
@@ -40,7 +38,7 @@ const GUIDE_STEPS = [
     badge: "Step 1 of 4 · Home",
     icon: "🎯",
     title: "Start a Quick Practice",
-    desc: "Check your accuracy progress, tap Practice Quiz, or jump right into any Subject card.",
+    desc: "Check your stacked credits, launch a quiz from the Study Hub, or resume your latest topic.",
     pointerLeft: "10%",
   },
   {
@@ -48,24 +46,24 @@ const GUIDE_STEPS = [
     badge: "Step 2 of 4 · Smart Quiz",
     icon: "✨",
     title: "Timed MCQs + AI Tutor",
-    desc: "Practice in English, Hindi, or Hinglish. Stuck on any question? Ask AI Tutor for step-by-step memory tips.",
-    pointerLeft: "30%",
+    desc: "Tap the raised + button anytime for timed MCQs in English, Hindi, or Hinglish.",
+    pointerLeft: "50%",
   },
   {
     href: "/notes",
     badge: "Step 3 of 4 · Study Notes",
     icon: "🎧",
-    title: "Private PDF Notes → Quizzes",
-    desc: "Upload your private PDFs (Max 10 MB) and turn chapters into private practice quizzes.",
-    pointerLeft: "50%",
+    title: "PDF Notes → AI Audio Podcast",
+    desc: "Upload digital, scanned, or handwritten PDFs (up to 10 MB) and listen step-by-step.",
+    pointerLeft: "70%",
   },
   {
     href: "/leaderboard",
-    badge: "Step 4 of 4 · Ranks",
-    icon: "🏆",
-    title: "Master Weak Topics & Climb",
-    desc: "Track topic mastery, fix missed questions, and climb the Weekly Leaderboard!",
-    pointerLeft: "70%",
+    badge: "Step 4 of 4 · Stats",
+    icon: "📊",
+    title: "Track Mastery & Fix Mistakes",
+    desc: "Review your topic bar breakdown, unlock 11 learner badges, and climb rankings.",
+    pointerLeft: "30%",
   },
 ];
 
@@ -130,6 +128,34 @@ function getSubjectImage(name: string, index: number): string {
   return SUBJECT_ARTWORK_POOL[index % SUBJECT_ARTWORK_POOL.length];
 }
 
+function DuotoneTileIcon({
+  svgPath,
+  colorClass,
+}: {
+  svgPath: string;
+  colorClass: string;
+}) {
+  return (
+    <div
+      className={`flex h-12 w-12 items-center justify-center rounded-2xl ring-1 ring-black/5 dark:ring-white/10 ${colorClass}`}
+    >
+      <svg
+        width="21"
+        height="21"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <circle cx="12" cy="12" r="8.5" fill="currentColor" fillOpacity="0.14" stroke="none" />
+        <path d={svgPath} />
+      </svg>
+    </div>
+  );
+}
+
 export function MobileHomeView() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
@@ -140,6 +166,8 @@ export function MobileHomeView() {
   const [history, setHistory] = useState<AdminUserHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [insights, setInsights] = useState<QuizInsightsResponse | null>(null);
+  const [mySub, setMySub] = useState<MySubscriptionResponse | null>(null);
+  const [uploadQuota, setUploadQuota] = useState<UploadQuotaResponse | null>(null);
   const [startingFix, setStartingFix] = useState(false);
   const [fixMessage, setFixMessage] = useState<string | null>(null);
   const [draftQuiz, setDraftQuiz] = useState<InProgressDraft | null>(null);
@@ -167,6 +195,8 @@ export function MobileHomeView() {
     if (!loggedIn) {
       setHistory([]);
       setInsights(null);
+      setMySub(null);
+      setUploadQuota(null);
       setHistoryLoading(false);
       await subjectsTask;
       apiClient.warmCoreCache();
@@ -196,7 +226,23 @@ export function MobileHomeView() {
       })
       .catch(() => null);
 
-    const [, , insRes] = await Promise.all([subjectsTask, historyTask, insightsTask]);
+    const subTask = apiClient
+      .getMySubscription()
+      .then((s) => setMySub(s))
+      .catch(() => null);
+
+    const quotaTask = apiClient
+      .getUploadQuota()
+      .then((q) => setUploadQuota(q))
+      .catch(() => null);
+
+    const [, , insRes] = await Promise.all([
+      subjectsTask,
+      historyTask,
+      insightsTask,
+      subTask,
+      quotaTask,
+    ]);
     if (!insRes && historyList.length > 0) {
       const derived = await fetchInsightsWithFallback(historyList).catch(() => null);
       if (derived) setInsights(derived);
@@ -285,162 +331,258 @@ export function MobileHomeView() {
   if (!ready) {
     return (
       <div className="relative flex flex-1 flex-col">
-        <MobileStudentHeader />
-        <div className="flex-1 space-y-5 p-4 pb-6">
-          <div className="flex items-end justify-between gap-3">
-            <div className="space-y-1.5">
-              <div className="h-3 w-20 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
-              <div className="h-6 w-44 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
+        <div
+          className="h-44 rounded-b-[28px] p-5"
+          style={{ background: "var(--hdr-grad)" }}
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="h-10 w-10 animate-pulse rounded-full bg-white/20" />
+              <div className="space-y-1.5">
+                <div className="h-3 w-24 animate-pulse rounded-full bg-white/25" />
+                <div className="h-3 w-16 animate-pulse rounded-full bg-white/20" />
+              </div>
             </div>
-            <div className="h-7 w-24 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
+            <div className="h-9 w-9 animate-pulse rounded-full bg-white/20" />
           </div>
-          <div className="h-44 animate-pulse rounded-[26px]" style={{ backgroundColor: "var(--ob-soft)" }} />
-          <div className="grid grid-cols-2 gap-3">
-            <div className="h-36 animate-pulse rounded-[22px]" style={{ backgroundColor: "var(--ob-soft)" }} />
-            <div className="h-36 animate-pulse rounded-[22px]" style={{ backgroundColor: "var(--ob-soft)" }} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="h-36 animate-pulse rounded-[22px]" style={{ backgroundColor: "var(--ob-soft)" }} />
-            ))}
-          </div>
-          <div className="h-28 animate-pulse rounded-[22px]" style={{ backgroundColor: "var(--ob-soft)" }} />
+        </div>
+        <div className="-mt-8 px-4">
+          <div
+            className="h-28 animate-pulse rounded-2xl"
+            style={{ backgroundColor: "var(--surface)", boxShadow: "var(--card-shadow)" }}
+          />
+        </div>
+        <div className="space-y-4 p-4">
+          <div
+            className="h-40 animate-pulse rounded-3xl"
+            style={{ backgroundColor: "var(--surface)" }}
+          />
+          <div
+            className="h-28 animate-pulse rounded-3xl"
+            style={{ backgroundColor: "var(--surface)" }}
+          />
         </div>
         <MobileBottomNav />
       </div>
     );
   }
 
-  const firstName = user?.name?.trim().split(/\s+/)[0] || "Learner";
+  const displayName = user?.name?.trim() || "Guest Learner";
+  const streakDays = insights?.current_streak_days ?? 0;
   const readinessPct = insights
-    ? Math.min(100, Math.max(12, Math.round(insights.overall_accuracy_pct)))
+    ? Math.min(100, Math.max(0, Math.round(insights.overall_accuracy_pct * 10) / 10))
     : stats
-      ? Math.min(100, Math.max(12, stats.avg))
-      : 68;
+      ? stats.avg
+      : 0;
+  const pdfsRemaining =
+    mySub?.pdfs_remaining ??
+    uploadQuota?.pdfs_remaining ??
+    (uploadQuota?.can_upload_free ? 1 : 0);
+  const podcastsRemaining = mySub?.podcasts_remaining ?? (user ? 1 : 1);
+  const mistakeCount = insights?.mistake_bank_count ?? 0;
+  const featuredSubject = publicSubjects[0];
   const currentGuide = guideOpen ? GUIDE_STEPS[guideStep] : null;
 
   return (
     <div className="relative flex flex-1 flex-col">
-      <MobileStudentHeader
-        isAdmin={user?.role === "admin"}
-        onOpenGuide={() => {
-          setGuideStep(0);
-          setGuideOpen(true);
-        }}
-      />
+      {/* Theme 08 Curved Hero Header */}
+      <div
+        className="rounded-b-[28px] px-5 pb-12 pt-3 text-white"
+        style={{ background: "var(--hdr-grad)" }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            href={user ? "/profile" : "/login"}
+            className="tap-btn flex min-w-0 items-center gap-2.5"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={user?.avatar_url || "/images/kp-avatar-student.jpg"}
+              alt={displayName}
+              className="h-10 w-10 shrink-0 rounded-full border-2 border-white/35 object-cover shadow-sm"
+            />
+            <div className="min-w-0">
+              <div className="truncate text-xs font-medium opacity-85">{displayName}</div>
+              <div className="truncate text-xs font-bold tabular-nums">
+                {user ? `${streakDays}-Day Streak · ${insights?.total_xp ?? 0} XP` : "Sign in to sync"}
+              </div>
+            </div>
+          </Link>
 
-      <div className="flex-1 space-y-5 p-4 pb-6">
-        {/* Clean Greeting + Streak/XP Strip */}
-        <div className="anim-enter flex items-end justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[11px] font-medium" style={{ color: "var(--ob-muted)" }}>
-              Welcome back
-            </div>
-            <h1 className="truncate text-[22px] font-extrabold leading-tight tracking-tight">
-              {user ? `Ready to learn, ${firstName}` : "Master any syllabus"}
-            </h1>
-          </div>
-          {user && insights && (
-            <div
-              className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold tabular-nums"
-              style={{
-                backgroundColor: "var(--ob-card)",
-                border: "1px solid var(--ob-border)",
+          <div className="flex shrink-0 items-center gap-1.5">
+            {user?.role === "admin" && (
+              <Link
+                href="/admin"
+                className="tap-btn inline-flex min-h-[36px] items-center gap-1 rounded-full bg-white/15 px-3 text-[11px] font-bold text-white backdrop-blur-sm"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" strokeWidth={2.1} />
+                Admin
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setGuideStep(0);
+                setGuideOpen(true);
               }}
+              aria-label="Open app guide"
+              title="App Guide"
+              className="tap-btn flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-xs font-extrabold text-white backdrop-blur-sm"
             >
-              <span>🔥 {insights.current_streak_days}d</span>
-              <span style={{ color: "var(--ob-muted)" }}>·</span>
-              <span>{insights.total_xp.toLocaleString()} XP</span>
-            </div>
-          )}
+              ?
+            </button>
+            <ThemeToggle variant="hero" />
+          </div>
         </div>
 
-        {/* Visual Atmospheric Hero Practice Banner */}
-        <section
-          className="anim-enter relative overflow-hidden rounded-[26px] border p-4 shadow-sm"
-          style={{ borderColor: "var(--ob-border)" }}
+        <div className="mt-4 space-y-0.5 text-center">
+          <div className="text-xs opacity-80">Mastery Score &amp; Allowance</div>
+          <div className="text-3xl font-extrabold tracking-tight tabular-nums">
+            {user ? `${readinessPct}%` : "KP Nexora"}{" "}
+            <span className="text-base font-semibold opacity-85">
+              • {pdfsRemaining} {pdfsRemaining === 1 ? "PDF" : "PDFs"}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Overlapping Floating -mt-8 Stacked Credits + Quick Actions Card */}
+      <div className="-mt-8 px-4">
+        <div
+          className="anim-enter space-y-3 rounded-2xl p-3.5"
+          style={{
+            backgroundColor: "var(--surface)",
+            border: "1px solid var(--border)",
+            boxShadow: "var(--card-shadow)",
+          }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/images/app-hero-study.jpg"
-            alt=""
-            aria-hidden="true"
-            className="absolute inset-0 h-full w-full object-cover object-right"
-          />
+          {/* Stacked Credits Summary Strip + Buy Pack + */}
           <div
-            aria-hidden="true"
-            className="absolute inset-0"
-            style={{
-              background:
-                "linear-gradient(102deg, rgba(8,16,34,0.95) 38%, rgba(8,16,34,0.68) 74%, rgba(8,16,34,0.22) 100%)",
-            }}
-          />
-
-          <div className="relative z-10 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-md">
-                {insights ? insights.tier : "Smart Exam Prep"}
-              </span>
-              <span className="inline-flex items-center rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-amber-200 backdrop-blur-md">
-                {readinessPct}% Mastery
-              </span>
+            className="flex items-center justify-between gap-2 pb-2.5"
+            style={{ borderBottom: "1px solid var(--border)" }}
+          >
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--muted)" }}>
+                {mySub?.is_pro ? mySub.plan_name || "Active Study Pack" : "Stacked Credits"}
+              </div>
+              <div className="truncate text-xs font-bold tabular-nums">
+                {pdfsRemaining} {pdfsRemaining === 1 ? "PDF upload" : "PDFs"} · {podcastsRemaining}{" "}
+                {podcastsRemaining === 1 ? "Podcast" : "Podcasts"} left
+              </div>
             </div>
+            <Link
+              href="/plans"
+              className="tap-btn inline-flex min-h-[36px] shrink-0 items-center rounded-full px-3 text-xs font-extrabold"
+              style={{
+                backgroundColor: "var(--accent-soft)",
+                color: "var(--accent)",
+              }}
+            >
+              Buy Pack +
+            </Link>
+          </div>
 
-            <div className="max-w-[76%] space-y-1">
-              <h2 className="text-lg font-extrabold leading-snug text-white">
-                Timed Practice &amp; Revision
-              </h2>
-              <p className="text-xs text-white/75">
-                {insights
-                  ? `${insights.total_quizzes} quizzes completed · Keep your streak alive`
-                  : "Pick topic, difficulty & language"}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 pt-0.5">
-              <Link
-                href="/quiz/new"
-                className="tap-btn flex min-h-[44px] items-center justify-center rounded-full px-3 text-xs font-extrabold shadow-sm"
-                style={{ backgroundColor: "#FFFFFF", color: "#121110" }}
+          {/* 4 Quick Actions */}
+          <div className="grid grid-cols-4 gap-2 text-center">
+            <Link href="/quiz/new" className="tap-btn flex flex-col items-center gap-1 py-0.5">
+              <div
+                className="flex h-10 w-10 items-center justify-center rounded-full"
+                style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
               >
-                Quick Practice →
-              </Link>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </div>
+              <span className="text-xs font-semibold">New Quiz</span>
+            </Link>
 
-              {user && insights && insights.mistake_bank_count > 0 ? (
-                <button
-                  type="button"
-                  onClick={handleFixMistakes}
-                  disabled={startingFix}
-                  className="tap-btn flex min-h-[44px] items-center justify-center rounded-full border border-white/25 bg-white/10 px-3 text-xs font-bold text-white backdrop-blur-md disabled:opacity-60"
+            {user && mistakeCount > 0 ? (
+              <button
+                type="button"
+                onClick={handleFixMistakes}
+                disabled={startingFix}
+                className="tap-btn flex flex-col items-center gap-1 py-0.5 disabled:opacity-60"
+              >
+                <div
+                  className="flex h-10 w-10 items-center justify-center rounded-full"
+                  style={{ backgroundColor: "var(--warn-soft)", color: "var(--warn)" }}
                 >
                   {startingFix ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
-                    `Fix ${insights.mistake_bank_count} Weak`
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
                   )}
-                </button>
-              ) : (
-                <Link
-                  href={user?.role === "admin" ? "/admin" : user ? "/leaderboard" : "/login"}
-                  className="tap-btn flex min-h-[44px] items-center justify-center rounded-full border border-white/25 bg-white/10 px-3 text-xs font-bold text-white backdrop-blur-md"
+                </div>
+                <span className="text-xs font-semibold">Fix {mistakeCount}</span>
+              </button>
+            ) : (
+              <Link href="/leaderboard" className="tap-btn flex flex-col items-center gap-1 py-0.5">
+                <div
+                  className="flex h-10 w-10 items-center justify-center rounded-full"
+                  style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
                 >
-                  {user?.role === "admin"
-                    ? "Admin Portal"
-                    : user
-                    ? "Leaderboard"
-                    : "Sign In"}
-                </Link>
-              )}
-            </div>
-          </div>
-        </section>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                </div>
+                <span className="text-xs font-semibold">Insights</span>
+              </Link>
+            )}
 
+            {user ? (
+              <button
+                type="button"
+                onClick={() => setShowPrivateDrawer((v) => !v)}
+                className="tap-btn flex flex-col items-center gap-1 py-0.5"
+              >
+                <div
+                  className="flex h-10 w-10 items-center justify-center rounded-full"
+                  style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
+                  </svg>
+                </div>
+                <span className="text-xs font-semibold">Upload</span>
+              </button>
+            ) : (
+              <Link href="/notes" className="tap-btn flex flex-col items-center gap-1 py-0.5">
+                <div
+                  className="flex h-10 w-10 items-center justify-center rounded-full"
+                  style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
+                  </svg>
+                </div>
+                <span className="text-xs font-semibold">Upload</span>
+              </Link>
+            )}
+
+            <Link href="/notes" className="tap-btn flex flex-col items-center gap-1 py-0.5">
+              <div
+                className="flex h-10 w-10 items-center justify-center rounded-full"
+                style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+                </svg>
+              </div>
+              <span className="text-xs font-semibold">Podcast</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex-1 space-y-5 px-4 pb-6 pt-5">
         {fixMessage && (
           <div
             className="rounded-2xl p-3 text-xs font-semibold"
             style={{
-              backgroundColor: "var(--ob-ok-soft)",
-              color: "var(--ob-ok)",
+              backgroundColor: "var(--ok-soft)",
+              color: "var(--ok)",
             }}
           >
             {fixMessage}
@@ -451,142 +593,33 @@ export function MobileHomeView() {
         {draftQuiz && (
           <Link
             href={`/quiz/${draftQuiz.quizId}`}
-            className="tap-btn anim-enter flex items-center justify-between gap-3 rounded-[20px] p-3.5"
+            className="tap-btn anim-enter flex items-center justify-between gap-3 rounded-2xl p-3.5"
             style={{
-              backgroundColor: "var(--ob-card)",
+              backgroundColor: "var(--surface)",
               border: "1px solid var(--ob-border-hi)",
+              boxShadow: "var(--card-shadow)",
             }}
           >
             <div className="flex min-w-0 items-center gap-3">
               <span
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
                 style={{
-                  backgroundColor: "var(--ob-pill)",
-                  color: "var(--ob-pill-fg)",
+                  backgroundColor: "var(--primary)",
+                  color: "var(--primary-fg)",
                 }}
               >
                 <Play className="h-4 w-4" />
               </span>
               <div className="min-w-0">
                 <p className="text-xs font-bold">Resume unfinished quiz</p>
-                <p
-                  className="truncate text-[11px] tabular-nums"
-                  style={{ color: "var(--ob-muted)" }}
-                >
+                <p className="truncate text-[11px] tabular-nums" style={{ color: "var(--muted)" }}>
                   {draftQuiz.topic} · {draftQuiz.answered}/{draftQuiz.total} answered
                 </p>
               </div>
             </div>
-            <ChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--ob-muted)" }} />
+            <ChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--muted)" }} />
           </Link>
         )}
-
-        {/* 2-Column Visual App Feature Tiles: Audio Podcast + My Private Notes */}
-        <section className="anim-enter d-1 grid grid-cols-2 gap-3">
-          <Link
-            href="/notes"
-            className="tap-btn overflow-hidden rounded-[22px] text-left"
-            style={{
-              backgroundColor: "var(--ob-card)",
-              border: "1px solid var(--ob-border)",
-            }}
-          >
-            <div className="relative h-24 w-full overflow-hidden">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/images/app-audio-podcast.jpg"
-                alt="AI Audio Podcast"
-                className="h-full w-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
-              <span className="absolute left-2.5 top-2 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/45 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-md">
-                <Headphones className="h-3 w-3" />
-                Audio
-              </span>
-              <span className="absolute bottom-2 right-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#121110] shadow-sm">
-                <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
-              </span>
-            </div>
-            <div className="p-3">
-              <div className="truncate text-[13px] font-bold">PDF Podcast</div>
-              <div className="mt-0.5 truncate text-[11px]" style={{ color: "var(--ob-muted)" }}>
-                Listen to syllabus
-              </div>
-            </div>
-          </Link>
-
-          {user ? (
-            <button
-              type="button"
-              onClick={() => setShowPrivateDrawer((v) => !v)}
-              className="tap-btn overflow-hidden rounded-[22px] text-left"
-              style={{
-                backgroundColor: "var(--ob-card)",
-                border: showPrivateDrawer
-                  ? "1.5px solid var(--ob-border-hi)"
-                  : "1px solid var(--ob-border)",
-              }}
-            >
-              <div className="relative h-24 w-full overflow-hidden">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/app-subj-notes.jpg"
-                  alt="My Private Notes"
-                  className="h-full w-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
-                <span className="absolute left-2.5 top-2 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/45 px-2 py-0.5 text-[10px] font-bold text-emerald-300 backdrop-blur-md">
-                  <Lock className="h-2.5 w-2.5" />
-                  {privateSubjects.length > 0
-                    ? `${privateSubjects.length} Saved`
-                    : "1 Free PDF"}
-                </span>
-                <span className="absolute bottom-2 right-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#121110] shadow-sm">
-                  {showPrivateDrawer ? (
-                    <ChevronUp className="h-4 w-4" />
-                  ) : (
-                    <ChevronDown className="h-4 w-4" />
-                  )}
-                </span>
-              </div>
-              <div className="p-3">
-                <div className="truncate text-[13px] font-bold">Private Notes</div>
-                <div className="mt-0.5 truncate text-[11px]" style={{ color: "var(--ob-muted)" }}>
-                  {showPrivateDrawer ? "Tap to hide uploader" : "Upload & quiz PDF"}
-                </div>
-              </div>
-            </button>
-          ) : (
-            <Link
-              href="/login"
-              className="tap-btn overflow-hidden rounded-[22px] text-left"
-              style={{
-                backgroundColor: "var(--ob-card)",
-                border: "1px solid var(--ob-border)",
-              }}
-            >
-              <div className="relative h-24 w-full overflow-hidden">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/app-subj-notes.jpg"
-                  alt="My Private Notes"
-                  className="h-full w-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
-                <span className="absolute left-2.5 top-2 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/45 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-md">
-                  <Lock className="h-2.5 w-2.5" />
-                  1 Free PDF
-                </span>
-              </div>
-              <div className="p-3">
-                <div className="truncate text-[13px] font-bold">Private Notes</div>
-                <div className="mt-0.5 truncate text-[11px]" style={{ color: "var(--ob-muted)" }}>
-                  Sign in to upload PDF
-                </div>
-              </div>
-            </Link>
-          )}
-        </section>
 
         {/* Expandable Private Notes Upload & Manager */}
         {user && showPrivateDrawer && (
@@ -598,22 +631,173 @@ export function MobileHomeView() {
           </div>
         )}
 
-        {/* Private Subjects Row (when user has uploaded private notes) */}
+        {/* Study Hub 4x2 Icon Grid */}
+        <section className="anim-enter d-1 space-y-2.5">
+          <div className="px-1 text-sm font-bold">Study Hub</div>
+          <div
+            className="grid grid-cols-4 gap-x-2 gap-y-4 rounded-3xl p-4"
+            style={{
+              backgroundColor: "var(--surface)",
+              border: "1px solid var(--border)",
+              boxShadow: "var(--card-shadow)",
+            }}
+          >
+            <Link href="/quiz/new" className="tap-btn flex flex-col items-center gap-1.5">
+              <DuotoneTileIcon
+                colorClass="bg-[#EDF1EE] text-[#2F3E46] dark:bg-[#1C1917] dark:text-[#4ADE80]"
+                svgPath="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"
+              />
+              <span className="text-center text-[11px] font-medium leading-tight" style={{ color: "var(--muted)" }}>
+                Subjects
+              </span>
+            </Link>
+
+            <Link href="/quiz/new" className="tap-btn flex flex-col items-center gap-1.5">
+              <DuotoneTileIcon
+                colorClass="bg-[#E6F0EE] text-[#2F5D50] dark:bg-[#1C1917] dark:text-[#FFFFFF]"
+                svgPath="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"
+              />
+              <span className="text-center text-[11px] font-medium leading-tight" style={{ color: "var(--muted)" }}>
+                New Quiz
+              </span>
+            </Link>
+
+            <Link href="/notes" className="tap-btn flex flex-col items-center gap-1.5">
+              <DuotoneTileIcon
+                colorClass="bg-[#52796F]/15 text-[#52796F] dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]"
+                svgPath="M3 18v-6a9 9 0 0 1 18 0v6"
+              />
+              <span className="text-center text-[11px] font-medium leading-tight" style={{ color: "var(--muted)" }}>
+                AI Podcast
+              </span>
+            </Link>
+
+            {user && mistakeCount > 0 ? (
+              <button
+                type="button"
+                onClick={handleFixMistakes}
+                disabled={startingFix}
+                className="tap-btn flex flex-col items-center gap-1.5"
+              >
+                <DuotoneTileIcon
+                  colorClass="bg-[#D97706]/12 text-[#D97706] dark:bg-[#FBBF24]/15 dark:text-[#FBBF24]"
+                  svgPath="M12 9v4M12 17h.01"
+                />
+                <span className="text-center text-[11px] font-medium leading-tight" style={{ color: "var(--muted)" }}>
+                  Fix Mistakes
+                </span>
+              </button>
+            ) : (
+              <Link href="/history" className="tap-btn flex flex-col items-center gap-1.5">
+                <DuotoneTileIcon
+                  colorClass="bg-[#D97706]/12 text-[#D97706] dark:bg-[#FBBF24]/15 dark:text-[#FBBF24]"
+                  svgPath="M12 9v4M12 17h.01"
+                />
+                <span className="text-center text-[11px] font-medium leading-tight" style={{ color: "var(--muted)" }}>
+                  Fix Mistakes
+                </span>
+              </Link>
+            )}
+
+            <Link href="/notes" className="tap-btn flex flex-col items-center gap-1.5">
+              <DuotoneTileIcon
+                colorClass="bg-[#EBF2EE] text-[#3F6258] dark:bg-[#1C1917] dark:text-[#93C5FD]"
+                svgPath="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
+              />
+              <span className="text-center text-[11px] font-medium leading-tight" style={{ color: "var(--muted)" }}>
+                My Notes
+              </span>
+            </Link>
+
+            <Link href="/leaderboard" className="tap-btn flex flex-col items-center gap-1.5">
+              <DuotoneTileIcon
+                colorClass="bg-[#16A34A]/12 text-[#16A34A] dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]"
+                svgPath="M18 20V10M12 20V4M6 20v-6"
+              />
+              <span className="text-center text-[11px] font-medium leading-tight" style={{ color: "var(--muted)" }}>
+                Leaderboard
+              </span>
+            </Link>
+
+            <Link href="/quiz/new?scope=full" className="tap-btn flex flex-col items-center gap-1.5">
+              <DuotoneTileIcon
+                colorClass="bg-[#EFEFEA] text-[#5C6B64] dark:bg-[#1C1917] dark:text-[#D6D3D1]"
+                svgPath="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"
+              />
+              <span className="text-center text-[11px] font-medium leading-tight" style={{ color: "var(--muted)" }}>
+                Full Syllabus
+              </span>
+            </Link>
+
+            <Link href="/plans" className="tap-btn flex flex-col items-center gap-1.5">
+              <DuotoneTileIcon
+                colorClass="bg-[#EDF1EE] text-[#2F3E46] dark:bg-[#1C1917] dark:text-[#FBBF24]"
+                svgPath="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"
+              />
+              <span className="text-center text-[11px] font-medium leading-tight" style={{ color: "var(--muted)" }}>
+                Study Packs
+              </span>
+            </Link>
+          </div>
+        </section>
+
+        {/* Featured AI Audio Podcast Banner */}
+        <section className="anim-enter d-2 space-y-2.5">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-sm font-bold">Featured &amp; Resume</span>
+            <Link href="/notes" className="text-xs font-semibold" style={{ color: "var(--accent)" }}>
+              See more
+            </Link>
+          </div>
+
+          <Link
+            href="/notes"
+            className="tap-btn relative block overflow-hidden rounded-3xl p-4 text-white"
+            style={{
+              background: "var(--hdr-grad)",
+              boxShadow: "var(--card-shadow)",
+            }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/kp-podcast-cover.jpg"
+              alt="AI Audio Podcast"
+              className="absolute inset-0 h-full w-full object-cover opacity-55"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0"
+              style={{
+                background:
+                  "linear-gradient(90deg, rgba(24,35,32,0.94) 48%, rgba(24,35,32,0.35) 100%)",
+              }}
+            />
+            <div className="relative z-10">
+              <div className="text-xs font-semibold opacity-85">AI AUDIO PODCAST • STUDIO MP3</div>
+              <div className="mt-0.5 max-w-[82%] text-base font-extrabold leading-snug">
+                {featuredSubject
+                  ? `${featuredSubject.displayName} — Concept Walkthrough`
+                  : "PDF Notes → 2-Host Audio Explanations"}
+              </div>
+              <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold backdrop-blur-sm">
+                Listen with Riya &amp; Aarav →
+              </div>
+            </div>
+          </Link>
+        </section>
+
+        {/* Private Subjects Carousel (when user has uploaded private notes) */}
         {user && privateSubjects.length > 0 && (
-          <section className="anim-enter d-1 space-y-2.5">
-            <div className="flex items-center justify-between px-0.5">
+          <section className="anim-enter d-2 space-y-2.5">
+            <div className="flex items-center justify-between px-1">
               <h2
                 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider"
-                style={{ color: "var(--ob-muted)" }}
+                style={{ color: "var(--muted)" }}
               >
-                <Lock className="h-3.5 w-3.5" style={{ color: "var(--ob-ok)" }} />
+                <Lock className="h-3.5 w-3.5" style={{ color: "var(--ok)" }} />
                 My Private Notes
               </h2>
-              <Link
-                href="/notes"
-                className="text-xs font-bold"
-                style={{ color: "var(--ob-text)" }}
-              >
+              <Link href="/notes" className="text-xs font-bold" style={{ color: "var(--accent)" }}>
                 Manage →
               </Link>
             </div>
@@ -625,10 +809,11 @@ export function MobileHomeView() {
                   <Link
                     key={`priv-${s.name}`}
                     href={`/quiz/new?subject=${encodeURIComponent(s.name)}`}
-                    className="tap-btn w-[172px] shrink-0 snap-start overflow-hidden rounded-[20px]"
+                    className="tap-btn w-[172px] shrink-0 snap-start overflow-hidden rounded-2xl"
                     style={{
-                      backgroundColor: "var(--ob-card)",
-                      border: "1px solid var(--ob-border)",
+                      backgroundColor: "var(--surface)",
+                      border: "1px solid var(--border)",
+                      boxShadow: "var(--card-shadow)",
                     }}
                   >
                     <div className="relative h-16 w-full overflow-hidden">
@@ -643,11 +828,11 @@ export function MobileHomeView() {
                         {subStat ? `${pct}%` : "Private"}
                       </span>
                     </div>
-                    <div className="p-2.5 space-y-1">
+                    <div className="space-y-1 p-2.5">
                       <div className="line-clamp-2 min-h-[30px] text-xs font-bold leading-snug">
                         {s.displayName}
                       </div>
-                      <div className="text-[11px]" style={{ color: "var(--ob-muted)" }}>
+                      <div className="text-[11px]" style={{ color: "var(--muted)" }}>
                         {s.topics.length} {s.topics.length === 1 ? "topic" : "topics"}
                       </div>
                     </div>
@@ -658,12 +843,12 @@ export function MobileHomeView() {
           </section>
         )}
 
-        {/* Featured Subjects 2-Column Visual Grid */}
+        {/* Featured Subjects 2-Column Grid */}
         <section className="anim-enter d-2 space-y-2.5">
-          <div className="flex items-center justify-between px-0.5">
+          <div className="flex items-center justify-between px-1">
             <h2
               className="text-xs font-bold uppercase tracking-wider"
-              style={{ color: "var(--ob-muted)" }}
+              style={{ color: "var(--muted)" }}
             >
               Featured Subjects
             </h2>
@@ -677,7 +862,7 @@ export function MobileHomeView() {
                 Retry
               </button>
             ) : (
-              <Link href="/quiz/new" className="text-xs font-bold">
+              <Link href="/quiz/new" className="text-xs font-bold" style={{ color: "var(--accent)" }}>
                 Browse all →
               </Link>
             )}
@@ -688,8 +873,8 @@ export function MobileHomeView() {
               {[0, 1, 2, 3].map((i) => (
                 <div
                   key={i}
-                  className="h-36 animate-pulse rounded-[22px]"
-                  style={{ backgroundColor: "var(--ob-soft)" }}
+                  className="h-36 animate-pulse rounded-3xl"
+                  style={{ backgroundColor: "var(--elevated)" }}
                 />
               ))}
             </div>
@@ -703,10 +888,11 @@ export function MobileHomeView() {
                   <Link
                     key={s.name}
                     href={`/quiz/new?subject=${encodeURIComponent(s.name)}`}
-                    className="tap-btn overflow-hidden rounded-[22px]"
+                    className="tap-btn overflow-hidden rounded-3xl"
                     style={{
-                      backgroundColor: "var(--ob-card)",
-                      border: "1px solid var(--ob-border)",
+                      backgroundColor: "var(--surface)",
+                      border: "1px solid var(--border)",
+                      boxShadow: "var(--card-shadow)",
                     }}
                   >
                     <div className="relative h-24 w-full overflow-hidden">
@@ -721,24 +907,23 @@ export function MobileHomeView() {
                         {pct !== null ? `${pct}%` : "Syllabus"}
                       </span>
                     </div>
-                    <div className="p-3 space-y-2">
+                    <div className="space-y-2 p-3">
                       <div className="line-clamp-2 min-h-[34px] text-[13px] font-bold leading-snug">
                         {s.displayName}
                       </div>
                       <div className="space-y-1">
-                        <div className="text-[11px]" style={{ color: "var(--ob-muted)" }}>
+                        <div className="text-[11px]" style={{ color: "var(--muted)" }}>
                           {s.topics.length} {s.topics.length === 1 ? "topic" : "topics"}
                         </div>
                         <div
                           className="h-1 w-full overflow-hidden rounded-full"
-                          style={{ backgroundColor: "var(--ob-soft)" }}
+                          style={{ backgroundColor: "var(--elevated)" }}
                         >
                           <div
                             className="h-full rounded-full"
                             style={{
                               width: `${pct !== null ? Math.max(10, pct) : 25}%`,
-                              backgroundColor:
-                                pct !== null ? "var(--ob-ok)" : "var(--ob-muted)",
+                              backgroundColor: pct !== null ? "var(--ok)" : "var(--muted)",
                             }}
                           />
                         </div>
@@ -753,23 +938,24 @@ export function MobileHomeView() {
 
         {/* Recent Practice Card */}
         <section
-          className="anim-enter d-3 rounded-[22px] p-4 space-y-2.5"
+          className="anim-enter d-3 space-y-2.5 rounded-3xl p-4"
           style={{
-            backgroundColor: "var(--ob-card)",
-            border: "1px solid var(--ob-border)",
+            backgroundColor: "var(--surface)",
+            border: "1px solid var(--border)",
+            boxShadow: "var(--card-shadow)",
           }}
         >
           <div className="flex items-center justify-between">
             <h2
               className="text-xs font-bold uppercase tracking-wider"
-              style={{ color: "var(--ob-muted)" }}
+              style={{ color: "var(--muted)" }}
             >
               Recent Practice
             </h2>
             <Link
-              href="/leaderboard"
+              href="/leaderboard?tab=badges"
               className="text-xs font-bold"
-              style={{ color: "var(--ob-ok)" }}
+              style={{ color: "var(--ok)" }}
             >
               {unlockedBadgeCount}/11 Badges →
             </Link>
@@ -777,15 +963,15 @@ export function MobileHomeView() {
 
           {!user ? (
             <div className="flex items-center justify-between gap-3 pt-1">
-              <p className="text-xs" style={{ color: "var(--ob-muted)" }}>
+              <p className="text-xs" style={{ color: "var(--muted)" }}>
                 Sign in to save your streak, XP, and score history.
               </p>
               <Link
                 href="/login"
                 className="tap-btn inline-flex min-h-[40px] shrink-0 items-center rounded-full px-4 text-xs font-extrabold"
                 style={{
-                  backgroundColor: "var(--ob-pill)",
-                  color: "var(--ob-pill-fg)",
+                  backgroundColor: "var(--primary)",
+                  color: "var(--primary-fg)",
                 }}
               >
                 Log in
@@ -794,14 +980,14 @@ export function MobileHomeView() {
           ) : historyLoading ? (
             <div
               className="h-16 animate-pulse rounded-xl"
-              style={{ backgroundColor: "var(--ob-soft)" }}
+              style={{ backgroundColor: "var(--elevated)" }}
             />
           ) : recent.length === 0 ? (
-            <p className="py-1 text-xs" style={{ color: "var(--ob-muted)" }}>
+            <p className="py-1 text-xs" style={{ color: "var(--muted)" }}>
               No attempts yet. Start a Practice Quiz above to track scores here.
             </p>
           ) : (
-            <div className="divide-y" style={{ borderColor: "var(--ob-border)" }}>
+            <div className="divide-y" style={{ borderColor: "var(--border)" }}>
               {recent.slice(0, 3).map((item) => {
                 const pct = Math.round(item.score_percentage);
                 const good = pct >= 70;
@@ -813,7 +999,7 @@ export function MobileHomeView() {
                   >
                     <div className="min-w-0 pr-2">
                       <div className="truncate font-semibold">{item.topic}</div>
-                      <div style={{ color: "var(--ob-muted)" }}>
+                      <div style={{ color: "var(--muted)" }}>
                         {item.correct_count}/{item.total_questions} Qs · {item.difficulty}
                       </div>
                     </div>
@@ -821,14 +1007,8 @@ export function MobileHomeView() {
                       className="shrink-0 rounded-full px-2.5 py-1 font-bold tabular-nums"
                       style={
                         good
-                          ? {
-                              backgroundColor: "var(--ob-ok-soft)",
-                              color: "var(--ob-ok)",
-                            }
-                          : {
-                              backgroundColor: "var(--ob-soft)",
-                              color: "var(--ob-text)",
-                            }
+                          ? { backgroundColor: "var(--ok-soft)", color: "var(--ok)" }
+                          : { backgroundColor: "var(--elevated)", color: "var(--ink)" }
                       }
                     >
                       {pct}%
@@ -844,23 +1024,22 @@ export function MobileHomeView() {
       {/* Interactive 4-Step New-User Guide Overlay */}
       {currentGuide && (
         <div
-          className="fixed inset-x-0 bottom-[66px] top-0 z-20 mx-auto flex max-w-md flex-col justify-end"
+          className="fixed inset-x-0 bottom-[68px] top-0 z-30 mx-auto flex max-w-md flex-col justify-end"
           style={{ background: "rgba(14, 18, 17, 0.42)" }}
         >
           <div
-            className="coach-in mx-3 mb-2 space-y-3 rounded-[26px] p-4 shadow-2xl"
+            className="coach-in mx-3 mb-2 space-y-3 rounded-3xl p-4 shadow-2xl"
             style={{
-              backgroundColor: "var(--s8-surface)",
-              border: "1.5px solid var(--s8-sage)",
+              backgroundColor: "var(--surface)",
+              border: "1.5px solid var(--accent)",
             }}
           >
             <div className="flex items-center justify-between gap-2">
               <span
                 className="rounded-full px-2.5 py-0.5 text-xs font-bold"
                 style={{
-                  backgroundColor: "var(--s8-sage-soft)",
-                  color: "var(--s8-sage)",
-                  border: "1px solid var(--s8-sage-border)",
+                  backgroundColor: "var(--accent-soft)",
+                  color: "var(--accent)",
                 }}
               >
                 {currentGuide.badge}
@@ -869,7 +1048,7 @@ export function MobileHomeView() {
                 type="button"
                 onClick={dismissGuide}
                 className="min-h-[32px] px-2 text-xs font-semibold"
-                style={{ color: "var(--s8-muted)" }}
+                style={{ color: "var(--muted)" }}
               >
                 Skip
               </button>
@@ -878,21 +1057,13 @@ export function MobileHomeView() {
             <div className="flex items-start gap-3">
               <div
                 className="pop-in flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-xl"
-                style={{
-                  backgroundColor: "var(--s8-sage-soft)",
-                  border: "1px solid var(--s8-sage-border)",
-                }}
+                style={{ backgroundColor: "var(--accent-soft)" }}
               >
                 {currentGuide.icon}
               </div>
               <div className="min-w-0 space-y-1">
-                <h3 className="text-sm font-extrabold leading-snug">
-                  {currentGuide.title}
-                </h3>
-                <p
-                  className="text-xs leading-relaxed"
-                  style={{ color: "var(--s8-muted)" }}
-                >
+                <h3 className="text-sm font-extrabold leading-snug">{currentGuide.title}</h3>
+                <p className="text-xs leading-relaxed" style={{ color: "var(--muted)" }}>
                   {currentGuide.desc}
                 </p>
               </div>
@@ -909,10 +1080,7 @@ export function MobileHomeView() {
                     className="h-2 rounded-full transition-all"
                     style={{
                       width: idx === guideStep ? "18px" : "8px",
-                      backgroundColor:
-                        idx === guideStep
-                          ? "var(--s8-sage)"
-                          : "var(--s8-border)",
+                      backgroundColor: idx === guideStep ? "var(--accent)" : "var(--border)",
                     }}
                   />
                 ))}
@@ -924,8 +1092,8 @@ export function MobileHomeView() {
                     onClick={() => setGuideStep((s) => s - 1)}
                     className="min-h-[36px] rounded-xl px-3 text-xs font-semibold"
                     style={{
-                      backgroundColor: "var(--s8-elevated)",
-                      border: "1px solid var(--s8-border)",
+                      backgroundColor: "var(--elevated)",
+                      border: "1px solid var(--border)",
                     }}
                   >
                     Back
@@ -942,13 +1110,11 @@ export function MobileHomeView() {
                   }}
                   className="tap-btn min-h-[36px] rounded-xl px-4 text-xs font-bold"
                   style={{
-                    backgroundColor: "var(--s8-primary)",
-                    color: "var(--s8-primary-fg)",
+                    backgroundColor: "var(--primary)",
+                    color: "var(--primary-fg)",
                   }}
                 >
-                  {guideStep === GUIDE_STEPS.length - 1
-                    ? "Start Learning! 🚀"
-                    : "Next →"}
+                  {guideStep === GUIDE_STEPS.length - 1 ? "Start Learning! 🚀" : "Next →"}
                 </button>
               </div>
             </div>

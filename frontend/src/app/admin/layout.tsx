@@ -16,7 +16,6 @@ import {
 import { getSession, saveSession } from "@/lib/session";
 import { apiClient } from "@/lib/api";
 import UserMenu from "@/components/admin/UserMenu";
-import { BrandLogo } from "@/components/ui/BrandLogo";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 const links = [
@@ -27,14 +26,6 @@ const links = [
   { href: "/admin/plans", label: "Plans & Payments", shortLabel: "Plans", icon: Crown },
   { href: "/admin/feedback", label: "Feedback", shortLabel: "Reports", icon: MessageSquare },
 ];
-
-function Logo({ className }: { className?: string }) {
-  return (
-    <Link href="/" aria-label="KP Nexora home" className={`inline-flex items-center ${className ?? ""}`}>
-      <BrandLogo size={className ? "sm" : "md"} tone="dark" />
-    </Link>
-  );
-}
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -92,36 +83,57 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[var(--s8-bg)] text-[var(--s8-text)] md:flex-row md:bg-neutral-50 md:text-neutral-900 md:dark:bg-[#0f172a] md:dark:text-white">
-      {/* ---------- Desktop sidebar ---------- */}
-      <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-64 shrink-0 flex-col border-r border-neutral-200 bg-white dark:border-slate-800 dark:bg-slate-900 md:flex">
-        <div className="border-b border-neutral-200 px-6 py-5 dark:border-slate-800">
-          <Logo />
+    <div className="flex min-h-dvh flex-col bg-[var(--s8-bg)] text-[var(--s8-text)] md:flex-row md:bg-[var(--bg)] md:text-[var(--ink)] md:dark:bg-[#0f172a] md:dark:text-white">
+      {/* ---------- Desktop w-60 Theme 08 Gradient Sidebar ---------- */}
+      <aside
+        className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col justify-between p-5 text-white md:flex"
+        style={{ background: "var(--hdr-grad)" }}
+      >
+        <div className="space-y-6">
+          <Link href="/admin" className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-sm font-extrabold text-white">
+              KP
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-extrabold leading-tight">KP Nexora</div>
+              <div className="truncate text-xs opacity-80">Admin Portal</div>
+            </div>
+          </Link>
+
+          <nav className="space-y-1">
+            {links.map(({ href, label, icon: Icon }) => {
+              const on = isActive(href);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  className="tap-btn flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold transition-colors"
+                  style={{
+                    backgroundColor: on ? "rgba(255, 255, 255, 0.22)" : "transparent",
+                    color: "#FFFFFF",
+                  }}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{label}</span>
+                </Link>
+              );
+            })}
+          </nav>
         </div>
 
-        <nav className="flex-1 space-y-1.5 overflow-y-auto p-5">
-          {links.map(({ href, label, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              className={`flex items-center gap-3 rounded-xl px-4 py-3 text-[15px] font-semibold transition ${
-                isActive(href)
-                  ? "bg-black text-white dark:bg-white/15 dark:text-white"
-                  : "text-neutral-700 hover:bg-neutral-100 dark:text-slate-200 dark:hover:bg-slate-800"
-              }`}
-            >
-              <Icon className="h-5 w-5" />
-              {label}
-            </Link>
-          ))}
-        </nav>
+        <div className="space-y-2.5">
+          <div className="rounded-2xl bg-white/10 p-3 text-xs backdrop-blur-sm">
+            <div className="font-bold">Admin Role · Active</div>
+            <div className="mt-0.5 text-[11px] opacity-80">
+              Supabase Storage + Plans Live
+            </div>
+          </div>
 
-        <div className="border-t border-neutral-200 p-5 dark:border-slate-800">
           <Link
             href="/"
-            className="flex items-center gap-3 rounded-xl border border-neutral-300 px-4 py-3 text-[15px] font-semibold text-neutral-800 transition hover:border-neutral-900 hover:bg-neutral-100 dark:border-slate-700 dark:text-slate-200 dark:hover:border-slate-500 dark:hover:bg-slate-800"
+            className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-white/20"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft className="h-4 w-4" />
             Back to website
           </Link>
         </div>
@@ -129,56 +141,34 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
       {/* ---------- Theme 08 Mobile Admin Header ---------- */}
       <header
-        className="sticky top-0 z-30 flex items-center justify-between gap-2 px-4 py-2.5 md:hidden"
-        style={{
-          backgroundColor: "var(--s8-surface)",
-          borderBottom: "1px solid var(--s8-border)",
-        }}
+        className="sticky top-0 z-30 flex items-center justify-between gap-2 px-4 py-2.5 text-white md:hidden"
+        style={{ background: "var(--hdr-grad)" }}
       >
         <div className="flex min-w-0 items-center gap-2.5">
           <Link
             href="/admin"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-black"
-            style={{
-              backgroundColor: "var(--s8-primary)",
-              color: "var(--s8-primary-fg)",
-            }}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-xs font-black text-white"
           >
             KP
           </Link>
           <div className="min-w-0">
-            <div className="truncate text-sm font-extrabold leading-tight">
-              KP Admin
-            </div>
-            <div className="truncate text-[11px]" style={{ color: "var(--s8-muted)" }}>
-              {pathname}
-            </div>
+            <div className="truncate text-sm font-extrabold leading-tight">KP Admin</div>
+            <div className="truncate text-[11px] opacity-80">{pathname}</div>
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          <span
-            className="inline-flex h-7 items-center rounded-full px-2.5 text-[11px] font-bold"
-            style={{
-              backgroundColor: "var(--s8-ok-soft)",
-              color: "var(--s8-ok)",
-            }}
-          >
+          <span className="inline-flex h-7 items-center rounded-full bg-white/15 px-2.5 text-[11px] font-bold text-emerald-300">
             ● Online
           </span>
           <Link
             href="/"
-            className="tap-btn inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold"
-            style={{
-              backgroundColor: "var(--s8-elevated)",
-              color: "var(--s8-text)",
-              border: "1px solid var(--s8-border)",
-            }}
+            className="tap-btn inline-flex h-9 items-center gap-1 rounded-full bg-white/15 px-3 text-[11px] font-bold text-white backdrop-blur-sm"
           >
             <ArrowLeft className="h-3 w-3" />
             App
           </Link>
-          <ThemeToggle variant="s8" />
+          <ThemeToggle variant="hero" />
         </div>
       </header>
 
@@ -207,7 +197,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               key={href}
               href={href}
               aria-current={on ? "page" : undefined}
-              className="tap-btn flex min-h-[42px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 text-[9.5px] font-bold leading-none tracking-tight"
+              className="tap-btn flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 text-[9.5px] font-bold leading-none tracking-tight"
               style={
                 on
                   ? {

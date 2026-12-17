@@ -516,8 +516,16 @@ export function StudentPrivateNotesCard({
             >
               {file
                 ? formatSize(file.size)
-                : "Max 10 MB, max 150 pages · Visible only to you"}
+                : "Supports digital, scanned & handwritten PDFs · Max 10 MB, 150 pages"}
             </p>
+            {!file && (
+              <p
+                className="mt-0.5 text-[10px] opacity-80"
+                style={isDesktop ? undefined : { color: "var(--ob-muted)" }}
+              >
+                OCR scans up to 30 pages · Visible only to you
+              </p>
+            )}
             <input
               type="file"
               accept=".pdf,.txt"

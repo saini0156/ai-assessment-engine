@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   Check,
   CheckCircle2,
   Crown,
+  ExternalLink,
   IndianRupee,
   Loader2,
   Receipt,
@@ -148,19 +150,32 @@ export default function AdminPlansPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadAll()}
-          disabled={loading}
-          className="tap-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold"
-          style={{
-            backgroundColor: "var(--s8-surface)",
-            border: "1px solid var(--s8-border)",
-          }}
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/plans"
+            className="tap-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold"
+            style={{
+              backgroundColor: "var(--accent-soft)",
+              color: "var(--accent)",
+            }}
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            Preview Student Checkout
+          </Link>
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            disabled={loading}
+            className="tap-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold"
+            style={{
+              backgroundColor: "var(--s8-surface)",
+              border: "1px solid var(--s8-border)",
+            }}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Summary Cards */}
@@ -217,7 +232,7 @@ export default function AdminPlansPage() {
         <button
           type="button"
           onClick={() => setTab("packages")}
-          className="tap-btn inline-flex min-h-[38px] items-center justify-center gap-1 rounded-full px-2 transition-colors sm:gap-1.5 sm:px-4"
+          className="tap-btn inline-flex min-h-[44px] items-center justify-center gap-1 rounded-full px-2 transition-colors sm:gap-1.5 sm:px-4"
           style={
             tab === "packages"
               ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
@@ -230,7 +245,7 @@ export default function AdminPlansPage() {
         <button
           type="button"
           onClick={() => setTab("payments")}
-          className="tap-btn inline-flex min-h-[38px] items-center justify-center gap-1 rounded-full px-2 transition-colors sm:gap-1.5 sm:px-4"
+          className="tap-btn inline-flex min-h-[44px] items-center justify-center gap-1 rounded-full px-2 transition-colors sm:gap-1.5 sm:px-4"
           style={
             tab === "payments"
               ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
@@ -303,7 +318,7 @@ export default function AdminPlansPage() {
                     {plan.plan_id} · {plan.billing_cycle}
                   </span>
                   <div className="flex shrink-0 items-center gap-3 text-[11px] font-semibold">
-                    <label className="inline-flex min-h-[28px] cursor-pointer items-center gap-1.5">
+                    <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5">
                       <input
                         type="checkbox"
                         checked={d.popular}
@@ -312,7 +327,7 @@ export default function AdminPlansPage() {
                       />
                       Popular
                     </label>
-                    <label className="inline-flex min-h-[28px] cursor-pointer items-center gap-1.5">
+                    <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5">
                       <input
                         type="checkbox"
                         checked={d.is_active}
@@ -416,7 +431,7 @@ export default function AdminPlansPage() {
                   type="button"
                   disabled={saving}
                   onClick={() => void handleSavePlan(plan.plan_id)}
-                  className="tap-btn flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-full text-xs font-extrabold disabled:opacity-60"
+                  className="tap-btn flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full text-xs font-extrabold disabled:opacity-60"
                   style={{
                     backgroundColor: "var(--ob-pill)",
                     color: "var(--ob-pill-fg)",

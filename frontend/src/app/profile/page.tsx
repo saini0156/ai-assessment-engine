@@ -22,7 +22,6 @@ import { validatePassword } from "@/lib/password";
 import { getSession, saveSession } from "@/lib/session";
 import { ResponsiveView } from "@/components/mobile/ResponsiveView";
 import { MobileEditProfileView } from "@/components/mobile/views/MobileEditProfileView";
-import { TopicMasterySection } from "@/components/insights/TopicMasterySection";
 import { GdprPrivacySection } from "@/components/profile/GdprPrivacySection";
 import type { AuthUser, QuizInsightsResponse, TutorLanguage } from "@/types";
 
@@ -308,8 +307,28 @@ function DesktopProfilePage() {
         </div>
       </div>
 
-      {/* Topic Mastery & Insights */}
-      {insights && <TopicMasterySection insights={insights} variant="desktop" />}
+      {/* Compact Insights Summary Strip (full Mastery & Badges live on /history) */}
+      {insights && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-5 py-3.5 shadow-sm">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold">
+            <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-amber-800">
+              🔥 {insights.current_streak_days}d Streak
+            </span>
+            <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-indigo-800">
+              ⭐ {insights.total_xp} XP
+            </span>
+            <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-emerald-800">
+              🏅 {insights.tier}
+            </span>
+          </div>
+          <Link
+            href="/history"
+            className="text-xs font-bold text-stone-800 hover:underline"
+          >
+            View Mastery &amp; Badges →
+          </Link>
+        </div>
+      )}
 
       {/* Edit Profile Card */}
       <form

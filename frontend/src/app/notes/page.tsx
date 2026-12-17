@@ -365,17 +365,17 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
             border: "1px solid var(--s8-border)",
           }}
         >
-          <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--ob-muted)" }}>
+          <p className="truncate text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--ob-muted)" }}>
             Deep-Dive Topic Filter ({activeDoc.filename})
           </p>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
             <button
               type="button"
               onClick={() => {
                 setSelectedEpisode(null);
                 setSelectedDocTopic(undefined);
               }}
-              className="tap-btn rounded-full px-3 py-1 text-[11px] font-bold"
+              className="tap-btn inline-flex min-h-[34px] shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold"
               style={
                 !selectedDocTopic
                   ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
@@ -394,7 +394,7 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
                     setSelectedEpisode(null);
                     setSelectedDocTopic(tp);
                   }}
-                  className="tap-btn rounded-full px-3 py-1 text-[11px] font-semibold"
+                  className="tap-btn inline-flex min-h-[34px] shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold"
                   style={
                     on
                       ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }

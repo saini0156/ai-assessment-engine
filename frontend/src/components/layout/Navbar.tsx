@@ -26,7 +26,9 @@ import { ThemeToggle } from "@/components/ui/ThemeToggle";
 const links = [
   { href: "/", label: "Home" },
   { href: "/quiz/new", label: "Quiz" },
+  { href: "/notes", label: "Podcast" },
   { href: "/leaderboard", label: "Leaderboard" },
+  { href: "/plans", label: "Plans" },
 ];
 
 export function Navbar() {
@@ -179,8 +181,8 @@ export function Navbar() {
                         ? "border-white text-white"
                         : "border-transparent text-white/80 hover:text-white"
                       : active
-                        ? "border-black text-black dark:border-amber-400 dark:text-white"
-                        : "border-transparent text-stone-600 hover:text-black dark:text-slate-300 dark:hover:text-white"
+                        ? "border-[#2F3E46] text-[#1A2320] dark:border-amber-400 dark:text-white"
+                        : "border-transparent text-[#5C6B64] hover:text-[#1A2320] dark:text-slate-300 dark:hover:text-white"
                   }`}
                 >
                   {l.label}

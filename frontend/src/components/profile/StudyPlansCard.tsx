@@ -80,6 +80,17 @@ export function StudyPlansCard() {
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [pendingManual, setPendingManual] = useState<SubscriptionCheckoutResponse | null>(null);
   const [activatedMessage, setActivatedMessage] = useState<string | null>(null);
+  const [receiptData, setReceiptData] = useState<{
+    planName: string;
+    amountInr: number;
+    pdfsAdded: number;
+    podcastsAdded: number;
+    totalPdfs: number;
+    paymentRef: string;
+    userName: string;
+    userAvatar?: string | null;
+    timestamp: string;
+  } | null>(null);
   const [copiedOrderId, setCopiedOrderId] = useState(false);
 
   const loadSubscriptionData = useCallback(async () => {
@@ -189,7 +200,7 @@ export function StudyPlansCard() {
             contact: session.user?.phone || "",
           },
           theme: {
-            color: "#181614",
+            color: "#2F3E46",
           },
           handler: async (resp: {
             razorpay_payment_id: string;
@@ -207,6 +218,23 @@ export function StudyPlansCard() {
               setActivatedMessage(
                 `${checkout.plan_name} is now active! Enjoy multi-PDF uploads & AI Podcasts.`
               );
+              setReceiptData({
+                planName: checkout.plan_name,
+                amountInr: checkout.amount_inr,
+                pdfsAdded: activePlan.pdf_limit,
+                podcastsAdded: activePlan.podcast_limit,
+                totalPdfs: updated.pdf_limit,
+                paymentRef: resp.razorpay_payment_id || checkout.order_id,
+                userName: session.user?.name || "Learner",
+                userAvatar: session.user?.avatar_url,
+                timestamp: new Date().toLocaleString(undefined, {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                  hour: "numeric",
+                  minute: "2-digit",
+                }),
+              });
             } catch (err: any) {
               setCheckoutError(
                 err?.message ||
@@ -374,7 +402,7 @@ export function StudyPlansCard() {
                   key={c}
                   type="button"
                   onClick={() => handleCycleSelect(c)}
-                  className="tap-btn min-h-[36px] whitespace-nowrap rounded-full px-1 transition-colors"
+                  className="tap-btn min-h-[44px] whitespace-nowrap rounded-full px-1 transition-colors"
                   style={
                     selectedCycle === c
                       ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
@@ -400,9 +428,10 @@ export function StudyPlansCard() {
                     setCheckoutError(null);
                     setPendingManual(null);
                   }}
-                  className="tap-btn flex h-full w-full flex-col justify-between space-y-2 rounded-[22px] p-4 text-left"
+                  className="tap-btn flex h-full w-full flex-col justify-between space-y-2 rounded-3xl p-4 text-left"
                   style={{
                     backgroundColor: "var(--ob-card)",
+                    boxShadow: "var(--card-shadow)",
                     border: on
                       ? "1.5px solid var(--ob-border-hi)"
                       : "1px solid var(--ob-border)",
@@ -526,7 +555,7 @@ export function StudyPlansCard() {
                 <button
                   type="button"
                   onClick={() => void copyOrderId(pendingManual.order_id)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold"
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg px-3 py-1 text-[11px] font-bold"
                   style={{
                     backgroundColor: "var(--ob-pill)",
                     color: "var(--ob-pill-fg)",
@@ -539,6 +568,85 @@ export function StudyPlansCard() {
             </div>
           )}
         </>
+      )}
+
+      {/* Razorpay Payment Success / Receipt Modal */}
+      {receiptData && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Payment receipt"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+          onClick={() => setReceiptData(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="anim-enter w-full max-w-sm space-y-4 rounded-3xl p-5"
+            style={{
+              backgroundColor: "var(--surface)",
+              border: "1px solid var(--border)",
+              boxShadow: "var(--card-shadow)",
+            }}
+          >
+            <div className="space-y-2 pt-1 text-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/kp-receipt-badge.jpg"
+                alt="Payment Verified"
+                className="mx-auto h-16 w-16 rounded-full object-cover shadow-sm"
+                style={{ border: "2px solid var(--ok-soft)" }}
+              />
+              <h3 className="text-base font-extrabold">Payment Successful!</h3>
+              <p className="text-xs" style={{ color: "var(--muted)" }}>
+                +{receiptData.pdfsAdded} PDF Uploads &amp; +{receiptData.podcastsAdded} Podcasts stacked cleanly ({receiptData.totalPdfs} total).
+              </p>
+            </div>
+
+            <div className="space-y-2.5 pt-3 text-xs" style={{ borderTop: "1px solid var(--border)" }}>
+              <div className="flex justify-between">
+                <span style={{ color: "var(--muted)" }}>Amount Paid</span>
+                <strong className="text-sm tabular-nums">₹{receiptData.amountInr}.00</strong>
+              </div>
+              <div
+                className="flex items-center gap-2.5 rounded-2xl p-2.5"
+                style={{ backgroundColor: "var(--elevated)" }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={receiptData.userAvatar || "/images/kp-avatar-student.jpg"}
+                  alt={receiptData.userName}
+                  className="h-9 w-9 shrink-0 rounded-full object-cover"
+                />
+                <div className="min-w-0">
+                  <div className="truncate font-bold">{receiptData.userName}</div>
+                  <div className="truncate" style={{ color: "var(--muted)" }}>
+                    {receiptData.planName} • Razorpay
+                  </div>
+                </div>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span style={{ color: "var(--muted)" }}>Date &amp; time</span>
+                <strong className="text-right">{receiptData.timestamp}</strong>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span style={{ color: "var(--muted)" }}>Order Ref</span>
+                <strong className="break-all text-right font-mono">{receiptData.paymentRef}</strong>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setReceiptData(null)}
+              className="tap-btn flex min-h-[44px] w-full items-center justify-center rounded-2xl text-sm font-bold"
+              style={{
+                backgroundColor: "var(--primary)",
+                color: "var(--primary-fg)",
+              }}
+            >
+              Done
+            </button>
+          </div>
+        </div>
       )}
     </section>
   );

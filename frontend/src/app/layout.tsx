@@ -8,6 +8,7 @@ import { RouteTitleUpdater } from "@/components/layout/RouteTitleUpdater";
 import { ThemeInitializer } from "@/components/ui/ThemeToggle";
 import { HideOnAdmin, PageMain } from "@/components/admin/AdminAware";
 import { UnauthorizedHandler } from "@/components/auth/UnauthorizedHandler";
+import { PodcastPlayerProvider } from "@/components/notes/PodcastPlayerContext";
 
 const hindiFont = Noto_Sans_Devanagari({
   subsets: ["devanagari", "latin"],
@@ -52,23 +53,25 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${serif.variable} ${hindiFont.variable}`}>
       <body
-        className={`${hindiFont.className} bg-[#fdfaf6] text-stone-900 antialiased`}
+        className={`${hindiFont.className} bg-[var(--bg)] text-[var(--ink)] antialiased`}
       >
-        <div className="flex min-h-[100dvh] flex-col overflow-x-clip">
-          <RouteTitleUpdater />
-          <ThemeInitializer />
-          <UnauthorizedHandler />
+        <PodcastPlayerProvider>
+          <div className="flex min-h-[100dvh] flex-col overflow-x-clip">
+            <RouteTitleUpdater />
+            <ThemeInitializer />
+            <UnauthorizedHandler />
 
-          <HideOnAdmin>
-            <Navbar />
-          </HideOnAdmin>
+            <HideOnAdmin>
+              <Navbar />
+            </HideOnAdmin>
 
-          <PageMain>{children}</PageMain>
+            <PageMain>{children}</PageMain>
 
-          <HideOnAdmin>
-            <Footer />
-          </HideOnAdmin>
-        </div>
+            <HideOnAdmin>
+              <Footer />
+            </HideOnAdmin>
+          </div>
+        </PodcastPlayerProvider>
       </body>
     </html>
   );

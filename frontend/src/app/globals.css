@@ -3,8 +3,8 @@
 @tailwind utilities;
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --background: #F7F8F6;
+  --foreground: #1A2320;
 }
 
 body {
@@ -266,26 +266,50 @@ html.dark :is(.hover\:bg-red-50, .hover\:bg-rose-50):not([class*="dark:hover:bg-
 }
 
 /* =========================================================================
-   Obsidian Dark (#11100F) & Ivory Light (#F6F4F0) Mobile Design System
-   (Also aliases --s8-* variables so every mobile surface stays unified)
+   Theme 08 Light (Sage & Charcoal #F7F8F6 / #2F3E46 / #52796F)
+   & Preserved Obsidian Dark (#11100F) Design System
    ========================================================================= */
 :root {
-  --ob-bg: #F6F4F0;
-  --ob-card: #FFFFFF;
-  --ob-soft: #ECE8E1;
-  --ob-border: rgba(24, 22, 20, 0.11);
-  --ob-border-hi: rgba(24, 22, 20, 0.60);
-  --ob-text: #151412;
-  --ob-muted: #6E6862;
-  --ob-pill: #181614;
-  --ob-pill-fg: #FFFFFF;
-  --ob-ok: #16A34A;
-  --ob-ok-soft: rgba(22, 163, 74, 0.14);
-  --ob-warn: #D97706;
-  --ob-warn-soft: rgba(217, 119, 6, 0.14);
+  --bg: #F7F8F6;
+  --surface: #FFFFFF;
+  --elevated: #EDF1EE;
+  --border: #E1E5DF;
+  --ink: #1A2320;
+  --muted: #5C6B64;
+  --primary: #2F3E46;
+  --primary-fg: #FFFFFF;
+  --accent: #52796F;
+  --accent-soft: rgba(82, 121, 111, 0.13);
+  --ok: #16A34A;
+  --ok-soft: rgba(22, 163, 74, 0.13);
+  --warn: #D97706;
+  --warn-soft: rgba(217, 119, 6, 0.13);
+  --hdr-grad: linear-gradient(145deg, #1F2A28 0%, #2F3E46 52%, #52796F 100%);
+  --fab-grad: linear-gradient(135deg, #2F3E46 0%, #52796F 100%);
+  --fab-fg: #FFFFFF;
+  --split-left: #2F3E46;
+  --split-right: #52796F;
+  --card-shadow: 0 14px 32px -12px rgba(26, 35, 32, 0.11);
+  --dock-shadow: 0 -6px 26px rgba(26, 35, 32, 0.06);
+  --chart-a: #2F3E46;
+  --chart-b: #52796F;
+
+  --ob-bg: var(--bg);
+  --ob-card: var(--surface);
+  --ob-soft: var(--elevated);
+  --ob-border: var(--border);
+  --ob-border-hi: rgba(47, 62, 70, 0.58);
+  --ob-text: var(--ink);
+  --ob-muted: var(--muted);
+  --ob-pill: var(--primary);
+  --ob-pill-fg: var(--primary-fg);
+  --ob-ok: var(--ok);
+  --ob-ok-soft: var(--ok-soft);
+  --ob-warn: var(--warn);
+  --ob-warn-soft: var(--warn-soft);
   --ob-danger: #DC2626;
   --ob-danger-soft: rgba(220, 38, 38, 0.12);
-  --ob-dock: rgba(255, 255, 255, 0.94);
+  --ob-dock: rgba(255, 255, 255, 0.96);
 
   --s8-bg: var(--ob-bg);
   --s8-surface: var(--ob-card);
@@ -295,8 +319,8 @@ html.dark :is(.hover\:bg-red-50, .hover\:bg-rose-50):not([class*="dark:hover:bg-
   --s8-muted: var(--ob-muted);
   --s8-primary: var(--ob-pill);
   --s8-primary-fg: var(--ob-pill-fg);
-  --s8-sage: var(--ob-ok);
-  --s8-sage-soft: var(--ob-ok-soft);
+  --s8-sage: var(--accent);
+  --s8-sage-soft: var(--accent-soft);
   --s8-sage-border: var(--ob-border-hi);
   --s8-ok: var(--ob-ok);
   --s8-ok-soft: var(--ob-ok-soft);
@@ -308,6 +332,7 @@ html.dark :is(.hover\:bg-red-50, .hover\:bg-rose-50):not([class*="dark:hover:bg-
 }
 
 html.dark {
+  /* Preserved existing Obsidian Dark tokens */
   --ob-bg: #11100F;
   --ob-card: #24211F;
   --ob-soft: #1C1917;
@@ -324,6 +349,30 @@ html.dark {
   --ob-danger: #F87171;
   --ob-danger-soft: rgba(248, 113, 113, 0.16);
   --ob-dock: rgba(24, 22, 20, 0.94);
+
+  --bg: var(--ob-bg);
+  --surface: var(--ob-card);
+  --elevated: var(--ob-soft);
+  --border: var(--ob-border);
+  --ink: var(--ob-text);
+  --muted: var(--ob-muted);
+  --primary: var(--ob-pill);
+  --primary-fg: var(--ob-pill-fg);
+  --accent: var(--ob-ok);
+  --accent-soft: var(--ob-ok-soft);
+  --ok: var(--ob-ok);
+  --ok-soft: var(--ob-ok-soft);
+  --warn: var(--ob-warn);
+  --warn-soft: var(--ob-warn-soft);
+  --hdr-grad: linear-gradient(145deg, #11100F 0%, #1C1917 55%, #2B2724 100%);
+  --fab-grad: linear-gradient(135deg, #FFFFFF 0%, #E7E5E4 100%);
+  --fab-fg: #121110;
+  --split-left: #24211F;
+  --split-right: #1C1917;
+  --card-shadow: 0 16px 36px -12px rgba(0, 0, 0, 0.55);
+  --dock-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+  --chart-a: #E7E5E4;
+  --chart-b: #4ADE80;
 
   --s8-bg: var(--ob-bg);
   --s8-surface: var(--ob-card);
@@ -469,4 +518,76 @@ html.dark {
   height: 100% !important;
   display: block !important;
   margin: 0 !important;
+}
+
+/* Crisp custom seek timeline slider for Theme 08 Sage Light & Obsidian Dark */
+.ob-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    #2F3E46 0%,
+    #2F3E46 var(--seek-pct, 0%),
+    #EDF1EE var(--seek-pct, 0%),
+    #EDF1EE 100%
+  );
+  outline: none;
+}
+
+html.dark .ob-range {
+  background: linear-gradient(
+    to right,
+    #FFFFFF 0%,
+    #FFFFFF var(--seek-pct, 0%),
+    #24211F var(--seek-pct, 0%),
+    #24211F 100%
+  );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.ob-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #2F3E46;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+.ob-range::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+html.dark .ob-range::-webkit-slider-thumb {
+  background: #FFFFFF;
+  border: 2px solid #11100F;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+}
+
+.ob-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #2F3E46;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+html.dark .ob-range::-moz-range-thumb {
+  background: #FFFFFF;
+  border: 2px solid #11100F;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+}
+
+.ob-range:disabled::-webkit-slider-thumb,
+.ob-range:disabled::-moz-range-thumb {
+  cursor: default;
+  transform: none;
 }
