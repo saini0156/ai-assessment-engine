@@ -12,6 +12,7 @@ from app.models.schemas import (
     PodcastEpisodeResponse,
     PodcastGenerateRequest,
     PodcastLibraryResponse,
+    PodcastStudyCard,
 )
 from app.models.user import User
 from app.services.auth_service import get_current_user
@@ -86,6 +87,17 @@ def _to_episode_response(episode: dict, cached: bool = False) -> PodcastEpisodeR
         for line in (episode.get("dialogue") or [])
         if isinstance(line, dict) and str(line.get("text") or "").strip()
     ]
+    cards = [
+        PodcastStudyCard(
+            heading=str(c.get("heading") or "Concept"),
+            analogy=str(c.get("analogy") or ""),
+            simple_explanation=str(c.get("simple_explanation") or ""),
+            example=str(c.get("example") or ""),
+            exam_tip=str(c.get("exam_tip") or ""),
+        )
+        for c in (episode.get("study_cards") or [])
+        if isinstance(c, dict) and str(c.get("simple_explanation") or "").strip()
+    ]
     return PodcastEpisodeResponse(
         id=episode["id"],
         title=episode["title"],
@@ -100,6 +112,7 @@ def _to_episode_response(episode: dict, cached: bool = False) -> PodcastEpisodeR
         key_takeaways=episode.get("key_takeaways") or [],
         keywords=episode.get("keywords") or [],
         main_sections=episode.get("main_sections") or [],
+        study_cards=cards,
         dialogue=lines,
         audio_url=audio_url,
         audio_available=audio_available,
@@ -143,7 +156,12 @@ async def generate_podcast_episode(
     sampled_notes = ""
 
     if doc_id:
-        doc_meta, sampled_notes = await run_in_threadpool(db_service.get_document_sampled_notes, doc_id)
+        doc_meta, sampled_notes = await run_in_threadpool(
+            db_service.get_document_sampled_notes,
+            doc_id,
+            24000,
+            req_topic,
+        )
         if not doc_meta:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -278,6 +296,7 @@ async def generate_podcast_episode(
             "key_takeaways": script["key_takeaways"],
             "keywords": script.get("keywords", []),
             "main_sections": script.get("main_sections", []),
+            "study_cards": script.get("study_cards", []),
             "dialogue": script["dialogue"],
             "audio_storage_path": audio_storage_path,
             "audio_duration_seconds": duration_secs,
@@ -370,6 +389,25 @@ def list_podcast_episodes(
         scope=scope,
     )
     return [_to_list_item(r) for r in rows]
+
+
+@router.get("/document-topics/{document_id}", response_model=List[str])
+def get_podcast_document_topics(
+    document_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """List extracted topics inside an accessible PDF document for deep-dive topic podcasts."""
+    if not db_service:
+        return []
+    doc_meta = db_service.get_document_by_id(document_id)
+    if not doc_meta:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+    is_owner_private = (
+        doc_meta.get("uploaded_by") == current_user.id and bool(doc_meta.get("subject_is_private"))
+    )
+    if doc_meta.get("subject_is_private") and current_user.role != "admin" and not is_owner_private:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized.")
+    return db_service.get_document_topics(document_id)
 
 
 @router.get("/episodes/{episode_id}", response_model=PodcastEpisodeResponse)

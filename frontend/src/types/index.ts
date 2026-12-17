@@ -30,6 +30,7 @@ export interface SyllabusDocument {
   text_kb?: number | null;
   created_at?: string | null;
   is_private?: boolean;
+  topics?: string[];
 }
 
 export interface UploadQuotaResponse {
@@ -377,6 +378,14 @@ export interface PodcastDialogueLine {
   voice_hint: string;
 }
 
+export interface PodcastStudyCard {
+  heading: string;
+  analogy: string;
+  simple_explanation: string;
+  example: string;
+  exam_tip: string;
+}
+
 export interface PodcastGenerateRequest {
   document_id?: string | null;
   subject?: string | null;
@@ -399,6 +408,7 @@ export interface PodcastEpisodeResponse {
   key_takeaways: string[];
   keywords?: string[];
   main_sections?: string[];
+  study_cards?: PodcastStudyCard[];
   dialogue: PodcastDialogueLine[];
   audio_url?: string | null;
   audio_available: boolean;

@@ -1,14 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ChevronDown,
   ChevronUp,
+  Download,
+  Lightbulb,
   Loader2,
   Pause,
   Play,
   RefreshCw,
+  RotateCcw,
+  RotateCw,
 } from "lucide-react";
 import { apiClient, ApiError } from "@/lib/api";
 import { AstroBannerArt } from "@/components/mobile/ObsidianArt";
@@ -31,6 +35,7 @@ function formatClock(sec: number): string {
 export function AudioPodcastPlayer({
   documentId,
   subjectKey,
+  topic,
   title,
   subject,
   fallbackScript,
@@ -39,6 +44,7 @@ export function AudioPodcastPlayer({
 }: {
   documentId?: string;
   subjectKey?: string;
+  topic?: string;
   title: string;
   subject: string;
   fallbackScript: string;
@@ -194,6 +200,31 @@ export function AudioPodcastPlayer({
     setPlaying(true);
   };
 
+  const seekTo = (nextSeconds: number) => {
+    const clamped = Math.max(0, Math.min(duration || 0, Math.floor(nextSeconds)));
+    setElapsed(clamped);
+    if (audioRef.current) {
+      audioRef.current.currentTime = clamped;
+    }
+  };
+
+  // Approximate active dialogue line during Studio MP3 playback by word-count proportion
+  const syncedTurnIdx = useMemo(() => {
+    if (activeTurnIdx !== null) return activeTurnIdx;
+    if (!playing || !audioRef.current || !episode?.dialogue?.length || duration <= 0) {
+      return null;
+    }
+    const weights = episode.dialogue.map((d) => Math.max(4, (d.text || "").split(/\s+/).length));
+    const total = weights.reduce((a, b) => a + b, 0) || 1;
+    const target = (Math.min(elapsed, duration) / duration) * total;
+    let cum = 0;
+    for (let i = 0; i < weights.length; i++) {
+      cum += weights[i];
+      if (target <= cum) return i;
+    }
+    return episode.dialogue.length - 1;
+  }, [activeTurnIdx, playing, episode, elapsed, duration]);
+
   const loadAndPlay = async (regenerate = false) => {
     try {
       localStorage.setItem("kp_audio_explored", "1");
@@ -244,6 +275,7 @@ export function AudioPodcastPlayer({
         const res = await apiClient.generatePodcast({
           document_id: documentId || null,
           subject: documentId ? null : subjectKey || subject,
+          topic: topic || null,
           language,
           focus_prompt: focusPrompt.trim() || null,
           regenerate,
@@ -311,7 +343,57 @@ export function AudioPodcastPlayer({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
+            {audioUrl && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => seekTo(elapsed - 15)}
+                  aria-label="Rewind 15 seconds"
+                  title="-15s"
+                  className="tap-btn inline-flex min-h-[36px] items-center gap-0.5 rounded-full px-2 text-[10px] font-bold"
+                  style={{
+                    backgroundColor: "var(--ob-soft)",
+                    color: "var(--ob-text)",
+                    border: "1px solid var(--ob-border)",
+                  }}
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  15
+                </button>
+                <button
+                  type="button"
+                  onClick={() => seekTo(elapsed + 15)}
+                  aria-label="Forward 15 seconds"
+                  title="+15s"
+                  className="tap-btn inline-flex min-h-[36px] items-center gap-0.5 rounded-full px-2 text-[10px] font-bold"
+                  style={{
+                    backgroundColor: "var(--ob-soft)",
+                    color: "var(--ob-text)",
+                    border: "1px solid var(--ob-border)",
+                  }}
+                >
+                  15
+                  <RotateCw className="h-3 w-3" />
+                </button>
+                <a
+                  href={audioUrl}
+                  download={`${(displayTitle || "kpnexora-podcast").replace(/[^a-z0-9_-]+/gi, "_")}.mp3`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Download MP3"
+                  title="Download MP3"
+                  className="tap-btn inline-flex h-9 w-9 items-center justify-center rounded-full"
+                  style={{
+                    backgroundColor: "var(--ob-soft)",
+                    color: "var(--ob-text)",
+                    border: "1px solid var(--ob-border)",
+                  }}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                </a>
+              </>
+            )}
             <button
               type="button"
               onClick={cycleSpeed}
@@ -366,6 +448,17 @@ export function AudioPodcastPlayer({
               );
             })}
           </div>
+          <input
+            type="range"
+            aria-label="Seek podcast timeline"
+            min={0}
+            max={Math.max(1, duration)}
+            value={Math.min(elapsed, duration)}
+            disabled={!audioUrl}
+            onChange={(e) => seekTo(Number(e.target.value))}
+            className="h-1.5 w-full cursor-pointer accent-current disabled:cursor-default disabled:opacity-60"
+            style={{ color: "var(--ob-text)" }}
+          />
           <div className="flex justify-between font-mono text-[10px]" style={{ color: "var(--ob-muted)" }}>
             <span>{formatClock(elapsed)}</span>
             <span>{formatClock(duration)}</span>
@@ -538,10 +631,53 @@ export function AudioPodcastPlayer({
             </div>
           )}
 
+          {episode.study_cards && episode.study_cards.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--ob-muted)" }}>
+                <Lightbulb className="h-3 w-3" style={{ color: "var(--ob-ok)" }} />
+                Easy Concept Breakdown
+              </div>
+              <div className="space-y-2">
+                {episode.study_cards.map((card, idx) => (
+                  <div
+                    key={idx}
+                    className="space-y-1 rounded-2xl p-3 text-xs"
+                    style={{
+                      backgroundColor: "var(--ob-soft)",
+                      border: "1px solid var(--ob-border)",
+                    }}
+                  >
+                    <p className="font-bold" style={{ color: "var(--ob-text)" }}>
+                      {idx + 1}. {card.heading}
+                    </p>
+                    {card.analogy && (
+                      <p className="text-[11px]" style={{ color: "var(--ob-ok)" }}>
+                        <b>Analogy:</b> {card.analogy}
+                      </p>
+                    )}
+                    <p className="text-[11px] leading-relaxed" style={{ color: "var(--ob-text)" }}>
+                      {card.simple_explanation}
+                    </p>
+                    {card.example && (
+                      <p className="text-[11px]" style={{ color: "var(--ob-muted)" }}>
+                        <b>Example:</b> {card.example}
+                      </p>
+                    )}
+                    {card.exam_tip && (
+                      <p className="text-[10px] font-semibold" style={{ color: "var(--ob-warn)" }}>
+                        Tip: {card.exam_tip}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {episode.dialogue.length > 0 && (
             <div className={`space-y-1.5 ${showScript ? "max-h-56 overflow-y-auto pr-1" : ""}`}>
               {(showScript ? episode.dialogue : episode.dialogue.slice(0, 3)).map((line, i) => {
-                const active = activeTurnIdx === i;
+                const active = syncedTurnIdx === i;
                 return (
                   <div
                     key={i}
@@ -562,8 +698,14 @@ export function AudioPodcastPlayer({
             </div>
           )}
 
-          <div className="flex items-center justify-between pt-1 text-xs">
-            <span style={{ color: "var(--ob-muted)" }}>Want more PDFs?</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+            <Link
+              href={`/quiz/new?subject=${encodeURIComponent(subjectKey || subject)}`}
+              className="font-bold underline"
+              style={{ color: "var(--ob-ok)" }}
+            >
+              Take Practice Quiz on This →
+            </Link>
             <Link href="/plans" className="font-bold underline">
               Upgrade Pro →
             </Link>

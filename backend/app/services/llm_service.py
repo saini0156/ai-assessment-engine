@@ -2146,7 +2146,7 @@ class LLMService:
         """
         safe_subject = sanitize_prompt_input(subject or "Study Notes", max_len=120)
         safe_topic = sanitize_prompt_input(topic or "", max_len=150)
-        safe_notes = sanitize_prompt_input(notes_text or "", max_len=10500)
+        safe_notes = sanitize_prompt_input(notes_text or "", max_len=24000)
         safe_focus = sanitize_prompt_input(focus_prompt or "", max_len=200)
         lang_clean = (language or "Hinglish").strip() or "Hinglish"
         lang_rules = self._build_tutor_language_rules(lang_clean, sample_text=safe_notes)
@@ -2155,7 +2155,7 @@ class LLMService:
         focus_line = f"Focus especially on: {safe_focus}\n" if safe_focus else ""
         topic_label = safe_topic or safe_subject
 
-        # Stage 1: Analyze the PDF notes first to extract core keywords & main thematic parts
+        # Stage 1: Full-Document Map-Reduce scan extracting keywords, main parts & Feynman study cards
         analysis = self._analyze_notes_for_podcast(
             subject=safe_subject,
             topic_label=topic_label,
@@ -2165,27 +2165,35 @@ class LLMService:
         )
         keywords_block = "\n".join(f"- {k}" for k in analysis.get("keywords", []))
         sections_block = "\n".join(f"{i+1}. {s}" for i, s in enumerate(analysis.get("main_sections", [])))
+        cards = analysis.get("study_cards") or []
+        cards_block = "\n".join(
+            f"- {c['heading']}: Analogy={c.get('analogy','')} | Meaning={c.get('simple_explanation','')} | Example={c.get('example','')} | Tip={c.get('exam_tip','')}"
+            for c in cards[:5]
+            if isinstance(c, dict)
+        )
         core_summary = analysis.get("core_summary") or ""
 
-        # Stage 2: Teach those main parts & keywords conversationally (never reading raw PDF sentences)
+        # Stage 2: Feynman-style 2-host audio explanation (analogy -> simple meaning -> example -> rapid recall)
         prompt = (
             "You are an expert teacher and engaging educational audio podcast writer.\n"
-            f"Using the ANALYZED PDF BLUEPRINT below, write a clear 2-host audio lesson between 'Riya' (teacher) and "
-            f"'Kabir' (curious learner asking 'why' and 'how') that SUMMARIZES the main parts and EXPLAINS the key concepts & keywords.\n\n"
+            f"Using the FULL-DOCUMENT FEYNMAN BLUEPRINT below, write a super clear, intuitive 2-host audio lesson between "
+            f"'Riya' (warm mentor teacher) and 'Kabir' (curious student asking 'why?' and 'give me a daily-life example!').\n\n"
             f"Subject: {safe_subject}\n"
             f"Topic / Document: {topic_label}\n"
             f"{focus_line}"
             f"Language Rules:\n{lang_rules}\n\n"
-            f"ANALYZED CORE SUMMARY:\n{core_summary}\n\n"
-            f"MAIN PARTS TO COVER IN ORDER:\n{sections_block}\n\n"
+            f"CORE SUMMARY:\n{core_summary}\n\n"
+            f"MAIN PARTS TO EXPLAIN IN ORDER:\n{sections_block}\n\n"
+            f"FEYNMAN TEACHING CARDS (Analogy + Meaning + Example + Trap):\n{cards_block}\n\n"
             f"MUST-EXPLAIN KEYWORDS:\n{keywords_block}\n\n"
-            "Constraints:\n"
-            "- Write 10 to 16 natural spoken turns alternating Riya and Kabir.\n"
-            "- DO NOT read the PDF line by line. Instead, synthesize and explain each main part cleanly using cause-and-effect, analogies, and real-world examples.\n"
-            "- Explicitly break down each keyword from MUST-EXPLAIN KEYWORDS in plain everyday language.\n"
-            "- DO NOT mention quizzes, MCQs, practice sprints, or test tricks — stay 100% focused on teaching the PDF concepts.\n"
-            "- Keep each spoken line clean plain text (no markdown, no asterisks, no LaTeX backslashes) so TTS reads smoothly.\n"
-            "- Include 3 to 5 clear concept takeaways summarized from the analyzed blueprint.\n\n"
+            "Teaching Formula Constraints:\n"
+            "- Write 12 to 18 natural spoken turns alternating Riya and Kabir.\n"
+            "- NEVER read the PDF linearly or repeat textbook jargon un-explained.\n"
+            "- For each main part, follow the Feynman rule: start with a relatable real-life analogy, then explain the concept & keywords in plain language, then share 1 concrete mini-example.\n"
+            "- End the final 2 turns with a quick 20-second 'Rapid Recall Check' (Riya asks Kabir 2 quick conceptual memory checks and confirms the answers).\n"
+            "- DO NOT talk about taking quizzes, MCQs, or test timers — stay 100% focused on teaching the PDF concepts.\n"
+            "- Keep each line clean plain text (no markdown, no asterisks, no LaTeX backslashes) so neural TTS speaks naturally.\n"
+            "- Include 3 to 5 crisp takeaways summarized from the blueprint.\n\n"
             "Output ONLY valid JSON in this exact structure:\n"
             "{\n"
             '  "title": "Clear episode title about the PDF topic",\n'
@@ -2196,7 +2204,7 @@ class LLMService:
             '    {"speaker": "Kabir", "text": "..."}\n'
             "  ]\n"
             "}\n\n"
-            f"REFERENCE NOTES EXCERPT:\n{safe_notes[:4200]}"
+            f"GROUNDED NOTES CONTEXT:\n{safe_notes[:6000]}"
         )
 
         for provider in tier_order:
@@ -2222,6 +2230,7 @@ class LLMService:
                 topic_label,
                 default_keywords=analysis.get("keywords"),
                 default_sections=analysis.get("main_sections"),
+                default_study_cards=cards,
             )
             if parsed:
                 return parsed
@@ -2234,6 +2243,65 @@ class LLMService:
             analysis=analysis,
         )
 
+    @staticmethod
+    def _split_note_windows(notes_text: str, window_chars: int = 5800, max_windows: int = 4) -> List[str]:
+        """Split a long PDF transcript into evenly spaced reading windows so Map-Reduce covers the whole file."""
+        clean = (notes_text or "").strip()
+        if not clean:
+            return []
+        if len(clean) <= window_chars:
+            return [clean]
+        windows: List[str] = []
+        total_len = len(clean)
+        count = min(max_windows, max(2, (total_len + window_chars - 1) // window_chars))
+        stride = max(1, (total_len - window_chars) // max(1, count - 1))
+        for i in range(count):
+            start = min(max(0, total_len - window_chars), i * stride)
+            part = clean[start : start + window_chars].strip()
+            if part and (not windows or part != windows[-1]):
+                windows.append(part)
+        return windows
+
+    def _call_llm_json_fast(self, prompt: str, system_message: str, tier_order: List[str]) -> Optional[Dict[str, Any]]:
+        for provider in tier_order:
+            try:
+                if provider == "groq" and self.groq_pool.total_keys() > 0:
+                    raw = self._call_groq(prompt, system_message=system_message, temperature=0.25)
+                elif provider == "gemini" and len(self.gemini_keys) > 0:
+                    raw = self._call_gemini(prompt, temperature=0.25)
+                else:
+                    continue
+                if isinstance(raw, dict):
+                    return raw
+            except Exception as exc:
+                logger.warning("Podcast PDF analysis via %s skipped: %s", provider, exc)
+                continue
+        return None
+
+    @staticmethod
+    def _sanitize_study_cards(raw_cards: Any) -> List[Dict[str, str]]:
+        cards: List[Dict[str, str]] = []
+        if not isinstance(raw_cards, list):
+            return cards
+        for item in raw_cards[:5]:
+            if not isinstance(item, dict):
+                continue
+            heading = clean_math_text(str(item.get("heading") or "").strip())[:120]
+            simple = clean_math_text(str(item.get("simple_explanation") or item.get("explanation") or "").strip())[:420]
+            if not simple:
+                continue
+            analogy = clean_math_text(str(item.get("analogy") or "").strip())[:240]
+            example = clean_math_text(str(item.get("example") or "").strip())[:240]
+            tip = clean_math_text(str(item.get("exam_tip") or item.get("tip") or "").strip())[:200]
+            cards.append({
+                "heading": heading or f"Concept {len(cards) + 1}",
+                "analogy": analogy,
+                "simple_explanation": simple,
+                "example": example,
+                "exam_tip": tip,
+            })
+        return cards
+
     def _analyze_notes_for_podcast(
         self,
         subject: str,
@@ -2242,61 +2310,72 @@ class LLMService:
         lang_clean: str,
         tier_order: List[str],
     ) -> Dict[str, Any]:
-        """Stage 1: Analyze PDF notes to extract main thematic sections, core summary, and keywords."""
+        """Stage 1: Full-document Map-Reduce analyzer extracting keywords, main parts, and Feynman study cards."""
         heuristic = self._heuristic_analyze_notes(subject, topic_label, notes_text)
-        prompt = (
-            "Analyze the educational PDF study notes below BEFORE creating an audio summary.\n"
-            "Identify:\n"
-            "1) core_summary: 2 crisp sentences explaining the overarching thesis of the notes.\n"
-            "2) main_sections: 3 to 5 logical main themes/pillars summarizing the major parts of the document (e.g. 'Part 1: Concept — brief meaning').\n"
-            "3) keywords: 5 to 8 critical keywords, formulas, or technical terms with ultra-short plain-English definitions.\n\n"
-            f"Subject: {subject} | Document: {topic_label} | Target explanation language: {lang_clean}\n"
+        windows = self._split_note_windows(notes_text, window_chars=5800, max_windows=4)
+        if not windows:
+            return heuristic
+
+        # Map pass only if document spans multiple windows; otherwise single direct deep analysis
+        mapped_notes = windows[0]
+        if len(windows) > 1:
+            part_digests: List[str] = []
+            for idx, win in enumerate(windows, start=1):
+                map_prompt = (
+                    f"Summarize Section {idx}/{len(windows)} of these study notes ({subject} - {topic_label}).\n"
+                    "Extract ONLY valid JSON:\n"
+                    '{"section_theme": "Short title", "key_points": ["point 1", "point 2", "point 3"], "terms": ["term1", "term2"]}\n\n'
+                    f"SECTION {idx} TEXT:\n{win}"
+                )
+                mres = self._call_llm_json_fast(map_prompt, "Return ONLY valid JSON summarizing this PDF section.", tier_order)
+                if mres:
+                    theme = clean_math_text(str(mres.get("section_theme") or f"Part {idx}").strip())
+                    pts = "; ".join(clean_math_text(str(x)) for x in (mres.get("key_points") or [])[:4])
+                    terms = ", ".join(clean_math_text(str(x)) for x in (mres.get("terms") or [])[:5])
+                    part_digests.append(f"[Section {idx}: {theme}] Concepts: {pts} | Terms: {terms}")
+            if part_digests:
+                mapped_notes = "\n".join(part_digests) + "\n\nSAMPLE EXCERPT:\n" + windows[0][:1800]
+
+        reduce_prompt = (
+            "Analyze the complete educational study notes below BEFORE creating a student-friendly lesson.\n"
+            "Build a Feynman-style teaching blueprint so any beginner easily understands:\n"
+            "1) core_summary: 2 crisp sentences summarizing what the entire PDF teaches.\n"
+            "2) main_sections: 3 to 5 major themes covering the full document.\n"
+            "3) keywords: 5 to 8 critical keywords/formulas with brief plain meanings.\n"
+            "4) study_cards: 3 to 4 structured cards, each containing:\n"
+            '   - "heading": Clear concept title\n'
+            '   - "analogy": Everyday real-life comparison\n'
+            '   - "simple_explanation": Plain-English explanation without heavy jargon\n'
+            '   - "example": Concrete mini-example\n'
+            '   - "exam_tip": Common mistake to avoid or memory trick\n\n'
+            f"Subject: {subject} | Document: {topic_label} | Teaching language: {lang_clean}\n"
             "Return ONLY valid JSON:\n"
             "{\n"
             '  "core_summary": "...",\n'
             '  "main_sections": ["Part 1: ...", "Part 2: ..."],\n'
-            '  "keywords": ["Term: short meaning", "..."]\n'
+            '  "keywords": ["Term: short meaning", "..."],\n'
+            '  "study_cards": [{"heading": "...", "analogy": "...", "simple_explanation": "...", "example": "...", "exam_tip": "..."}]\n'
             "}\n\n"
-            f"NOTES:\n{notes_text[:5500]}"
+            f"NOTES:\n{mapped_notes[:6500]}"
         )
-        for provider in tier_order:
-            try:
-                if provider == "groq" and self.groq_pool.total_keys() > 0:
-                    raw = self._call_groq(
-                        prompt,
-                        system_message="Return ONLY valid JSON analyzing the study document.",
-                        temperature=0.25,
-                    )
-                elif provider == "gemini" and len(self.gemini_keys) > 0:
-                    raw = self._call_gemini(prompt, temperature=0.25)
-                else:
-                    continue
-                if isinstance(raw, dict):
-                    kws = [
-                        clean_math_text(str(x).strip())[:100]
-                        for x in (raw.get("keywords") or [])[:8]
-                        if str(x).strip()
-                    ]
-                    secs = [
-                        clean_math_text(str(x).strip())[:180]
-                        for x in (raw.get("main_sections") or [])[:5]
-                        if str(x).strip()
-                    ]
-                    csum = clean_math_text(str(raw.get("core_summary") or "").strip())[:450]
-                    if kws or secs:
-                        return {
-                            "core_summary": csum or heuristic["core_summary"],
-                            "keywords": kws or heuristic["keywords"],
-                            "main_sections": secs or heuristic["main_sections"],
-                        }
-            except Exception as exc:
-                logger.warning("Podcast PDF analysis via %s skipped: %s", provider, exc)
-                continue
+        raw = self._call_llm_json_fast(reduce_prompt, "Return ONLY valid JSON analyzing the study document.", tier_order)
+        if raw:
+            kws = [clean_math_text(str(x).strip())[:100] for x in (raw.get("keywords") or [])[:8] if str(x).strip()]
+            secs = [clean_math_text(str(x).strip())[:180] for x in (raw.get("main_sections") or [])[:5] if str(x).strip()]
+            csum = clean_math_text(str(raw.get("core_summary") or "").strip())[:450]
+            scards = self._sanitize_study_cards(raw.get("study_cards"))
+            if kws or secs or scards:
+                return {
+                    "core_summary": csum or heuristic["core_summary"],
+                    "keywords": kws or heuristic["keywords"],
+                    "main_sections": secs or heuristic["main_sections"],
+                    "study_cards": scards or heuristic["study_cards"],
+                }
         return heuristic
 
     @staticmethod
     def _heuristic_analyze_notes(subject: str, topic_label: str, notes_text: str) -> Dict[str, Any]:
-        """Deterministic offline analyzer extracting keywords & main thematic segments from raw notes."""
+        """Deterministic offline analyzer extracting keywords, main parts, and study cards from raw notes."""
         import re as _re
         from collections import Counter
 
@@ -2311,7 +2390,6 @@ class LLMService:
         cleaned_text = _re.sub(r"\[Page\s+\d+\]", " ", notes_text or "")
         tokens = _re.findall(r"\b[A-Za-z][A-Za-z0-9_-]{3,24}\b", cleaned_text)
         counts = Counter(t for t in tokens if t.lower() not in stop)
-        # Preserve meaningful casing where frequent
         keywords = [w for w, _ in counts.most_common(7)]
         if not keywords:
             keywords = [topic_label, subject]
@@ -2322,19 +2400,34 @@ class LLMService:
             if len(s.strip()) >= 22
         ]
         main_sections: List[str] = []
+        study_cards: List[Dict[str, str]] = []
+        labels = ["Core Foundation", "Key Mechanism & Rules", "Practical Applications", "Key Takeaways"]
         if sentences:
             step = max(1, len(sentences) // 3)
-            labels = ["Core Foundation", "Key Mechanism & Rules", "Applications & Summary"]
             for idx, start in enumerate(range(0, len(sentences), step)):
                 if idx >= 3:
                     break
-                snippet = sentences[start][:150].rstrip(".")
+                snippet = sentences[start][:180].rstrip(".")
                 main_sections.append(f"{labels[idx]}: {snippet}.")
+                study_cards.append({
+                    "heading": labels[idx],
+                    "analogy": f"Think of {keywords[min(idx, len(keywords)-1)]} as a building block connecting cause and effect in {topic_label}.",
+                    "simple_explanation": f"{snippet}.",
+                    "example": sentences[min(start + 1, len(sentences) - 1)][:160] if len(sentences) > 1 else "",
+                    "exam_tip": f"Remember how {keywords[0]} relates to {topic_label}.",
+                })
         if not main_sections:
             main_sections = [
                 f"Core Foundation: Foundational principles of {topic_label}",
                 f"Key Ideas: How core concepts connect in {subject}",
             ]
+            study_cards = [{
+                "heading": f"Core Concept — {topic_label}",
+                "analogy": "",
+                "simple_explanation": f"Focuses on foundational principles of {topic_label} in {subject}.",
+                "example": "",
+                "exam_tip": "Review key definitions before practicing.",
+            }]
 
         core_summary = (
             f"Analyzes {topic_label} ({subject}) across {len(main_sections)} main parts focusing on "
@@ -2344,6 +2437,7 @@ class LLMService:
             "core_summary": core_summary,
             "keywords": keywords,
             "main_sections": main_sections,
+            "study_cards": study_cards,
         }
 
     @staticmethod
@@ -2353,6 +2447,7 @@ class LLMService:
         topic_label: str,
         default_keywords: Optional[List[str]] = None,
         default_sections: Optional[List[str]] = None,
+        default_study_cards: Optional[List[Dict[str, str]]] = None,
     ) -> Optional[Dict[str, Any]]:
         """Validate and sanitize LLM JSON output into the canonical podcast script schema."""
         if not isinstance(raw_data, dict):
@@ -2362,7 +2457,7 @@ class LLMService:
             return None
 
         dialogue: List[Dict[str, str]] = []
-        for idx, item in enumerate(raw_dialogue[:16]):
+        for idx, item in enumerate(raw_dialogue[:20]):
             if not isinstance(item, dict):
                 continue
             text = clean_math_text(str(item.get("text") or "").strip())
@@ -2401,6 +2496,7 @@ class LLMService:
             "key_takeaways": takeaways,
             "keywords": list(default_keywords or [])[:8],
             "main_sections": list(default_sections or [])[:5],
+            "study_cards": list(default_study_cards or [])[:5],
             "dialogue": dialogue,
         }
 
@@ -2453,6 +2549,7 @@ class LLMService:
             "key_takeaways": sections[:4] or [f"Key terms: {kw_str}"],
             "keywords": keywords,
             "main_sections": sections,
+            "study_cards": list(analysis.get("study_cards") or [])[:5],
             "dialogue": dialogue,
         }
 

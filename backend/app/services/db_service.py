@@ -16,6 +16,7 @@ from app.models.subject import Subject
 from app.models.topic import Topic
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
+from app.models.chunk_topic import ChunkTopic
 from app.models.question import Question
 from app.models.quiz_session import QuizSession
 from app.models.quiz_session_question import QuizSessionQuestion
@@ -2151,6 +2152,30 @@ class DatabaseService:
             if uploaded_by:
                 query = query.filter(Document.uploaded_by == uploaded_by)
             rows = query.order_by(Document.created_at.desc()).all()
+            doc_ids = [str(doc.id) for doc, _, _ in rows]
+            subj_ids = list({str(doc.subject_id) for doc, _, _ in rows})
+            doc_topics_map: Dict[str, List[str]] = {}
+            subj_topics_map: Dict[str, List[str]] = {}
+            if doc_ids:
+                dt_rows = (
+                    db.query(DocumentChunk.document_id, Topic.name)
+                    .join(ChunkTopic, ChunkTopic.chunk_id == DocumentChunk.id)
+                    .join(Topic, ChunkTopic.topic_id == Topic.id)
+                    .filter(DocumentChunk.document_id.in_(doc_ids))
+                    .distinct()
+                    .all()
+                )
+                for did, tname in dt_rows:
+                    doc_topics_map.setdefault(str(did), []).append(tname)
+                st_rows = (
+                    db.query(Topic.subject_id, Topic.name)
+                    .filter(Topic.subject_id.in_(subj_ids))
+                    .order_by(Topic.sort_order.asc(), Topic.name.asc())
+                    .all()
+                )
+                for sid, tname in st_rows:
+                    subj_topics_map.setdefault(str(sid), []).append(tname)
+
             return [
                 {
                     "id": str(doc.id),
@@ -2163,6 +2188,7 @@ class DatabaseService:
                     "file_size_bytes": int(doc.file_size_bytes or 0),
                     "file_hash": doc.file_hash,
                     "storage_path": doc.storage_path,
+                    "topics": sorted(doc_topics_map.get(str(doc.id)) or subj_topics_map.get(str(doc.subject_id), []))[:20],
                     "storage_provider": (
                         "supabase"
                         if (doc.storage_path or "").startswith(("syllabi/", "private/"))
@@ -3062,12 +3088,45 @@ class DatabaseService:
     # --- Podcast Studio Persistence & Sampled Notes Helpers ---
     # =========================================================================
 
+    def get_document_topics(self, document_id: str) -> List[str]:
+        """Return topic names associated with a specific PDF document (fallback: subject topics)."""
+        db = SessionLocal()
+        try:
+            doc = db.query(Document).filter(Document.id == document_id, Document.is_active == True).first()
+            if not doc:
+                return []
+            chunk_topics = (
+                db.query(Topic.name)
+                .join(ChunkTopic, ChunkTopic.topic_id == Topic.id)
+                .join(DocumentChunk, ChunkTopic.chunk_id == DocumentChunk.id)
+                .filter(DocumentChunk.document_id == doc.id)
+                .distinct()
+                .order_by(Topic.sort_order.asc(), Topic.name.asc())
+                .all()
+            )
+            names = [r[0] for r in chunk_topics if r[0]]
+            if not names:
+                subj_topics = (
+                    db.query(Topic.name)
+                    .filter(Topic.subject_id == doc.subject_id)
+                    .order_by(Topic.sort_order.asc(), Topic.name.asc())
+                    .all()
+                )
+                names = [r[0] for r in subj_topics if r[0]]
+            return names[:25]
+        except Exception as e:
+            logger.error("Failed to fetch topics for document '%s': %s", document_id, e)
+            return []
+        finally:
+            db.close()
+
     def get_document_sampled_notes(
         self,
         document_id: str,
-        max_chars: int = 10000,
+        max_chars: int = 24000,
+        topic_name: Optional[str] = None,
     ) -> Tuple[Optional[Dict[str, Any]], str]:
-        """Return document metadata (with subject_name & privacy flag) and evenly sampled note text."""
+        """Return document metadata and evenly sampled (or topic-focused) note text across the PDF."""
         from app.services.podcast_service import sample_representative_chunks
 
         db = SessionLocal()
@@ -3090,12 +3149,34 @@ class DatabaseService:
                 "original_filename": doc.original_filename,
                 "storage_path": doc.storage_path,
             }
-            chunk_rows = (
-                db.query(DocumentChunk.page_number, DocumentChunk.content)
-                .filter(DocumentChunk.document_id == doc.id)
-                .order_by(DocumentChunk.chunk_index)
-                .all()
-            )
+            chunk_rows: List[Tuple[Any, str]] = []
+            if topic_name and topic_name.strip():
+                clean_topic = topic_name.strip().lower()
+                chunk_rows = (
+                    db.query(DocumentChunk.page_number, DocumentChunk.content)
+                    .join(ChunkTopic, ChunkTopic.chunk_id == DocumentChunk.id)
+                    .join(Topic, ChunkTopic.topic_id == Topic.id)
+                    .filter(
+                        DocumentChunk.document_id == doc.id,
+                        func.lower(Topic.name) == clean_topic,
+                    )
+                    .order_by(DocumentChunk.chunk_index)
+                    .all()
+                )
+            if not chunk_rows:
+                all_rows = (
+                    db.query(DocumentChunk.page_number, DocumentChunk.content)
+                    .filter(DocumentChunk.document_id == doc.id)
+                    .order_by(DocumentChunk.chunk_index)
+                    .all()
+                )
+                if topic_name and topic_name.strip():
+                    kw = topic_name.strip().lower()
+                    matched = [r for r in all_rows if r[1] and kw in r[1].lower()]
+                    chunk_rows = matched or all_rows
+                else:
+                    chunk_rows = all_rows
+
             labeled_chunks = [
                 f"[Page {pg}] {content}" if pg else content
                 for pg, content in chunk_rows
@@ -3167,6 +3248,10 @@ class DatabaseService:
         except Exception:
             main_sections = []
         try:
+            study_cards = _json.loads(getattr(ep, "study_cards_json", "[]") or "[]")
+        except Exception:
+            study_cards = []
+        try:
             dialogue = _json.loads(ep.dialogue_json or "[]")
         except Exception:
             dialogue = []
@@ -3185,6 +3270,7 @@ class DatabaseService:
             "key_takeaways": takeaways if isinstance(takeaways, list) else [],
             "keywords": keywords if isinstance(keywords, list) else [],
             "main_sections": main_sections if isinstance(main_sections, list) else [],
+            "study_cards": study_cards if isinstance(study_cards, list) else [],
             "dialogue": dialogue if isinstance(dialogue, list) else [],
             "audio_storage_path": ep.audio_storage_path,
             "audio_duration_seconds": int(ep.audio_duration_seconds or 0),
@@ -3236,6 +3322,7 @@ class DatabaseService:
                     key_takeaways_json=_json.dumps(payload.get("key_takeaways", []), ensure_ascii=False),
                     keywords_json=_json.dumps(payload.get("keywords", []), ensure_ascii=False),
                     main_sections_json=_json.dumps(payload.get("main_sections", []), ensure_ascii=False),
+                    study_cards_json=_json.dumps(payload.get("study_cards", []), ensure_ascii=False),
                     dialogue_json=_json.dumps(payload.get("dialogue", []), ensure_ascii=False),
                     audio_storage_path=payload.get("audio_storage_path"),
                     audio_duration_seconds=int(payload.get("audio_duration_seconds") or 0),
@@ -3250,6 +3337,7 @@ class DatabaseService:
                 ep.key_takeaways_json = _json.dumps(payload.get("key_takeaways", []), ensure_ascii=False)
                 ep.keywords_json = _json.dumps(payload.get("keywords", []), ensure_ascii=False)
                 ep.main_sections_json = _json.dumps(payload.get("main_sections", []), ensure_ascii=False)
+                ep.study_cards_json = _json.dumps(payload.get("study_cards", []), ensure_ascii=False)
                 ep.dialogue_json = _json.dumps(payload.get("dialogue", []), ensure_ascii=False)
                 ep.audio_storage_path = payload.get("audio_storage_path")
                 ep.audio_duration_seconds = int(payload.get("audio_duration_seconds") or 0)
