@@ -41,22 +41,11 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
 
-  const privatePodcasts = useMemo(() => {
-    if (!library) return [];
-    if (Array.isArray(library.my_private_podcasts) && library.my_private_podcasts.length > 0) {
-      return library.my_private_podcasts;
-    }
-    return library.my_private_podcast ? [library.my_private_podcast] : [];
-  }, [library]);
-
   const refreshLibrary = useCallback(async () => {
     try {
       const lib = await apiClient.getPodcastLibrary();
       setLibrary(lib);
-      const hasPrivate =
-        (Array.isArray(lib.my_private_podcasts) && lib.my_private_podcasts.length > 0) ||
-        Boolean(lib.my_private_podcast);
-      if (hasPrivate && lib.admin_podcasts.length === 0) {
+      if (lib.my_private_podcast && lib.admin_podcasts.length === 0) {
         setLibraryTab("private");
       }
       return;
@@ -72,12 +61,11 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
       const mineList = safe.filter(
         (e) => (e.source_type ?? (e.is_private ? "student_private" : "admin")) === "student_private"
       );
-      const mineItem = mineList[0] ?? null;
       setLibrary({
         admin_podcasts: adminList,
-        my_private_podcast: mineItem,
+        my_private_podcast: mineList[0] ?? null,
         my_private_podcasts: mineList,
-        private_podcast_limit: 1,
+        private_podcast_limit: Math.max(1, mineList.length),
         private_podcasts_used: mineList.length,
         can_create_private_podcast: mineList.length === 0,
       });
@@ -357,7 +345,7 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
         onEpisodeLoaded={() => void refreshLibrary()}
       />
 
-      {/* Podcast Library: Official Syllabus Podcasts | My Private PDF Podcast */}
+      {/* Podcast Library: Official Syllabus Podcasts | My Private PDFs */}
       {checked && user && !library ? (
         <div
           className="space-y-3 rounded-[22px] p-4"
@@ -370,7 +358,15 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
           <div className="h-10 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
           <div className="h-16 animate-pulse rounded-2xl" style={{ backgroundColor: "var(--ob-soft)" }} />
         </div>
-      ) : library && (
+      ) : library && (() => {
+        const privatePodcasts =
+          library.my_private_podcasts && library.my_private_podcasts.length > 0
+            ? library.my_private_podcasts
+            : library.my_private_podcast
+              ? [library.my_private_podcast]
+              : [];
+
+        return (
         <div
           className="anim-enter d-3 rounded-[22px] p-4 space-y-3"
           style={{
@@ -392,7 +388,8 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
                 color: library.can_create_private_podcast ? "var(--s8-sage)" : "#D97706",
               }}
             >
-              Personal PDF Podcasts: {library.private_podcasts_used}/
+              {library.is_pro && library.plan_name ? `${library.plan_name} · ` : ""}
+              Private Podcasts: {library.private_podcasts_used}/
               {library.private_podcast_limit} used
             </span>
           </div>
@@ -423,8 +420,7 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
                   : { color: "var(--ob-muted)" }
               }
             >
-              My Private PDFs ({privatePodcasts.length}/
-              {library.private_podcast_limit})
+              My Private PDFs ({privatePodcasts.length}/{library.private_podcast_limit})
             </button>
           </div>
 
@@ -573,7 +569,7 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
             </div>
           ) : (
             <div className="space-y-2">
-              {privatePodcasts.map((ep, idx) => (
+              {privatePodcasts.map((ep) => (
                 <div
                   key={ep.id}
                   className="flex items-center justify-between gap-2 rounded-xl p-3"
@@ -607,7 +603,7 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
                           color: "#D97706",
                         }}
                       >
-                        Private · {idx + 1}/{library.private_podcast_limit}
+                        Private
                       </span>
                     </div>
                     <p className="truncate text-[10px]" style={{ color: "var(--s8-muted)" }}>
@@ -635,19 +631,20 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
                 </div>
               ))}
               {!library.can_create_private_podcast && (
-                <div className="flex items-center justify-between pt-1 text-xs">
-                  <span style={{ color: "var(--s8-muted)" }}>
-                    Slot limit reached ({library.private_podcasts_used}/{library.private_podcast_limit})
+                <div className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-[11px]" style={{ backgroundColor: "var(--ob-soft)" }}>
+                  <span style={{ color: "var(--ob-muted)" }}>
+                    Need more personal podcast slots?
                   </span>
-                  <Link href="/plans" className="font-bold underline" style={{ color: "var(--s8-sage)" }}>
-                    Upgrade Pro →
+                  <Link href="/plans" className="font-extrabold underline">
+                    Upgrade Plan →
                   </Link>
                 </div>
               )}
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 

@@ -37,13 +37,13 @@ export interface UploadQuotaResponse {
   free_upload_used: boolean;
   has_phone: boolean;
   is_admin: boolean;
-  is_pro?: boolean;
-  can_upload?: boolean;
-  plan_name?: string;
-  pdf_limit?: number;
-  pdfs_remaining?: number;
   private_documents_count: number;
   reason?: string | null;
+  is_pro?: boolean;
+  can_upload?: boolean;
+  plan_name?: string | null;
+  pdf_limit?: number | null;
+  pdfs_remaining?: number | null;
 }
 
 export interface SyllabusStorageStats {
@@ -422,44 +422,43 @@ export interface PodcastLibraryResponse {
   my_private_podcast: PodcastEpisodeListItem | null;
   my_private_podcasts?: PodcastEpisodeListItem[];
   is_pro?: boolean;
-  plan_name?: string;
+  plan_name?: string | null;
   private_podcast_limit: number;
   private_podcasts_used: number;
   can_create_private_podcast: boolean;
 }
 
-// 9. Subscriptions & Pro Entitlements
-export interface SubscriptionPlanItem {
+// 9. Subscriptions & Pro Plans
+export interface SubscriptionPlan {
   plan_id: string;
   tier: string;
   name: string;
-  billing_cycle: "monthly" | "quarterly" | "half_yearly" | "yearly" | string;
+  billing_cycle: string;
   duration_days: number;
   amount_inr: number;
-  currency: string;
-  subject_limit: number;
+  subject_limit: number | null;
   pdf_limit: number;
   podcast_limit: number;
-  popular: boolean;
+  popular?: boolean;
   features: string[];
 }
 
-export interface UserEntitlementsResponse {
+export interface MySubscriptionResponse {
   is_pro: boolean;
-  is_admin: boolean;
-  plan_id: string;
-  plan_name: string;
+  is_admin?: boolean;
+  plan_id: string | null;
+  plan_name: string | null;
   billing_cycle?: string | null;
   status: string;
-  subject_limit: number;
+  subject_limit?: number;
   pdf_limit: number;
-  private_documents_count: number;
+  private_documents_count?: number;
   pdfs_remaining: number;
   podcast_limit: number;
-  private_podcasts_used: number;
+  private_podcasts_used?: number;
   podcasts_remaining: number;
   expires_at?: string | null;
-  days_remaining: number;
+  days_remaining?: number | null;
   features: Record<string, boolean>;
 }
 
@@ -482,8 +481,8 @@ export interface SubscriptionVerifyRequest {
 }
 
 export interface AdminGrantSubscriptionRequest {
-  user_id?: string | null;
-  email?: string | null;
+  user_id?: string;
+  email?: string;
   plan_id: string;
-  note?: string | null;
+  note?: string;
 }

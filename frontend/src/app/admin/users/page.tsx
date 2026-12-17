@@ -30,7 +30,7 @@ import { getSession, saveSession } from "@/lib/session";
 import type {
   AdminUserHistoryItem,
   AdminUserListItem,
-  SubscriptionPlanItem,
+  SubscriptionPlan,
 } from "@/types";
 
 /* ----------------------------- helpers ----------------------------- */
@@ -782,159 +782,6 @@ function DeleteUserModal({
   );
 }
 
-/* ------------------------- grant pro plan modal ------------------------- */
-
-function GrantPlanModal({
-  user,
-  onClose,
-  onSuccess,
-}: {
-  user: AdminUserListItem;
-  onClose: () => void;
-  onSuccess: (msg: string) => void;
-}) {
-  const [plans, setPlans] = useState<SubscriptionPlanItem[]>([]);
-  const [planId, setPlanId] = useState("1_subject_monthly");
-  const [note, setNote] = useState("Activated by Admin after UPI payment");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    apiClient
-      .getSubscriptionPlans()
-      .then((res) => {
-        if (Array.isArray(res) && res.length > 0) {
-          setPlans(res);
-          setPlanId(res[0].plan_id);
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  const handleGrant = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      const ent = await apiClient.adminGrantSubscription({
-        user_id: user.id,
-        plan_id: planId,
-        note: note.trim() || "Activated by Admin",
-      });
-      onSuccess(`Activated "${ent.plan_name}" for ${user.name}.`);
-      onClose();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to activate plan.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="grant-plan-title"
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-              <Crown className="h-5 w-5" />
-            </span>
-            <div>
-              <h2 id="grant-plan-title" className="text-lg font-extrabold text-neutral-900">
-                Activate Pro Plan
-              </h2>
-              <p className="text-xs text-neutral-500">
-                {user.name} ({user.email})
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <form onSubmit={(e) => void handleGrant(e)} className="mt-4 space-y-3">
-          <div>
-            <label className="block text-xs font-semibold text-neutral-700">
-              Subscription Plan
-            </label>
-            <select
-              value={planId}
-              onChange={(e) => setPlanId(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-black focus:outline-none"
-            >
-              {plans.length > 0 ? (
-                plans.map((p) => (
-                  <option key={p.plan_id} value={p.plan_id}>
-                    {p.name} — ₹{p.amount_inr} ({p.pdf_limit} PDFs)
-                  </option>
-                ))
-              ) : (
-                <>
-                  <option value="1_subject_monthly">1 Subject — Monthly (₹50)</option>
-                  <option value="2_subjects_quarterly">2 Subjects — Quarterly (₹250)</option>
-                  <option value="pro_unlimited_yearly">Pro Unlimited — Yearly (₹1599)</option>
-                </>
-              )}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-neutral-700">
-              Activation Note (optional)
-            </label>
-            <input
-              type="text"
-              maxLength={200}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-black focus:outline-none"
-            />
-          </div>
-
-          {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
-              {error}
-            </div>
-          )}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={saving}
-              className="rounded-xl border border-neutral-300 px-4 py-2 text-sm font-semibold text-neutral-700 hover:bg-neutral-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-900 px-4 py-2 text-sm font-semibold text-white hover:bg-black disabled:opacity-60"
-            >
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Crown className="h-4 w-4" />}
-              Activate Plan
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 /* --------------------------- history drawer --------------------------- */
 
 function HistoryDrawer({
@@ -1131,6 +978,189 @@ function HistoryDrawer({
   );
 }
 
+/* ------------------------------- grant plan modal ------------------------------- */
+
+function GrantPlanModal({
+  user,
+  onClose,
+  onGranted,
+}: {
+  user: AdminUserListItem;
+  onClose: () => void;
+  onGranted: (message: string) => void;
+}) {
+  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
+  const [loadingPlans, setLoadingPlans] = useState(true);
+  const [planId, setPlanId] = useState("");
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiClient
+      .getSubscriptionPlans()
+      .then((list) => {
+        if (cancelled) return;
+        setPlans(list);
+        if (list[0]) setPlanId(list[0].plan_id);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Could not load plans.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPlans(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!planId) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await apiClient.adminGrantSubscription({
+        user_id: user.id,
+        email: user.email,
+        plan_id: planId,
+        note: note.trim() || undefined,
+      });
+      const chosen = plans.find((p) => p.plan_id === planId);
+      onGranted(
+        `Activated ${res.plan_name || chosen?.name || planId} for ${user.name} (${user.email}).`
+      );
+      onClose();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to grant plan.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Activate plan for ${user.name}`}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-6 shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+              <Crown className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="text-base font-bold text-neutral-900">
+                Activate Subscription Plan
+              </h2>
+              <p className="text-xs text-neutral-500">
+                {user.name} ({user.email})
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <form onSubmit={submit} className="mt-5 space-y-4">
+          <div>
+            <label
+              htmlFor="grant-plan-select"
+              className="block text-xs font-semibold text-neutral-700"
+            >
+              Subscription Plan
+            </label>
+            {loadingPlans ? (
+              <div className="mt-1.5 h-10 animate-pulse rounded-xl bg-neutral-100" />
+            ) : (
+              <select
+                id="grant-plan-select"
+                value={planId}
+                onChange={(e) => setPlanId(e.target.value)}
+                required
+                className="mt-1.5 h-10 w-full rounded-xl border border-neutral-300 bg-white px-3 text-sm font-medium text-neutral-900 focus:border-neutral-900 focus:outline-none"
+              >
+                {plans.map((p) => (
+                  <option key={p.plan_id} value={p.plan_id}>
+                    {p.name} ({p.billing_cycle}) — ₹{p.amount_inr} · {p.pdf_limit} PDFs / {p.podcast_limit} Podcasts
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <div>
+            <label
+              htmlFor="grant-plan-note"
+              className="block text-xs font-semibold text-neutral-700"
+            >
+              Verification Note (optional)
+            </label>
+            <input
+              id="grant-plan-note"
+              type="text"
+              maxLength={200}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="e.g. UPI ref #123456 verified"
+              className="mt-1.5 h-10 w-full rounded-xl border border-neutral-300 bg-white px-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none"
+            />
+          </div>
+
+          {error && (
+            <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+              {error}
+            </p>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-neutral-300 px-4 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving || loadingPlans || !planId}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-black px-4 py-2 text-xs font-semibold text-white hover:bg-neutral-800 disabled:opacity-50"
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Activating...
+                </>
+              ) : (
+                <>
+                  <Crown className="h-3.5 w-3.5" />
+                  Activate Plan
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 /* ------------------------------- page ------------------------------- */
 
 export default function UsersPage() {
@@ -1140,8 +1170,8 @@ export default function UsersPage() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<AdminUserListItem | null>(null);
   const [editTarget, setEditTarget] = useState<AdminUserListItem | null>(null);
+  const [grantPlanTarget, setGrantPlanTarget] = useState<AdminUserListItem | null>(null);
   const [resetTarget, setResetTarget] = useState<AdminUserListItem | null>(null);
-  const [grantTarget, setGrantTarget] = useState<AdminUserListItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminUserListItem | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
 
@@ -1565,6 +1595,16 @@ export default function UsersPage() {
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
+                            onClick={() => setGrantPlanTarget(u)}
+                            title={`Activate plan for ${u.name}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
+                          >
+                            <Crown className="h-3.5 w-3.5" />
+                            Plan
+                          </button>
+
+                          <button
+                            type="button"
                             onClick={() => setEditTarget(u)}
                             title={`Edit ${u.name}`}
                             className="inline-flex items-center gap-1 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 hover:bg-neutral-50"
@@ -1586,16 +1626,6 @@ export default function UsersPage() {
                           >
                             <KeyRound className="h-3.5 w-3.5" />
                             Password
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setGrantTarget(u)}
-                            title={`Activate Pro plan for ${u.name}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
-                          >
-                            <Crown className="h-3.5 w-3.5" />
-                            Pro
                           </button>
 
                           <button
@@ -1768,6 +1798,19 @@ export default function UsersPage() {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
+                        onClick={() => setGrantPlanTarget(u)}
+                        className="tap-btn inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
+                        style={{
+                          backgroundColor: "var(--ob-warn-soft)",
+                          color: "var(--ob-warn)",
+                        }}
+                      >
+                        <Crown className="h-3.5 w-3.5" />
+                        Plan
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => setEditTarget(u)}
                         className="tap-btn inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
                         style={{
@@ -1778,15 +1821,6 @@ export default function UsersPage() {
                       >
                         <Pencil className="h-3.5 w-3.5" />
                         Edit
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setGrantTarget(u)}
-                        className="tap-btn inline-flex items-center gap-1 rounded-xl border border-amber-400/40 bg-amber-500/15 px-2.5 py-1.5 text-xs font-bold text-amber-600 dark:text-amber-300"
-                      >
-                        <Crown className="h-3.5 w-3.5" />
-                        Pro
                       </button>
 
                       {u.id !== myId && (
@@ -1870,18 +1904,18 @@ export default function UsersPage() {
         />
       )}
 
+      {grantPlanTarget && (
+        <GrantPlanModal
+          user={grantPlanTarget}
+          onClose={() => setGrantPlanTarget(null)}
+          onGranted={(text) => setNotice({ type: "ok", text })}
+        />
+      )}
+
       {resetTarget && (
         <ResetPasswordModal
           user={resetTarget}
           onClose={() => setResetTarget(null)}
-          onSuccess={(text) => setNotice({ type: "ok", text })}
-        />
-      )}
-
-      {grantTarget && (
-        <GrantPlanModal
-          user={grantTarget}
-          onClose={() => setGrantTarget(null)}
           onSuccess={(text) => setNotice({ type: "ok", text })}
         />
       )}

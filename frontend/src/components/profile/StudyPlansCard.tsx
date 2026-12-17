@@ -2,102 +2,64 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Crown, Loader2, Sparkles } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Copy,
+  Crown,
+  Loader2,
+  RefreshCw,
+  Sparkles,
+} from "lucide-react";
 import { apiClient } from "@/lib/api";
 import { getSession } from "@/lib/session";
 import type {
+  MySubscriptionResponse,
   SubscriptionCheckoutResponse,
-  SubscriptionPlanItem,
-  UserEntitlementsResponse,
+  SubscriptionPlan,
 } from "@/types";
 
-type BillingCycle = "monthly" | "quarterly" | "half_yearly" | "yearly";
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => {
+      open: () => void;
+      on?: (event: string, cb: (res: any) => void) => void;
+    };
+  }
+}
 
-const CYCLES: { id: BillingCycle; label: string }[] = [
-  { id: "monthly", label: "Monthly" },
-  { id: "quarterly", label: "Quarterly" },
-  { id: "half_yearly", label: "Half Yearly" },
-  { id: "yearly", label: "Yearly" },
-];
-
-const TIER_ORDER = ["1_subject", "2_subjects", "3_subjects", "pro_unlimited"];
-
-const CYCLE_LABEL: Record<string, string> = {
-  monthly: "Monthly",
-  quarterly: "Quarterly",
-  half_yearly: "Half Yearly",
-  yearly: "Yearly",
-};
-
-const FALLBACK_PLANS: SubscriptionPlanItem[] = [
-  {
-    plan_id: "1_subject_quarterly",
-    tier: "1_subject",
-    name: "1 Subject — Quarterly",
-    billing_cycle: "quarterly",
-    duration_days: 90,
-    amount_inr: 140,
-    currency: "INR",
-    subject_limit: 1,
-    pdf_limit: 5,
-    podcast_limit: 5,
-    popular: false,
-    features: [],
-  },
-  {
-    plan_id: "2_subjects_quarterly",
-    tier: "2_subjects",
-    name: "2 Subjects — Quarterly",
-    billing_cycle: "quarterly",
-    duration_days: 90,
-    amount_inr: 250,
-    currency: "INR",
-    subject_limit: 2,
-    pdf_limit: 12,
-    podcast_limit: 12,
-    popular: true,
-    features: [],
-  },
-  {
-    plan_id: "3_subjects_quarterly",
-    tier: "3_subjects",
-    name: "3 Subjects — Quarterly",
-    billing_cycle: "quarterly",
-    duration_days: 90,
-    amount_inr: 340,
-    currency: "INR",
-    subject_limit: 3,
-    pdf_limit: 25,
-    podcast_limit: 25,
-    popular: false,
-    features: [],
-  },
-  {
-    plan_id: "pro_unlimited_yearly",
-    tier: "pro_unlimited",
-    name: "Pro Unlimited — Yearly",
-    billing_cycle: "yearly",
-    duration_days: 365,
-    amount_inr: 1599,
-    currency: "INR",
-    subject_limit: 999,
-    pdf_limit: 100,
-    podcast_limit: 100,
-    popular: true,
-    features: [],
-  },
-];
+function formatCycleLabel(raw: string): string {
+  const clean = raw.trim().toLowerCase().replace(/[_-]+/g, " ");
+  if (clean === "monthly" || clean === "month") return "Monthly";
+  if (clean === "quarterly" || clean === "quarter") return "Quarterly";
+  if (clean === "half yearly" || clean === "semi annual" || clean === "6 months") {
+    return "Half Yearly";
+  }
+  if (clean === "yearly" || clean === "annual") return "Yearly";
+  return raw
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (m) => m.toUpperCase());
+}
 
 function loadRazorpayScript(): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
-  if ((window as unknown as { Razorpay?: unknown }).Razorpay) {
-    return Promise.resolve(true);
-  }
+  if (window.Razorpay) return Promise.resolve(true);
+
   return new Promise((resolve) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
+    if (existing) {
+      existing.addEventListener("load", () => resolve(Boolean(window.Razorpay)));
+      existing.addEventListener("error", () => resolve(false));
+      return;
+    }
+
     const script = document.createElement("script");
     script.src = "https://checkout.razorpay.com/v1/checkout.js";
     script.async = true;
-    script.onload = () => resolve(true);
+    script.onload = () => resolve(Boolean(window.Razorpay));
     script.onerror = () => resolve(false);
     document.body.appendChild(script);
   });
@@ -105,127 +67,183 @@ function loadRazorpayScript(): Promise<boolean> {
 
 export function StudyPlansCard() {
   const router = useRouter();
-  const [plans, setPlans] = useState<SubscriptionPlanItem[]>(FALLBACK_PLANS);
-  const [entitlements, setEntitlements] = useState<UserEntitlementsResponse | null>(null);
-  const [cycle, setCycle] = useState<BillingCycle>("quarterly");
-  const [selectedPlanId, setSelectedPlanId] = useState<string>("2_subjects_quarterly");
-  const [loadingCheckout, setLoadingCheckout] = useState(false);
-  const [pendingOrder, setPendingOrder] = useState<SubscriptionCheckoutResponse | null>(null);
-  const [activatedMsg, setActivatedMsg] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
+  const [mySub, setMySub] = useState<MySubscriptionResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [selectedCycle, setSelectedCycle] = useState<string>("");
+  const [selectedPlanId, setSelectedPlanId] = useState<string>("");
+
+  const [checkingOut, setCheckingOut] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [pendingManual, setPendingManual] = useState<SubscriptionCheckoutResponse | null>(null);
+  const [activatedMessage, setActivatedMessage] = useState<string | null>(null);
+  const [copiedOrderId, setCopiedOrderId] = useState(false);
 
   const loadSubscriptionData = useCallback(async () => {
-    const tasks: Promise<unknown>[] = [
-      apiClient
-        .getSubscriptionPlans()
-        .then((res) => {
-          if (Array.isArray(res) && res.length > 0) {
-            setPlans(res);
-          }
-        })
-        .catch(() => {}),
-    ];
+    setLoading(true);
+    setLoadError(null);
+    const session = getSession();
 
-    if (getSession()?.access_token) {
-      tasks.push(
-        apiClient
-          .getMySubscription()
-          .then((me) => setEntitlements(me))
-          .catch(() => {})
-      );
+    const [plansRes, subRes] = await Promise.allSettled([
+      apiClient.getSubscriptionPlans(),
+      session?.access_token ? apiClient.getMySubscription() : Promise.resolve(null),
+    ]);
+
+    if (plansRes.status === "fulfilled") {
+      const list = Array.isArray(plansRes.value) ? plansRes.value : [];
+      setPlans(list);
+      if (list.length > 0) {
+        const popularOrFirst = list.find((p) => p.popular) ?? list[0];
+        setSelectedCycle((prev) => prev || popularOrFirst.billing_cycle);
+        setSelectedPlanId((prev) => prev || popularOrFirst.plan_id);
+      }
+    } else {
+      setLoadError(plansRes.reason?.message || "Could not load subscription plans.");
     }
 
-    await Promise.allSettled(tasks);
+    if (subRes.status === "fulfilled" && subRes.value) {
+      setMySub(subRes.value);
+    }
+
+    setLoading(false);
   }, []);
 
   useEffect(() => {
     void loadSubscriptionData();
   }, [loadSubscriptionData]);
 
-  const visiblePlans = useMemo(() => {
-    const out: SubscriptionPlanItem[] = [];
-    for (const tier of TIER_ORDER) {
-      const tierPlans = plans.filter((p) => p.tier === tier);
-      if (tierPlans.length === 0) continue;
-      const exact = tierPlans.find((p) => p.billing_cycle === cycle);
-      const fallback =
-        exact ||
-        tierPlans.find((p) => p.billing_cycle === "yearly") ||
-        tierPlans.find((p) => p.billing_cycle === "monthly") ||
-        tierPlans[0];
-      if (fallback) out.push(fallback);
+  const cycles = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const p of plans) {
+      const c = p.billing_cycle?.trim();
+      if (c && !seen.has(c)) {
+        seen.add(c);
+        out.push(c);
+      }
     }
     return out;
-  }, [plans, cycle]);
+  }, [plans]);
 
-  const activePlan =
-    visiblePlans.find((p) => p.plan_id === selectedPlanId) ??
-    visiblePlans[1] ??
-    visiblePlans[0];
+  const cyclePlans = useMemo(() => {
+    if (!selectedCycle || cycles.length <= 1) return plans;
+    const filtered = plans.filter((p) => p.billing_cycle === selectedCycle);
+    return filtered.length > 0 ? filtered : plans;
+  }, [plans, selectedCycle, cycles.length]);
+
+  const activePlan = useMemo(
+    () => cyclePlans.find((p) => p.plan_id === selectedPlanId) ?? cyclePlans[0] ?? null,
+    [cyclePlans, selectedPlanId]
+  );
+
+  const handleCycleSelect = (cycle: string) => {
+    setSelectedCycle(cycle);
+    setCheckoutError(null);
+    setPendingManual(null);
+    setActivatedMessage(null);
+    const nextGroup = plans.filter((p) => p.billing_cycle === cycle);
+    if (nextGroup.length > 0) {
+      const currentTier = activePlan?.tier;
+      const sameTier = nextGroup.find((p) => p.tier === currentTier);
+      setSelectedPlanId((sameTier ?? nextGroup.find((p) => p.popular) ?? nextGroup[0]).plan_id);
+    }
+  };
 
   const handleCheckout = async () => {
     if (!activePlan) return;
-    setErrorMsg(null);
-    setActivatedMsg(null);
-    setPendingOrder(null);
-
     const session = getSession();
     if (!session?.access_token) {
       router.push("/login?redirect=/plans");
       return;
     }
 
-    setLoadingCheckout(true);
+    setCheckingOut(true);
+    setCheckoutError(null);
+    setPendingManual(null);
+    setActivatedMessage(null);
+
     try {
-      const order = await apiClient.createSubscriptionCheckout(activePlan.plan_id);
-      if (order.checkout_mode === "razorpay" && order.razorpay_key_id) {
+      const checkout = await apiClient.checkoutSubscription(activePlan.plan_id);
+
+      if (checkout.checkout_mode === "razorpay" && checkout.razorpay_key_id) {
         const loaded = await loadRazorpayScript();
-        const Rzp = (window as unknown as { Razorpay?: new (opts: Record<string, unknown>) => { open: () => void } }).Razorpay;
-        if (!loaded || !Rzp) {
-          setPendingOrder(order);
-          setErrorMsg("Could not load Razorpay checkout script. Use the Order ID below for UPI activation.");
+        if (!loaded || !window.Razorpay) {
+          setPendingManual(checkout);
+          setCheckingOut(false);
           return;
         }
-        const rzp = new Rzp({
-          key: order.razorpay_key_id,
-          amount: order.amount_paise,
-          currency: order.currency || "INR",
+
+        const rzp = new window.Razorpay({
+          key: checkout.razorpay_key_id,
+          amount: checkout.amount_paise,
+          currency: checkout.currency || "INR",
           name: "KP Nexora",
-          description: order.plan_name,
-          order_id: order.order_id,
+          description: checkout.plan_name,
+          order_id: checkout.order_id,
           prefill: {
-            name: session.user?.name,
-            email: session.user?.email,
+            name: session.user?.name || "",
+            email: session.user?.email || "",
+            contact: session.user?.phone || "",
+          },
+          theme: {
+            color: "#181614",
           },
           handler: async (resp: {
             razorpay_payment_id: string;
+            razorpay_order_id?: string;
             razorpay_signature: string;
           }) => {
+            setVerifying(true);
             try {
               const updated = await apiClient.verifySubscriptionPayment({
-                order_id: order.order_id,
+                order_id: resp.razorpay_order_id || checkout.order_id,
                 payment_id: resp.razorpay_payment_id,
                 signature: resp.razorpay_signature,
               });
-              setEntitlements(updated);
-              setActivatedMsg(`${updated.plan_name} is now active! All Pro PDF & Podcast features unlocked.`);
-            } catch (verifyErr: unknown) {
-              setErrorMsg(
-                verifyErr instanceof Error
-                  ? verifyErr.message
-                  : "Payment received, but verification failed. Contact support."
+              setMySub(updated);
+              setActivatedMessage(
+                `${checkout.plan_name} is now active! Enjoy multi-PDF uploads & AI Podcasts.`
               );
+            } catch (err: any) {
+              setCheckoutError(
+                err?.message ||
+                  "Payment completed, but verification failed. Contact support with Order ID " +
+                    checkout.order_id
+              );
+            } finally {
+              setVerifying(false);
             }
+          },
+          modal: {
+            ondismiss: () => {
+              setCheckingOut(false);
+            },
           },
         });
         rzp.open();
-      } else {
-        setPendingOrder(order);
+        setCheckingOut(false);
+        return;
       }
-    } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to start checkout.");
+
+      // manual_upi_or_admin fallback mode
+      setPendingManual(checkout);
+    } catch (err: any) {
+      setCheckoutError(err?.message || "Could not start subscription checkout.");
     } finally {
-      setLoadingCheckout(false);
+      setCheckingOut(false);
+    }
+  };
+
+  const copyOrderId = async (orderId: string) => {
+    try {
+      await navigator.clipboard.writeText(orderId);
+      setCopiedOrderId(true);
+      window.setTimeout(() => setCopiedOrderId(false), 2000);
+    } catch {
+      /* ignore */
     }
   };
 
@@ -239,200 +257,291 @@ export function StudyPlansCard() {
             color: "var(--ob-warn)",
           }}
         >
-          Unlock All Pro Features
+          {mySub?.is_pro ? "Active Study Subscription" : "Unlock All Pro Features"}
         </span>
         <h2 className="text-xl font-bold">Choose your Study Subscription Plan</h2>
         <p className="text-xs leading-relaxed" style={{ color: "var(--ob-muted)" }}>
-          Upload additional private PDFs, generate multi-PDF AI Podcasts, custom focus prompts &amp; 2× rate limits.
+          Upload multiple private PDFs, unlock multi-PDF AI Podcasts &amp; custom focus prompts.
         </p>
       </div>
 
-      {entitlements?.is_pro && (
+      {/* Active Subscription Banner */}
+      {mySub?.is_pro && (
         <div
-          className="flex items-start gap-2.5 rounded-2xl p-3.5 text-xs"
+          className="space-y-2.5 rounded-[22px] p-4"
           style={{
             backgroundColor: "var(--ob-ok-soft)",
-            border: "1px solid var(--ob-border)",
+            border: "1px solid var(--ob-ok)",
           }}
         >
-          <Crown className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--ob-ok)" }} />
-          <div>
-            <p className="font-bold" style={{ color: "var(--ob-text)" }}>
-              Active Plan: {entitlements.plan_name}
-            </p>
-            <p className="mt-0.5" style={{ color: "var(--ob-muted)" }}>
-              {entitlements.pdfs_remaining} PDF uploads left · {entitlements.podcasts_remaining} podcasts left ·{" "}
-              {entitlements.days_remaining} days remaining
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold" style={{ color: "var(--ob-ok)" }}>
+              <Crown className="h-4 w-4" />
+              {mySub.plan_name || "KP Nexora Pro"} ({mySub.status})
+            </span>
+            {typeof mySub.days_remaining === "number" && (
+              <span
+                className="rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums"
+                style={{ backgroundColor: "var(--ob-card)", color: "var(--ob-text)" }}
+              >
+                {mySub.days_remaining}d left
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="rounded-xl px-3 py-2" style={{ backgroundColor: "var(--ob-card)" }}>
+              <span className="block text-[10px]" style={{ color: "var(--ob-muted)" }}>
+                Private PDFs left
+              </span>
+              <span className="font-bold tabular-nums">
+                {mySub.pdfs_remaining} / {mySub.pdf_limit}
+              </span>
+            </div>
+            <div className="rounded-xl px-3 py-2" style={{ backgroundColor: "var(--ob-card)" }}>
+              <span className="block text-[10px]" style={{ color: "var(--ob-muted)" }}>
+                Private Podcasts left
+              </span>
+              <span className="font-bold tabular-nums">
+                {mySub.podcasts_remaining} / {mySub.podcast_limit}
+              </span>
+            </div>
           </div>
         </div>
       )}
 
-      {/* 4-Cycle Rounded Switch */}
-      <div
-        className="grid grid-cols-4 rounded-full p-1 text-[11px] font-bold"
-        style={{ backgroundColor: "var(--ob-soft)" }}
-      >
-        {CYCLES.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            onClick={() => {
-              setCycle(c.id);
-              setPendingOrder(null);
-              setErrorMsg(null);
-            }}
-            className="tap-btn min-h-[34px] truncate rounded-full px-1 transition-colors"
-            style={
-              cycle === c.id
-                ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
-                : { color: "var(--ob-muted)" }
-            }
-          >
-            {c.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Plan Cards */}
-      <div className="space-y-2.5">
-        {visiblePlans.map((plan) => {
-          const on = activePlan?.plan_id === plan.plan_id;
-          const title = plan.name.split("—")[0].trim();
-          const subjLabel = plan.subject_limit >= 999 ? "All Subjects" : `${plan.subject_limit} Subject${plan.subject_limit > 1 ? "s" : ""}`;
-          return (
-            <button
-              key={plan.plan_id}
-              type="button"
-              onClick={() => {
-                setSelectedPlanId(plan.plan_id);
-                setPendingOrder(null);
-                setErrorMsg(null);
-              }}
-              className="tap-btn w-full space-y-1.5 rounded-[22px] p-4 text-left"
-              style={{
-                backgroundColor: "var(--ob-card)",
-                border: on
-                  ? "1.5px solid var(--ob-border-hi)"
-                  : "1px solid var(--ob-border)",
-              }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold">{title}</span>
-                  {plan.popular && (
-                    <span
-                      className="rounded-full px-2 py-0.5 text-[10px] font-bold"
-                      style={{
-                        backgroundColor: "var(--ob-ok-soft)",
-                        color: "var(--ob-ok)",
-                      }}
-                    >
-                      Popular
-                    </span>
-                  )}
-                </div>
-                {on && (
-                  <span
-                    className="rounded-full px-2 py-0.5 text-[10px] font-extrabold"
-                    style={{
-                      backgroundColor: "var(--ob-pill)",
-                      color: "var(--ob-pill-fg)",
-                    }}
-                  >
-                    Selected
-                  </span>
-                )}
-              </div>
-              <div className="text-xl font-black tabular-nums">
-                ₹{plan.amount_inr}{" "}
-                <span className="text-xs font-normal" style={{ color: "var(--ob-muted)" }}>
-                  /{CYCLE_LABEL[plan.billing_cycle] || plan.billing_cycle}
-                </span>
-              </div>
-              <div className="text-xs" style={{ color: "var(--ob-muted)" }}>
-                {subjLabel} · {plan.pdf_limit} PDFs · {plan.podcast_limit} AI Podcasts
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      <button
-        type="button"
-        disabled={loadingCheckout || !activePlan}
-        onClick={() => void handleCheckout()}
-        className="tap-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full text-xs font-extrabold disabled:opacity-60"
-        style={{
-          backgroundColor: "var(--ob-pill)",
-          color: "var(--ob-pill-fg)",
-        }}
-      >
-        {loadingCheckout ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Starting checkout...
-          </>
-        ) : (
-          "Proceed to Pay & Activate Pro →"
-        )}
-      </button>
-
-      {activatedMsg && (
+      {activatedMessage && (
         <div
-          className="flex items-start gap-2 rounded-2xl p-3 text-xs font-medium"
+          role="status"
+          className="flex items-center gap-2 rounded-2xl p-3 text-xs font-semibold"
           style={{
             backgroundColor: "var(--ob-ok-soft)",
-            border: "1px solid var(--ob-border)",
             color: "var(--ob-ok)",
+            border: "1px solid var(--ob-ok)",
           }}
         >
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{activatedMsg}</span>
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{activatedMessage}</span>
         </div>
       )}
 
-      {errorMsg && (
-        <div
-          className="rounded-2xl p-3 text-xs font-medium"
-          style={{
-            backgroundColor: "var(--ob-danger-soft)",
-            border: "1px solid var(--ob-border)",
-            color: "var(--ob-danger)",
-          }}
-        >
-          {errorMsg}
+      {loading ? (
+        <div className="space-y-3">
+          <div className="h-10 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="h-28 animate-pulse rounded-[22px]"
+              style={{ backgroundColor: "var(--ob-soft)" }}
+            />
+          ))}
         </div>
-      )}
-
-      {pendingOrder && (
+      ) : loadError ? (
         <div
-          className="flex items-start gap-2 rounded-2xl p-3 text-xs"
+          className="space-y-3 rounded-[22px] p-5 text-center"
           style={{
-            backgroundColor: "var(--ob-soft)",
+            backgroundColor: "var(--ob-card)",
             border: "1px solid var(--ob-border)",
-            color: "var(--ob-muted)",
           }}
         >
-          <Sparkles className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--ob-ok)" }} />
-          <span>
-            Order created for <b>{pendingOrder.plan_name}</b> (<b>₹{pendingOrder.amount_inr}</b>, Ref:{" "}
-            <code className="font-mono font-semibold" style={{ color: "var(--ob-text)" }}>
-              {pendingOrder.order_id}
-            </code>
-            ). Pay via UPI and email{" "}
-            <a
-              href={`mailto:support@kpnexora.com?subject=${encodeURIComponent(
-                `Pro Activation: ${pendingOrder.plan_name} (${pendingOrder.order_id})`
-              )}`}
-              className="font-bold underline"
-              style={{ color: "var(--ob-text)" }}
+          <AlertCircle className="mx-auto h-6 w-6 text-rose-500" />
+          <p className="text-xs font-semibold">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => void loadSubscriptionData()}
+            className="tap-btn inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold"
+            style={{
+              backgroundColor: "var(--ob-pill)",
+              color: "var(--ob-pill-fg)",
+            }}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Retry
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Dynamic Billing Cycle Switch */}
+          {cycles.length > 1 && (
+            <div
+              className="grid gap-1 rounded-full p-1 text-[11px] font-bold"
+              style={{
+                backgroundColor: "var(--ob-soft)",
+                gridTemplateColumns: `repeat(${Math.min(4, cycles.length)}, minmax(0, 1fr))`,
+              }}
             >
-              support@kpnexora.com
-            </a>{" "}
-            with this reference for instant Admin activation.
-          </span>
-        </div>
+              {cycles.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => handleCycleSelect(c)}
+                  className="tap-btn min-h-[34px] truncate rounded-full px-1.5 transition-colors"
+                  style={
+                    selectedCycle === c
+                      ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                      : { color: "var(--ob-muted)" }
+                  }
+                >
+                  {formatCycleLabel(c)}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Live Plan Cards */}
+          <div className="space-y-2.5">
+            {cyclePlans.map((plan) => {
+              const on = activePlan?.plan_id === plan.plan_id;
+              return (
+                <button
+                  key={plan.plan_id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedPlanId(plan.plan_id);
+                    setCheckoutError(null);
+                    setPendingManual(null);
+                  }}
+                  className="tap-btn w-full space-y-2 rounded-[22px] p-4 text-left"
+                  style={{
+                    backgroundColor: "var(--ob-card)",
+                    border: on
+                      ? "1.5px solid var(--ob-border-hi)"
+                      : "1px solid var(--ob-border)",
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold">{plan.name}</span>
+                      {plan.popular && (
+                        <span
+                          className="rounded-full px-2 py-0.5 text-[10px] font-extrabold"
+                          style={{
+                            backgroundColor: "var(--ob-warn-soft)",
+                            color: "var(--ob-warn)",
+                          }}
+                        >
+                          Popular
+                        </span>
+                      )}
+                    </div>
+                    {on && (
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[10px] font-extrabold"
+                        style={{
+                          backgroundColor: "var(--ob-pill)",
+                          color: "var(--ob-pill-fg)",
+                        }}
+                      >
+                        Selected
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="text-xl font-black tabular-nums">
+                    ₹{plan.amount_inr}{" "}
+                    <span className="text-xs font-normal" style={{ color: "var(--ob-muted)" }}>
+                      / {formatCycleLabel(plan.billing_cycle)} ({plan.duration_days}d)
+                    </span>
+                  </div>
+
+                  <div className="text-xs font-semibold" style={{ color: "var(--ob-ok)" }}>
+                    {plan.pdf_limit} PDFs · {plan.podcast_limit} Podcasts
+                    {plan.subject_limit !== null && plan.subject_limit < 100
+                      ? ` · ${plan.subject_limit} Subject${plan.subject_limit === 1 ? "" : "s"}`
+                      : " · Unlimited Subjects"}
+                  </div>
+
+                  {Array.isArray(plan.features) && plan.features.length > 0 && (
+                    <ul className="space-y-1 pt-0.5">
+                      {plan.features.slice(0, 4).map((feat, idx) => (
+                        <li
+                          key={idx}
+                          className="flex items-start gap-1.5 text-[11px]"
+                          style={{ color: "var(--ob-muted)" }}
+                        >
+                          <Check className="mt-0.5 h-3 w-3 shrink-0" style={{ color: "var(--ob-ok)" }} />
+                          <span>{feat}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            disabled={!activePlan || checkingOut || verifying}
+            onClick={() => void handleCheckout()}
+            className="tap-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full text-xs font-extrabold disabled:opacity-60"
+            style={{
+              backgroundColor: "var(--ob-pill)",
+              color: "var(--ob-pill-fg)",
+            }}
+          >
+            {checkingOut || verifying ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                {verifying ? "Verifying payment..." : "Starting checkout..."}
+              </>
+            ) : activePlan ? (
+              `Proceed to Pay ₹${activePlan.amount_inr} →`
+            ) : (
+              "Select a plan"
+            )}
+          </button>
+
+          {checkoutError && (
+            <div
+              role="alert"
+              className="rounded-2xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
+            >
+              {checkoutError}
+            </div>
+          )}
+
+          {pendingManual && (
+            <div
+              className="space-y-2.5 rounded-[22px] p-4 text-xs"
+              style={{
+                backgroundColor: "var(--ob-soft)",
+                border: "1px solid var(--ob-border-hi)",
+              }}
+            >
+              <div className="flex items-center gap-2 font-bold">
+                <Sparkles className="h-4 w-4 shrink-0" style={{ color: "var(--ob-warn)" }} />
+                <span>Pending UPI / Admin Activation</span>
+              </div>
+              <p style={{ color: "var(--ob-muted)" }}>
+                Order created for <b style={{ color: "var(--ob-text)" }}>{pendingManual.plan_name}</b> (
+                <b style={{ color: "var(--ob-text)" }}>₹{pendingManual.amount_inr}</b>). Pay via UPI and share this Order ID with an Admin to activate instantly:
+              </p>
+              <div
+                className="flex items-center justify-between gap-2 rounded-xl px-3 py-2"
+                style={{
+                  backgroundColor: "var(--ob-card)",
+                  border: "1px solid var(--ob-border)",
+                }}
+              >
+                <span className="truncate font-mono text-[11px] font-bold">
+                  {pendingManual.order_id}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void copyOrderId(pendingManual.order_id)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold"
+                  style={{
+                    backgroundColor: "var(--ob-pill)",
+                    color: "var(--ob-pill-fg)",
+                  }}
+                >
+                  {copiedOrderId ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                  {copiedOrderId ? "Copied" : "Copy ID"}
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </section>
   );
