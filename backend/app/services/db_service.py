@@ -906,6 +906,11 @@ class DatabaseService:
                 if preparation_mode in allowed_modes
                 else ("full_syllabus" if is_full else "topic_wise")
             )
+            started_at = datetime.now(timezone.utc)
+            from app.config import settings
+            expires_at = self._normalize_utc(getattr(internal_session, "expires_at", None)) or (
+                started_at + timedelta(seconds=max(60, int(settings.QUIZ_SESSION_TTL_SECONDS)))
+            )
             quiz_session = QuizSession(
                 id=internal_session.quiz_session_id,
                 user_id=user.id,
@@ -916,7 +921,8 @@ class DatabaseService:
                 total_questions=len(internal_session.questions),
                 timer_minutes=15,
                 status="in_progress",
-                started_at=datetime.now(timezone.utc)
+                started_at=started_at,
+                expires_at=expires_at,
             )
             db.add(quiz_session)
             db.flush()
@@ -1021,18 +1027,27 @@ class DatabaseService:
         finally:
             db.close()
 
-    def get_quiz_session_status(self, quiz_session_id: str) -> Optional[Dict[str, Optional[str]]]:
-        """Lightweight ownership and submission-state check for a quiz session."""
+    def get_quiz_session_status(self, quiz_session_id: str) -> Optional[Dict[str, Any]]:
+        """Lightweight ownership, expiration, and submission-state check for a quiz session."""
         db = SessionLocal()
         try:
             row = (
-                db.query(QuizSession.user_id, QuizSession.status)
+                db.query(QuizSession.user_id, QuizSession.status, QuizSession.expires_at)
                 .filter_by(id=quiz_session_id)
                 .first()
             )
             if not row:
                 return None
-            return {"user_id": row[0], "status": row[1]}
+            exp = self._normalize_utc(row[2])
+            is_expired = row[1] == "expired" or (
+                exp is not None and datetime.now(timezone.utc) >= exp
+            )
+            return {
+                "user_id": row[0],
+                "status": row[1],
+                "expires_at": exp,
+                "is_expired": is_expired,
+            }
         except Exception as e:
             logger.warning(f"Failed to check status for session '{quiz_session_id}': {e}")
             return None
@@ -1049,8 +1064,9 @@ class DatabaseService:
         **kwargs
     ) -> bool:
         """
-        Updates session status to 'submitted', records score and student answers in PostgreSQL.
-        Guards against duplicate submissions so scores and QuizAnswer rows cannot be overwritten.
+        Atomically updates an in-progress, unexpired session to 'submitted',
+        recording score and student answers in PostgreSQL.
+        Guards against duplicate submissions, race conditions, and expired sessions.
         """
         db = SessionLocal()
         try:
@@ -1063,15 +1079,38 @@ class DatabaseService:
                 logger.warning(f"Session '{quiz_session_id}' already submitted; duplicate write blocked.")
                 return False
 
-            if user_id:
-                user_record = db.query(User).filter_by(id=user_id).first()
-                if user_record:
-                    session.user_id = user_record.id
-
             now = datetime.now(timezone.utc)
-            session.status = "submitted"
-            session.score_percentage = score_percentage
-            session.submitted_at = now
+            exp = self._normalize_utc(session.expires_at)
+            if session.status == "expired" or (exp is not None and now >= exp):
+                if session.status == "in_progress":
+                    session.status = "expired"
+                    db.commit()
+                logger.warning(f"Session '{quiz_session_id}' expired before submission.")
+                return False
+
+            if user_id and session.user_id and str(session.user_id) != str(user_id):
+                logger.warning(f"Blocked submission ownership mismatch on session '{quiz_session_id}'.")
+                return False
+
+            updated = (
+                db.query(QuizSession)
+                .filter(
+                    QuizSession.id == quiz_session_id,
+                    QuizSession.status == "in_progress",
+                )
+                .update(
+                    {
+                        QuizSession.status: "submitted",
+                        QuizSession.score_percentage: score_percentage,
+                        QuizSession.submitted_at: now,
+                    },
+                    synchronize_session=False,
+                )
+            )
+            if updated != 1:
+                db.rollback()
+                logger.warning(f"Concurrent duplicate submission blocked for session '{quiz_session_id}'.")
+                return False
 
             # Get question snapshot mappings
             session_questions = db.query(QuizSessionQuestion).filter_by(session_id=quiz_session_id).order_by(QuizSessionQuestion.question_order).all()
@@ -1127,6 +1166,11 @@ class DatabaseService:
                 return None
 
             session_record, subject_name, topic_name = qs
+            exp = self._normalize_utc(session_record.expires_at)
+            if session_record.status == "expired" or (
+                session_record.status == "in_progress" and exp is not None and datetime.now(timezone.utc) >= exp
+            ):
+                return None
 
             # Fetch question snapshots ordered by question_order (preserving per-question topic name)
             session_questions = (
@@ -1160,6 +1204,8 @@ class DatabaseService:
                 topic=topic_name or ("Full Syllabus" if is_full else "General Assessment"),
                 difficulty=(session_record.difficulty or "Medium").capitalize(),
                 is_full_syllabus=is_full,
+                owner_user_id=str(session_record.user_id) if session_record.user_id else None,
+                expires_at=exp,
                 questions=questions_dict,
             )
         except Exception as e:
@@ -1651,7 +1697,7 @@ class DatabaseService:
                 "name": u.full_name or "Anonymous",
                 "full_name": u.full_name or "Anonymous",
                 "email": u.email,
-                "role": "admin" if u.role == "admin" else "user",
+                "role": u.role,
                 "is_active": bool(u.is_active),
                 "avatar_url": getattr(u, "avatar_url", None),
                 "phone": getattr(u, "phone", None),
@@ -1682,8 +1728,11 @@ class DatabaseService:
 
             self._guard_admin_privilege_loss(db, target, current_admin_id, new_role, bool(target.is_active))
 
+            now = datetime.now(timezone.utc)
+            if target.role != new_role:
+                target.tokens_valid_after = now
             target.role = new_role
-            target.updated_at = datetime.now(timezone.utc)
+            target.updated_at = now
             db.commit()
             db.refresh(target)
             return target
@@ -1761,7 +1810,10 @@ class DatabaseService:
                         changed_fields.append(attr)
 
             if changed_fields:
-                target.updated_at = datetime.now(timezone.utc)
+                now = datetime.now(timezone.utc)
+                if "role" in changed_fields or ("is_active" in changed_fields and not new_is_active):
+                    target.tokens_valid_after = now
+                target.updated_at = now
                 db.commit()
                 db.refresh(target)
 
@@ -3443,6 +3495,7 @@ class DatabaseService:
                 "user_id": str(sub.user_id),
                 "plan_id": sub.plan_id,
                 "status": sub.status,
+                "amount_inr": int(sub.amount_inr or 0),
             }
         finally:
             db.close()
@@ -3509,6 +3562,8 @@ class DatabaseService:
             # Idempotent guard: never double-credit if both /verify and /webhook fire for one order
             if sub.status == "active":
                 return {"id": str(sub.id), "user_id": str(sub.user_id), "plan_id": sub.plan_id}
+            if sub.status != "pending":
+                return None
 
             now = datetime.now(timezone.utc)
             carried_pdfs, carried_podcasts, latest_expiry = self._stack_and_supersede_active_subscriptions(
@@ -3519,15 +3574,31 @@ class DatabaseService:
             )
 
             base_start = max(now, latest_expiry) if latest_expiry else now
-            sub.pdf_limit = carried_pdfs + max(1, int(sub.pdf_limit or 0))
-            sub.podcast_limit = carried_podcasts + max(1, int(sub.podcast_limit or 0))
-            sub.status = "active"
-            sub.provider_payment_id = payment_id
-            sub.starts_at = now
-            sub.expires_at = base_start + timedelta(days=max(1, int(duration_days)))
-            sub.updated_at = now
+            new_pdf_limit = carried_pdfs + max(1, int(sub.pdf_limit or 0))
+            new_podcast_limit = carried_podcasts + max(1, int(sub.podcast_limit or 0))
+            claimed = (
+                db.query(UserSubscription)
+                .filter(UserSubscription.id == sub.id, UserSubscription.status == "pending")
+                .update(
+                    {
+                        UserSubscription.pdf_limit: new_pdf_limit,
+                        UserSubscription.podcast_limit: new_podcast_limit,
+                        UserSubscription.status: "active",
+                        UserSubscription.provider_payment_id: payment_id,
+                        UserSubscription.starts_at: now,
+                        UserSubscription.expires_at: base_start + timedelta(days=max(1, int(duration_days))),
+                        UserSubscription.updated_at: now,
+                    },
+                    synchronize_session=False,
+                )
+            )
+            if claimed != 1:
+                db.rollback()
+                existing = db.query(UserSubscription).filter(UserSubscription.id == sub.id).first()
+                if existing and existing.status == "active":
+                    return {"id": str(existing.id), "user_id": str(existing.user_id), "plan_id": existing.plan_id}
+                return None
             db.commit()
-            db.refresh(sub)
             return {"id": str(sub.id), "user_id": str(sub.user_id), "plan_id": sub.plan_id}
         except Exception as e:
             db.rollback()

@@ -181,10 +181,26 @@ def test_get_me_unauthorized_expired_token(client):
 
 
 def test_logout(client):
-    """Test /api/v1/auth/logout endpoint returns success."""
-    res = client.post("/api/v1/auth/logout")
+    """Test /api/v1/auth/logout requires auth and revokes the active JWT."""
+    anon_res = client.post("/api/v1/auth/logout")
+    assert anon_res.status_code == 401
+
+    email = f"logout_{uuid.uuid4().hex[:6]}@example.com"
+    signup_res = client.post(
+        "/api/v1/auth/signup",
+        json={"full_name": "Logout User", "email": email, "password": "StrongLogoutPass2026!"},
+    )
+    assert signup_res.status_code == 201
+    token = signup_res.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    res = client.post("/api/v1/auth/logout", headers=headers)
     assert res.status_code == 200
     assert res.json()["status"] == "success"
+
+    # Revoked token must now be rejected on /auth/me
+    me_res = client.get("/api/v1/auth/me", headers=headers)
+    assert me_res.status_code == 401
 
 
 def test_google_login_new_user(client):

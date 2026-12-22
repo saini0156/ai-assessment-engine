@@ -44,7 +44,9 @@ from app.services.auth_service import (
     request_email_change,
     confirm_email_change,
     get_current_admin,
-    get_current_user_manager
+    get_current_user_manager,
+    get_trusted_client_ip,
+    invalidate_user_tokens,
 )
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -133,16 +135,23 @@ def _user_to_response(user: User) -> UserResponse:
     "/signup",
     response_model=AuthTokenResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Register a new student or admin account"
+    summary="Register a new student account"
 )
 def signup(
     payload: UserRegisterRequest,
+    request: Request,
     db: Session = Depends(get_db)
 ):
     """
-    Register a new user account with secure password hashing.
+    Register a new student account with secure Argon2id password hashing.
     Returns a signed JWT access token and user profile for immediate login.
     """
+    client_ip = get_trusted_client_ip(request)
+    auth_rate_limiter.check(
+        f"signup:{client_ip}",
+        settings.AUTH_SIGNUP_RATE_LIMIT_PER_MIN,
+        "Too many signup attempts. Please wait a minute and try again.",
+    )
     existing_user = get_user_by_email(db, payload.email)
     if existing_user:
         raise HTTPException(
@@ -180,7 +189,7 @@ def login(
     Authenticate user with email and password.
     Returns a signed JWT token and user profile.
     """
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = get_trusted_client_ip(request)
     auth_rate_limiter.check(
         f"{client_ip}:{payload.email.strip().lower()}",
         settings.AUTH_LOGIN_RATE_LIMIT_PER_MIN,
@@ -215,6 +224,7 @@ def login(
 )
 def google_login(
     payload: GoogleLoginRequest,
+    request: Request,
     db: Session = Depends(get_db)
 ):
     """
@@ -224,6 +234,12 @@ def google_login(
     - If user does not exist, registers a new student account automatically.
     - Returns standard JWT access_token and user profile with role.
     """
+    client_ip = get_trusted_client_ip(request)
+    auth_rate_limiter.check(
+        f"google:{client_ip}",
+        settings.AUTH_LOGIN_RATE_LIMIT_PER_MIN,
+        "Too many Google sign-in attempts. Please wait a minute and try again.",
+    )
     google_info = verify_google_id_token(payload.credential)
     user = get_or_create_google_user(db, google_info)
 
@@ -400,7 +416,7 @@ def delete_my_account(
 
     auth_header = request.headers.get("Authorization")
     if auth_header and auth_header.startswith("Bearer "):
-        revoke_token(auth_header[7:])
+        revoke_token(auth_header[7:], db=db)
 
     try:
         db.add(AuditLog(
@@ -409,7 +425,7 @@ def delete_my_account(
             target_id=deleted_user_id,
             old_value=json.dumps({"role": deleted_info.get("role")}),
             new_value="self_deleted",
-            ip_address=request.client.host if request.client else None,
+            ip_address=get_trusted_client_ip(request),
             user_agent=request.headers.get("user-agent"),
         ))
         db.commit()
@@ -430,17 +446,18 @@ def delete_my_account(
 )
 async def logout(
     request: Request,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     """
-    Sign out user - revokes the current JWT token server-side.
+    Sign out user - revokes the current JWT token server-side across all instances.
     Instructs frontend client to clear token from localStorage or cookies.
     """
     # Extract token from Authorization header
     auth_header = request.headers.get("Authorization")
     if auth_header and auth_header.startswith("Bearer "):
         token = auth_header[7:]  # Remove "Bearer "
-        revoke_token(token)
+        revoke_token(token, db=db)
     
     return AuthLogoutResponse(
         status="success",
@@ -466,7 +483,7 @@ def forgot_password(
     Request a password reset link for the given email.
     Always returns success to prevent email enumeration attacks.
     """
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = get_trusted_client_ip(request)
     forgot_password_rate_limiter.check(
         client_ip,
         settings.FORGOT_PASSWORD_RATE_LIMIT_PER_MIN,
@@ -488,11 +505,17 @@ def forgot_password(
 )
 def reset_password(
     payload: ResetPasswordRequest,
+    request: Request,
     db: Session = Depends(get_db)
 ):
     """
     Reset user password using a valid reset token from email.
     """
+    forgot_password_rate_limiter.check(
+        f"reset:{get_trusted_client_ip(request)}",
+        settings.FORGOT_PASSWORD_RATE_LIMIT_PER_MIN,
+        "Too many password reset attempts. Please wait a minute and try again.",
+    )
     if payload.password != payload.confirm_password:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

@@ -115,7 +115,7 @@ def test_tutor_explain_routes_indic_and_hinglish_to_gemini_first(client, db):
 
 def test_tutor_translate_structured_fields_and_math_preservation(client, db):
     headers = _make_student_headers(db)
-    with patch.object(
+    with patch.object(llm_service, "gemini_keys", ["dummy-gemini-key"]), patch.object(
         llm_service,
         "_call_gemini",
         return_value={
@@ -149,7 +149,7 @@ def test_tutor_translate_structured_fields_and_math_preservation(client, db):
 
 def test_tutor_translate_single_text_and_custom_language(client, db):
     headers = _make_student_headers(db)
-    with patch.object(
+    with patch.object(llm_service, "gemini_keys", ["dummy-gemini-key"]), patch.object(
         llm_service,
         "_call_gemini",
         return_value={"text": "यो एक सरल उदाहरण हो।"},
@@ -236,7 +236,9 @@ def test_tutor_translate_validation_blocks_auto_empty_and_injection(client, db):
 def test_tutor_translate_nested_dict_list_case_and_offline_fallback(client, db):
     headers = _make_student_headers(db)
     # Provider wraps output inside {"translation": {...}}
-    with patch.object(
+    with patch.object(llm_service.groq_pool, "keys", ["dummy-groq-key"]), patch.object(
+        llm_service, "gemini_keys", ["dummy-gemini-key"]
+    ), patch.object(
         llm_service,
         "_call_groq",
         return_value={"translation": {"text": "Esta es una prueba."}},
@@ -250,7 +252,7 @@ def test_tutor_translate_nested_dict_list_case_and_offline_fallback(client, db):
     assert resp.json()["translated_text"] == "Esta es una prueba."
 
     # Provider returns a single-element list with capitalized key
-    with patch.object(
+    with patch.object(llm_service, "gemini_keys", ["dummy-gemini-key"]), patch.object(
         llm_service,
         "_call_gemini",
         return_value=[{"Text": "यह एक परीक्षण है।"}],

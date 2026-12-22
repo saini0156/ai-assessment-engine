@@ -246,6 +246,8 @@ def test_admin_plan_pricing_update_webhook_and_podcast_analysis(client, db, monk
                     "entity": {
                         "id": "pay_rzp_live_001",
                         "order_id": order_id,
+                        "amount": 7500,
+                        "currency": "INR",
                     }
                 }
             },

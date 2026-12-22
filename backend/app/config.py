@@ -17,6 +17,8 @@ else:
 
 # Environment detection
 ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development").strip().lower()
+IS_VERCEL: bool = bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV"))
+_ALLOWED_JWT_ALGORITHMS = {"HS256", "HS384", "HS512"}
 
 
 class Settings:
@@ -25,6 +27,7 @@ class Settings:
     VERSION: str = "1.0.0"
     API_V1_PREFIX: str = "/api/v1"
     ENVIRONMENT: str = ENVIRONMENT
+    IS_VERCEL: bool = IS_VERCEL
     
     # AI API Keys (Supports single or multi-key comma/newline/space separated or numbered keys)
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
@@ -40,17 +43,25 @@ class Settings:
     DB_POOL_SIZE: int = int(os.getenv("DB_POOL_SIZE", "20"))
     DB_MAX_OVERFLOW: int = int(os.getenv("DB_MAX_OVERFLOW", "30"))
     DB_POOL_TIMEOUT: int = int(os.getenv("DB_POOL_TIMEOUT", "30"))
-    DB_USE_NULLPOOL: bool = os.getenv("DB_USE_NULLPOOL", "false").lower() == "true"
+    DB_USE_NULLPOOL: bool = os.getenv("DB_USE_NULLPOOL", "true" if IS_VERCEL else "false").lower() == "true"
     REDIS_URL: str = os.getenv("REDIS_URL", "").strip()
     QUIZ_RATE_LIMIT_PER_MIN: int = int(os.getenv("QUIZ_RATE_LIMIT_PER_MIN", "15"))
     QUIZ_FRESH_RATE_LIMIT_PER_MIN: int = int(os.getenv("QUIZ_FRESH_RATE_LIMIT_PER_MIN", "5"))
     AUTH_LOGIN_RATE_LIMIT_PER_MIN: int = int(os.getenv("AUTH_LOGIN_RATE_LIMIT_PER_MIN", "10"))
+    AUTH_SIGNUP_RATE_LIMIT_PER_MIN: int = int(os.getenv("AUTH_SIGNUP_RATE_LIMIT_PER_MIN", "6"))
     FORGOT_PASSWORD_RATE_LIMIT_PER_MIN: int = int(os.getenv("FORGOT_PASSWORD_RATE_LIMIT_PER_MIN", "5"))
     TUTOR_RATE_LIMIT_PER_MIN: int = int(os.getenv("TUTOR_RATE_LIMIT_PER_MIN", "20"))
+    UPLOAD_RATE_LIMIT_PER_MIN: int = int(os.getenv("UPLOAD_RATE_LIMIT_PER_MIN", "6"))
+    FEEDBACK_RATE_LIMIT_PER_MIN: int = int(os.getenv("FEEDBACK_RATE_LIMIT_PER_MIN", "15"))
+    QUIZ_SESSION_TTL_SECONDS: int = int(os.getenv("QUIZ_SESSION_TTL_SECONDS", str(6 * 3600)))
+    MAX_JSON_BODY_BYTES: int = int(os.getenv("MAX_JSON_BODY_BYTES", str(2 * 1024 * 1024)))
+    MAX_UPLOAD_BODY_BYTES: int = int(os.getenv("MAX_UPLOAD_BODY_BYTES", str(12 * 1024 * 1024)))
 
     # Authentication & JWT Security
     JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "").strip()
-    JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
+    JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256").strip().upper()
+    JWT_ISSUER: str = os.getenv("JWT_ISSUER", "kpnexora").strip() or "kpnexora"
+    JWT_AUDIENCE: str = os.getenv("JWT_AUDIENCE", "kpnexora-api").strip() or "kpnexora-api"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
     GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "")
 
@@ -63,8 +74,17 @@ class Settings:
             )
         if len(self.JWT_SECRET_KEY) < 32:
             raise RuntimeError("JWT_SECRET_KEY must be at least 32 characters long")
-        if self.ENVIRONMENT == "production" and self.JWT_SECRET_KEY == "quizengine-jwt-super-secret-key-production-2026":
-            raise RuntimeError("SECURITY ERROR: Default JWT_SECRET_KEY detected. Set a secure JWT_SECRET_KEY in .env")
+        if self.JWT_ALGORITHM not in _ALLOWED_JWT_ALGORITHMS:
+            raise RuntimeError(
+                f"SECURITY ERROR: Unsupported JWT_ALGORITHM '{self.JWT_ALGORITHM}'. "
+                f"Allowed algorithms: {sorted(_ALLOWED_JWT_ALGORITHMS)}"
+            )
+        is_testing = os.getenv("TESTING", "").lower() in ("1", "true", "yes")
+        if self.ENVIRONMENT == "production" and not is_testing:
+            if self.JWT_SECRET_KEY == "quizengine-jwt-super-secret-key-production-2026":
+                raise RuntimeError("SECURITY ERROR: Default JWT_SECRET_KEY detected. Set a secure JWT_SECRET_KEY in .env")
+            if not self.DATABASE_URL or self.DATABASE_URL.strip().lower().startswith("sqlite"):
+                raise RuntimeError("SECURITY ERROR: Production environment requires a persistent PostgreSQL DATABASE_URL.")
 
     @property
     def GROQ_API_KEYS(self) -> List[str]:

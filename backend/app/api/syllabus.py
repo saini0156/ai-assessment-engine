@@ -7,6 +7,7 @@ import logging
 from typing import Optional
 from fastapi import APIRouter, Depends, Query, UploadFile, File, Form, HTTPException, status, Request
 from starlette.concurrency import run_in_threadpool
+from app.config import settings
 from app.models.schemas import (
     SyllabusUploadResponse,
     StudentUploadQuotaResponse,
@@ -14,9 +15,15 @@ from app.models.schemas import (
 )
 from app.models.user import User
 from app.models.audit_log import AuditLog, AuditAction
-from app.services.auth_service import get_current_admin, get_current_user, get_optional_current_user
+from app.services.auth_service import (
+    get_current_admin,
+    get_current_user,
+    get_optional_current_user,
+    get_trusted_client_ip,
+)
 from app.services.pdf_service import pdf_service
 from app.services.llm_service import llm_service
+from app.services.rate_limiter import SlidingWindowRateLimiter
 from app.services.storage_service import storage_service
 
 logger = logging.getLogger(__name__)
@@ -38,30 +45,56 @@ router = APIRouter(prefix="/syllabus", tags=["Syllabus"])
 
 MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
 ALLOWED_MIME_TYPES = {"application/pdf", "text/plain"}
+upload_rate_limiter = SlidingWindowRateLimiter(namespace="syllabus_upload", window_seconds=60.0)
 # Cap concurrent PDF parsing on memory-constrained servers (e.g. Render 512MB)
 _PDF_UPLOAD_SEMAPHORE = asyncio.Semaphore(2)
 
 
 async def validate_file_content(file: UploadFile, content_bytes: bytes) -> None:
-    """Validate file content type and structure."""
-    # Check MIME type if magic is available
+    """Validate file content magic header, text encoding, and PDF structure."""
+    if not content_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file is empty.",
+        )
+
+    filename_lower = (file.filename or "").lower()
+
+    # Optional OS-level libmagic inspection when available
     if HAS_MAGIC:
         mime_type = magic.from_buffer(content_bytes, mime=True)
         if mime_type not in ALLOWED_MIME_TYPES:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid file type: {mime_type}. Only PDF and text files are allowed."
+                detail=f"Invalid file type: {mime_type}. Only PDF and text files are allowed.",
             )
-    
-    # Additional PDF structure validation
-    if file.filename.lower().endswith(".pdf"):
+
+    if filename_lower.endswith(".pdf"):
+        if not content_bytes.startswith(b"%PDF-"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid PDF file: missing %PDF- magic header signature.",
+            )
         try:
             from pypdf import PdfReader
             PdfReader(io.BytesIO(content_bytes))
         except Exception as e:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid PDF file: {str(e)}"
+                detail=f"Invalid PDF file: {str(e)}",
+            )
+    elif filename_lower.endswith(".txt"):
+        if b"\x00" in content_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid text file: binary NUL bytes are not allowed.",
+            )
+        try:
+            content_bytes.decode("utf-8")
+        except UnicodeDecodeError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid text file: file must be valid UTF-8 text.",
             )
 
 
@@ -244,7 +277,7 @@ async def _process_and_store_syllabus_upload(
                     target_id=document_id,
                     old_value=None,
                     new_value=f"subject={subject}, private={is_private}, topics={len(topics)}, pages={total_pages}",
-                    ip_address=request.client.host if request.client else None,
+                    ip_address=get_trusted_client_ip(request),
                     user_agent=request.headers.get("user-agent"),
                     metadata_json=json.dumps({
                         "filename": file.filename,
@@ -286,6 +319,12 @@ async def upload_syllabus_pdf(
     current_admin: User = Depends(get_current_admin),
 ):
     """Upload a public curriculum syllabus PDF (Admin Only)."""
+    rate_key = upload_rate_limiter.get_client_key(request, current_admin.id)
+    upload_rate_limiter.check(
+        rate_key,
+        max(5, int(settings.UPLOAD_RATE_LIMIT_PER_MIN) * 2),
+        "Too many upload requests. Please wait a minute and try again.",
+    )
     return await _process_and_store_syllabus_upload(
         request=request,
         subject=subject,
@@ -322,6 +361,13 @@ async def upload_student_private_pdf(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Database service unavailable.",
         )
+
+    rate_key = upload_rate_limiter.get_client_key(request, current_user.id)
+    upload_rate_limiter.check(
+        rate_key,
+        settings.UPLOAD_RATE_LIMIT_PER_MIN,
+        "Too many upload requests. Please wait a minute and try again.",
+    )
 
     trial_hashes = await run_in_threadpool(
         db_service.check_and_prepare_free_upload,
@@ -490,7 +536,7 @@ def delete_syllabus_document(
             target_id=document_id,
             old_value=json.dumps({**deleted, "cloud_object_deleted": cloud_object_deleted}),
             new_value="deleted",
-            ip_address=request.client.host if request.client else None,
+            ip_address=get_trusted_client_ip(request),
             user_agent=request.headers.get("user-agent"),
         ))
         db.commit()

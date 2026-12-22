@@ -20,9 +20,12 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app_instance: FastAPI):
-    """Spawn non-blocking DB initialization so health checks respond immediately on cold wake."""
+    """Initialize DB safely: non-blocking background thread on persistent servers, cold-start safe on Vercel."""
     if os.getenv("TESTING", "").lower() not in ["1", "true", "yes"]:
-        threading.Thread(target=_bootstrap_db_background, daemon=True).start()
+        if settings.IS_VERCEL:
+            _bootstrap_db_background()
+        else:
+            threading.Thread(target=_bootstrap_db_background, daemon=True).start()
     yield
 
 
@@ -32,6 +35,81 @@ app = FastAPI(
     description="Smart Assessment & Quiz Engine API with AI Topic Extraction, Zero-Leak Delivery, and AI Tutor.",
     lifespan=lifespan,
 )
+
+class _RequestSizeLimitMiddleware:
+    """Enforce bounded request body sizes before payload buffering."""
+
+    def __init__(self, app_instance):
+        self.app = app_instance
+
+    @staticmethod
+    def _max_bytes_for_path(path: str) -> int:
+        if path.endswith("/upload-pdf") or path.endswith("/upload-my-pdf") or path.endswith("/podcast/generate"):
+            return max(1024, int(settings.MAX_UPLOAD_BODY_BYTES))
+        return max(1024, int(settings.MAX_JSON_BODY_BYTES))
+
+    @staticmethod
+    async def _send_413(send, max_bytes: int) -> None:
+        import json
+        body = json.dumps({
+            "detail": f"Request payload exceeds maximum allowed size of {max_bytes} bytes.",
+            "error_code": "PAYLOAD_TOO_LARGE",
+        }).encode("utf-8")
+        await send({
+            "type": "http.response.start",
+            "status": 413,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(body)).encode("ascii")),
+            ],
+        })
+        await send({"type": "http.response.body", "body": body, "more_body": False})
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http" or scope.get("method") not in {"POST", "PUT", "PATCH"}:
+            await self.app(scope, receive, send)
+            return
+
+        max_bytes = self._max_bytes_for_path(scope.get("path", ""))
+        headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        raw_cl = headers.get(b"content-length")
+        if raw_cl is not None:
+            try:
+                if int(raw_cl.decode("ascii")) > max_bytes:
+                    await self._send_413(send, max_bytes)
+                    return
+            except ValueError:
+                pass
+
+        received_bytes = 0
+        response_started = False
+
+        async def limited_receive():
+            nonlocal received_bytes
+            message = await receive()
+            if message.get("type") == "http.request":
+                received_bytes += len(message.get("body", b""))
+                if received_bytes > max_bytes:
+                    raise _PayloadTooLargeError(max_bytes)
+            return message
+
+        async def tracked_send(message):
+            nonlocal response_started
+            if message.get("type") == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, tracked_send)
+        except _PayloadTooLargeError as exc:
+            if not response_started:
+                await self._send_413(send, exc.max_bytes)
+
+
+class _PayloadTooLargeError(Exception):
+    def __init__(self, max_bytes: int):
+        self.max_bytes = max_bytes
+
 
 # Parse allowed frontend origins from settings
 origins = [o.strip() for o in settings.FRONTEND_ORIGINS.split(",") if o.strip()]
@@ -49,6 +127,7 @@ app.add_middleware(
     expose_headers=["X-Request-ID"],
     max_age=3600,
 )
+app.add_middleware(_RequestSizeLimitMiddleware)
 app.add_middleware(GZipMiddleware, minimum_size=500)
 
 # Security headers middleware
@@ -57,7 +136,7 @@ async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
-    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
     if settings.ENVIRONMENT == "production":
@@ -116,6 +195,21 @@ def _ensure_user_columns(engine) -> None:
                 conn.execute(text(f"ALTER TABLE users ADD COLUMN {col_name} {col_type}"))
             if index_sql:
                 conn.execute(text(index_sql))
+
+
+def _ensure_schema_columns(engine) -> None:
+    """Idempotently add missing columns across users and questions when DB predates migrations."""
+    from sqlalchemy import inspect, text
+
+    _ensure_user_columns(engine)
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    if "questions" in tables:
+        q_cols = {col["name"] for col in inspector.get_columns("questions")}
+        with engine.begin() as conn:
+            if "language" not in q_cols:
+                conn.execute(text("ALTER TABLE questions ADD COLUMN language VARCHAR(40) NOT NULL DEFAULT 'English'"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_questions_language ON questions (language)"))
 
 
 _ensure_password_reset_columns = _ensure_user_columns
@@ -209,6 +303,26 @@ def _ensure_podcast_columns(engine) -> None:
             conn.execute(text("ALTER TABLE podcast_episodes ADD COLUMN study_cards_json TEXT NOT NULL DEFAULT '[]'"))
 
 
+def _ensure_security_schema(engine) -> None:
+    """Idempotently add security hardening columns and tables for serverless auth & rate limiting."""
+    from sqlalchemy import inspect, text
+    from app.models.security_state import RevokedToken, RateLimitBucket  # noqa: F401
+
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    ts_type = "TIMESTAMPTZ" if engine.dialect.name == "postgresql" else "DATETIME"
+    with engine.begin() as conn:
+        if "users" in tables:
+            user_cols = {col["name"] for col in inspector.get_columns("users")}
+            if "tokens_valid_after" not in user_cols:
+                conn.execute(text(f"ALTER TABLE users ADD COLUMN tokens_valid_after {ts_type}"))
+        if "quiz_sessions" in tables:
+            qs_cols = {col["name"] for col in inspector.get_columns("quiz_sessions")}
+            if "expires_at" not in qs_cols:
+                conn.execute(text(f"ALTER TABLE quiz_sessions ADD COLUMN expires_at {ts_type}"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_quiz_sessions_expires_at ON quiz_sessions (expires_at)"))
+
+
 def _bootstrap_db_background() -> None:
     """Initialize schema and seed defaults without blocking server port binding on cold starts."""
     from app.database import Base, engine, SessionLocal
@@ -217,6 +331,7 @@ def _bootstrap_db_background() -> None:
     try:
         Base.metadata.create_all(bind=engine)
         _ensure_user_columns(engine)
+        _ensure_security_schema(engine)
         _ensure_document_columns(engine)
         _ensure_performance_indexes(engine)
         _ensure_private_upload_schema(engine)

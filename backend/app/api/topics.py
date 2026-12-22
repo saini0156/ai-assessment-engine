@@ -62,42 +62,18 @@ def _call_gemini(prompt: str) -> List[str]:
         topics = json.loads(text)
         if not isinstance(topics, list):
             raise ValueError("Gemini response is not a list")
-        logger.info("Gemini call succeeded", extra={"provider": "gemini", "key": key})
+        logger.info("Gemini call succeeded", extra={"provider": "gemini"})
         return _normalise_topics(topics)
     except Exception as e:
         logger.warning("Gemini call failed", extra={"provider": "gemini", "error": str(e)})
         # If fallback is allowed, try free LLM
         if FREE_LLM_UNIFIED_KEY and not DISABLE_FREE_FALLBACK:
             return _call_free_llm(prompt)
-        raise HTTPException(status_code=502, detail=f"Gemini API error: {e}")
+        raise HTTPException(status_code=502, detail="Gemini API error")
 
 def _call_unified(prompt: str) -> List[str]:
-    """Unified free‑LLM call – same implementation as _call_free_llm but isolated for ordering logic."""
+    """Unified free-LLM fallback helper."""
     return _call_free_llm(prompt)
-
-    payload = {
-        "model": "unified",
-        "prompt": prompt,
-        "temperature": 0.1,
-        "max_tokens": 500,
-        "stop": ["\n\n"]
-    }
-    headers = {"Authorization": f"Bearer {FREE_LLM_UNIFIED_KEY}"}
-    try:
-        response = httpx.post(FREE_LLM_ENDPOINT, json=payload, headers=headers, timeout=30.0)
-        response.raise_for_status()
-        data = response.json()
-        text = data.get("text") or data.get("response")
-        if not text:
-            raise ValueError("No text field in free LLM response")
-        topics = json.loads(text)
-        if not isinstance(topics, list):
-            raise ValueError("Free LLM response is not a list")
-        logger.info("Free LLM fallback succeeded", extra={"provider": "free_llm"})
-        return _normalise_topics(topics)
-    except Exception as e:
-        logger.error("Free LLM fallback failed", extra={"provider": "free_llm", "error": str(e)})
-        raise HTTPException(status_code=502, detail=f"Free LLM API error: {e}")
 
 @router.post("/extract-topics", summary="Extract all topics from uploaded notes")
 async def extract_topics(file: UploadFile = File(...)):

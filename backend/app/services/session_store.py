@@ -1,6 +1,7 @@
 import logging
 import threading
 import time
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Set
 from app.config import settings
 from app.models.schemas import InternalQuizSession
@@ -117,9 +118,22 @@ class SessionStore:
             oldest_sid = next(iter(self._sessions))
             self._drop_locked(oldest_sid)
 
+    @staticmethod
+    def _is_session_expired(session: InternalQuizSession) -> bool:
+        expires_at = getattr(session, "expires_at", None)
+        if expires_at is None:
+            return False
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        return datetime.now(timezone.utc) >= expires_at
+
     def _save_local(self, session: InternalQuizSession) -> None:
         now = time.monotonic()
-        user_id = getattr(session, 'user_id', None) or "anonymous"
+        user_id = (
+            getattr(session, 'owner_user_id', None)
+            or getattr(session, 'user_id', None)
+            or "anonymous"
+        )
         
         with self._lock:
             # Check if this is a new session for this user
@@ -189,6 +203,14 @@ class SessionStore:
                     return True
             except Exception as exc:
                 logger.warning("Redis is_submitted check failed: %s", exc)
+        try:
+            from app.services.db_service import db_service
+            db_state = db_service.get_quiz_session_status(quiz_session_id)
+            if db_state and db_state.get("status") == "submitted":
+                self.mark_submitted(quiz_session_id)
+                return True
+        except Exception:
+            pass
         return False
 
     def mark_submitted(self, quiz_session_id: str) -> None:
@@ -215,6 +237,10 @@ class SessionStore:
                 self._drop_locked(quiz_session_id, clear_submitted=False)
                 cached = None
         if cached is not None:
+            if self._is_session_expired(cached):
+                with self._lock:
+                    self._drop_locked(quiz_session_id, clear_submitted=False)
+                return None
             return cached
 
         # 2. Shared Redis lookup (for multi-worker / multi-instance deployments)
@@ -224,6 +250,8 @@ class SessionStore:
                 raw = r.get(f"quiz:session:{quiz_session_id}")
                 if raw:
                     redis_session = InternalQuizSession.model_validate_json(raw)
+                    if self._is_session_expired(redis_session):
+                        return None
                     self._save_local(redis_session)
                     return redis_session
             except Exception as exc:

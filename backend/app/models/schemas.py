@@ -1,4 +1,5 @@
 import re
+from datetime import datetime
 from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 from typing import List, Dict, Optional, Any, Literal, Union
 
@@ -230,6 +231,8 @@ class InternalQuizSession(BaseModel):
     difficulty: str
     language: str = "Auto"
     is_full_syllabus: bool = False
+    owner_user_id: Optional[str] = None
+    expires_at: Optional[datetime] = None
     questions: Dict[str, InternalQuestion]
 
 

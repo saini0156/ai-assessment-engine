@@ -14,9 +14,15 @@ if settings.DATABASE_URL and settings.DATABASE_URL.strip():
     if is_sqlite:
         connect_args = {"check_same_thread": False, "timeout": 20}
     else:
-        connect_args = {"connect_timeout": 3}
-        # PgBouncer / Supabase Transaction Pooler (port 6543) requires disabling server-side prepared statements
-        if settings.DB_USE_NULLPOOL or ":6543/" in db_url:
+        connect_args = {"connect_timeout": 5}
+        # PgBouncer / Supabase Transaction Pooler (port 6543 or pooler host) requires disabling server-side prepared statements
+        use_serverless_pool = (
+            settings.DB_USE_NULLPOOL
+            or settings.IS_VERCEL
+            or ":6543/" in db_url
+            or "pooler.supabase.com" in db_url
+        )
+        if use_serverless_pool:
             connect_args["prepare_threshold"] = None
 else:
     temp_db_path = os.path.join(tempfile.gettempdir(), "quiz_pro_engine.db").replace("\\", "/")
@@ -31,7 +37,12 @@ engine_kwargs = {
     "pool_pre_ping": not is_sqlite,
 }
 if not is_sqlite:
-    if settings.DB_USE_NULLPOOL or ":6543/" in db_url:
+    if (
+        settings.DB_USE_NULLPOOL
+        or settings.IS_VERCEL
+        or ":6543/" in db_url
+        or "pooler.supabase.com" in db_url
+    ):
         engine_kwargs["poolclass"] = NullPool
     else:
         engine_kwargs.update({

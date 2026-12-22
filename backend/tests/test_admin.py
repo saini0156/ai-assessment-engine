@@ -192,7 +192,7 @@ def test_auth_responses_include_role(client):
     email = f"role_test_{uuid.uuid4().hex[:6]}@example.com"
     signup_res = client.post(
         "/api/v1/auth/signup",
-        json={"full_name": "Role User", "email": email, "password": "password123!"},
+        json={"full_name": "Role User", "email": email, "password": "StrongPass2026!"},
     )
     assert signup_res.status_code == 201
     signup_data = signup_res.json()
@@ -201,7 +201,7 @@ def test_auth_responses_include_role(client):
 
     login_res = client.post(
         "/api/v1/auth/login",
-        json={"email": email, "password": "password123!"},
+        json={"email": email, "password": "StrongPass2026!"},
     )
     assert login_res.status_code == 200
     login_data = login_res.json()
