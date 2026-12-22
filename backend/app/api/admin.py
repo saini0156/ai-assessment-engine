@@ -16,7 +16,7 @@ from app.models.schemas import (
 )
 from app.models.user import User
 from app.models.audit_log import AuditLog, AuditAction
-from app.services.auth_service import get_current_admin
+from app.services.auth_service import get_current_admin, get_trusted_client_ip
 from app.services.db_service import db_service
 
 logger = logging.getLogger(__name__)
@@ -89,7 +89,7 @@ def _record_admin_audit(
             target_id=target_id,
             old_value=old_value,
             new_value=new_value,
-            ip_address=request.client.host if request.client else None,
+            ip_address=get_trusted_client_ip(request),
             user_agent=request.headers.get("user-agent"),
             metadata_json=json.dumps({"admin_email": current_admin.email}),
         )

@@ -87,3 +87,5 @@ class User(Base):
     email_change_token: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, index=True)
     email_change_expires: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Invalidate all tokens issued strictly before this timestamp (serverless global logout / reset)
+    tokens_valid_after: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

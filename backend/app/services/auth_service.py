@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import logging
 import os
 import re
@@ -24,8 +25,9 @@ try:
 except ImportError:
     _GOOGLE_AUTH_AVAILABLE = False
 
+import app.database as database
 from app.config import settings
-from app.database import get_db, Base, engine
+from app.models.security_state import RevokedToken
 from app.models.user import User
 from app.models.schemas import UserRegisterRequest
 
@@ -33,12 +35,34 @@ from app.models.schemas import UserRegisterRequest
 pwd_hasher = PasswordHasher()
 security_bearer = HTTPBearer(auto_error=False)
 
-# In-memory user cache for resilient local testing/mocking
-_in_memory_users: Dict[str, Dict[str, Any]] = {}
-
-# Token revocation blocklist (in production, use Redis with TTL)
+# Ephemeral hot cache for revoked token hashes (PostgreSQL `revoked_tokens` is authoritative across instances)
 _token_blocklist: Set[str] = set()
 _blocklist_lock = threading.Lock()
+
+
+def get_trusted_client_ip(request: Optional[Request]) -> str:
+    """Extract client IP safely from trusted Vercel/proxy headers before falling back to socket peer."""
+    if request is None:
+        return "unknown"
+    headers = getattr(request, "headers", None) or {}
+    # x-vercel-forwarded-for / cf-connecting-ip are overwritten at edge proxies
+    for hdr in ("x-vercel-forwarded-for", "cf-connecting-ip"):
+        raw = (headers.get(hdr) or "").strip()
+        if raw:
+            candidate = raw.split(",")[0].strip()[:45]
+            if candidate:
+                return candidate
+    xff = (headers.get("x-forwarded-for") or "").strip()
+    if xff:
+        # On Vercel/Render production behind a reverse proxy, left-most client IP is forwarded by edge
+        peer_host = request.client.host if getattr(request, "client", None) else ""
+        if settings.IS_VERCEL or settings.ENVIRONMENT == "production" or peer_host in ("127.0.0.1", "::1", "testclient"):
+            candidate = xff.split(",")[0].strip()[:45]
+            if candidate:
+                return candidate
+    if getattr(request, "client", None) and request.client.host:
+        return str(request.client.host)[:45]
+    return "unknown"
 
 # Common weak passwords (top 1000 from haveibeenpwned - abbreviated)
 WEAK_PASSWORDS = {
@@ -63,14 +87,12 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify plain password against hashed password."""
     if not hashed_password or not plain_password:
         return False
+    if not hashed_password.startswith("$argon2"):
+        expected = hashlib.sha256(plain_password.encode("utf-8")).hexdigest()
+        return hmac.compare_digest(hashed_password, expected)
     try:
         return pwd_hasher.verify(hashed_password, plain_password)
-    except VerifyMismatchError:
-        # Backward compatibility with SHA-256 fallback
-        if hashed_password == hashlib.sha256(plain_password.encode()).hexdigest():
-            return True
-        return False
-    except Exception:
+    except (VerifyMismatchError, Exception):
         return False
 
 
@@ -130,52 +152,158 @@ def validate_password_strength(password: str) -> tuple[bool, str]:
     return True, "Password meets strength requirements"
 
 
-def revoke_token(token: str) -> None:
-    """Add token to revocation blocklist."""
-    payload = decode_access_token(token)
-    if payload and payload.get("exp"):
-        with _blocklist_lock:
-            _token_blocklist.add(token)
-        # In production with Redis:
-        # redis.setex(f"revoked_token:{token}", ttl_remaining, "1")
+def _hash_token(token: str) -> str:
+    return hashlib.sha256((token or "").encode("utf-8")).hexdigest()
 
 
-def is_token_revoked(token: str) -> bool:
-    """Check if token is in revocation blocklist."""
-    with _blocklist_lock:
-        return token in _token_blocklist
-
-
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
-    """Generate signed JWT access token with unique JTI for revocation support."""
-    to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
-    else:
-        expire = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    
-    # Add JWT ID (jti) for token revocation
-    jti = secrets.token_urlsafe(16)
-    
-    to_encode.update({
-        "exp": expire,
-        "iat": datetime.now(timezone.utc),
-        "jti": jti
-    })
-    
-    return jwt.encode(to_encode, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
-
-
-def decode_access_token(token: str) -> Optional[dict]:
-    """Decode and validate JWT access token."""
+def revoke_token(token: str, db: Optional[Session] = None) -> None:
+    """Persist token revocation in PostgreSQL (and local hot cache) across all serverless instances."""
+    if not token:
+        return
     try:
         payload = jwt.decode(
             token,
             settings.JWT_SECRET_KEY,
-            algorithms=[settings.JWT_ALGORITHM]
+            algorithms=[settings.JWT_ALGORITHM],
+            options={"verify_aud": False, "verify_exp": False},
         )
-        # Check token revocation
-        if is_token_revoked(token):
+    except jwt.InvalidTokenError:
+        return
+
+    token_digest = _hash_token(token)
+    jti = payload.get("jti")
+    user_id = payload.get("sub")
+    exp_raw = payload.get("exp")
+    expires_at = (
+        datetime.fromtimestamp(float(exp_raw), tz=timezone.utc)
+        if exp_raw is not None
+        else datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    )
+
+    with _blocklist_lock:
+        _token_blocklist.add(token_digest)
+        if len(_token_blocklist) > 5000:
+            _token_blocklist.clear()
+
+    own_db = db is None
+    session = db or database.SessionLocal()
+    try:
+        now = datetime.now(timezone.utc)
+        existing = session.query(RevokedToken).filter(RevokedToken.token_hash == token_digest).first()
+        if not existing:
+            session.add(
+                RevokedToken(
+                    token_hash=token_digest,
+                    jti=str(jti)[:64] if jti else None,
+                    user_id=str(user_id)[:36] if user_id else None,
+                    expires_at=expires_at,
+                    revoked_at=now,
+                )
+            )
+        # Opportunistic cleanup of expired revocation rows
+        session.query(RevokedToken).filter(
+            RevokedToken.expires_at.isnot(None),
+            RevokedToken.expires_at < now,
+        ).delete(synchronize_session=False)
+        session.commit()
+    except Exception as exc:
+        logger.warning("Failed to persist token revocation: %s", exc)
+        try:
+            session.rollback()
+        except Exception:
+            pass
+    finally:
+        if own_db:
+            session.close()
+
+
+def is_token_revoked(token: str, jti: Optional[str] = None, db: Optional[Session] = None) -> bool:
+    """Check PostgreSQL-backed token revocation blocklist (with hot memory cache)."""
+    token_digest = _hash_token(token)
+    with _blocklist_lock:
+        if token_digest in _token_blocklist:
+            return True
+
+    own_db = db is None
+    session = db or database.SessionLocal()
+    try:
+        q = session.query(RevokedToken.token_hash)
+        if jti:
+            row = q.filter((RevokedToken.token_hash == token_digest) | (RevokedToken.jti == jti)).first()
+        else:
+            row = q.filter(RevokedToken.token_hash == token_digest).first()
+        if row:
+            with _blocklist_lock:
+                _token_blocklist.add(token_digest)
+            return True
+        return False
+    except Exception as exc:
+        logger.warning("Token revocation DB lookup failed: %s", exc)
+        return False
+    finally:
+        if own_db:
+            session.close()
+
+
+def invalidate_user_tokens(db: Session, user: User, *, commit: bool = True) -> None:
+    """Invalidate all previously issued JWTs for `user` across every serverless instance."""
+    user.tokens_valid_after = datetime.now(timezone.utc)
+    if commit:
+        try:
+            db.commit()
+            db.refresh(user)
+        except Exception as exc:
+            db.rollback()
+            logger.warning("Failed to update tokens_valid_after for user %s: %s", user.id, exc)
+
+
+def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
+    """Generate signed JWT access token with unique JTI, issuer, audience, and revocation timestamp."""
+    to_encode = data.copy()
+    now = datetime.now(timezone.utc)
+    if expires_delta:
+        expire = now + expires_delta
+    else:
+        expire = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+
+    jti = secrets.token_urlsafe(16)
+    to_encode.update({
+        "exp": expire,
+        "iat": now,
+        "tok_ts": now.timestamp(),
+        "jti": jti,
+        "iss": settings.JWT_ISSUER,
+        "aud": settings.JWT_AUDIENCE,
+        "typ": "access",
+    })
+    return jwt.encode(to_encode, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+
+
+def decode_access_token(token: str, db: Optional[Session] = None) -> Optional[dict]:
+    """Decode and validate JWT signature, algorithm, claims, and persistent revocation."""
+    try:
+        payload = jwt.decode(
+            token,
+            settings.JWT_SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITHM],
+            options={"require": ["exp", "sub"], "verify_aud": False},
+        )
+        # Validate optional claims strictly when present (preserves compatibility with pre-hardening tokens until expiry)
+        if "typ" in payload and payload.get("typ") != "access":
+            return None
+        if "iss" in payload and payload.get("iss") != settings.JWT_ISSUER:
+            return None
+        if "aud" in payload:
+            aud = payload.get("aud")
+            valid_aud = (
+                aud == settings.JWT_AUDIENCE
+                if isinstance(aud, str)
+                else isinstance(aud, list) and settings.JWT_AUDIENCE in aud
+            )
+            if not valid_aud:
+                return None
+
+        if is_token_revoked(token, jti=payload.get("jti"), db=db):
             logger.warning("Revoked token used: jti=%s", payload.get("jti"))
             return None
         return payload
@@ -187,57 +315,49 @@ def decode_access_token(token: str) -> Optional[dict]:
         return None
 
 
+def _is_token_invalidated_for_user(payload: dict, user: User) -> bool:
+    """Return True if user.tokens_valid_after is newer than the token's issuance timestamp."""
+    valid_after = getattr(user, "tokens_valid_after", None)
+    if not valid_after:
+        return False
+    if valid_after.tzinfo is None:
+        valid_after = valid_after.replace(tzinfo=timezone.utc)
+    cutoff_ts = valid_after.timestamp()
+
+    tok_ts = payload.get("tok_ts")
+    if isinstance(tok_ts, (int, float)):
+        return float(tok_ts) < cutoff_ts
+    iat = payload.get("iat")
+    if isinstance(iat, (int, float)):
+        return float(iat) < cutoff_ts
+    return False
+
+
 def get_user_by_email(db: Session, email: str) -> Optional[User]:
-    """Retrieve user by email from database, with in-memory fallback."""
+    """Retrieve user by email from database."""
     clean_email = email.strip().lower()
     try:
-        user = db.query(User).filter(User.email == clean_email).first()
-        if user:
-            return user
+        return db.query(User).filter(User.email == clean_email).first()
     except Exception as exc:
         logger.warning("Database lookup failed in get_user_by_email for %s: %s", clean_email, exc)
         try:
             db.rollback()
         except Exception:
             pass
-    
-    # Check in-memory store
-    if clean_email in _in_memory_users:
-        u_data = _in_memory_users[clean_email]
-        mock_user = User(
-            id=u_data["id"],
-            full_name=u_data["full_name"],
-            email=u_data["email"],
-            hashed_password=u_data["hashed_password"],
-            role=u_data["role"],
-            is_active=u_data["is_active"],
-            created_at=u_data["created_at"],
-        )
-        return mock_user
-    return None
+        return None
 
 
 def get_user_by_id(db: Session, user_id: str) -> Optional[User]:
-    """Retrieve user by ID from database, with in-memory fallback."""
+    """Retrieve user by ID from database."""
     try:
-        user = db.query(User).filter(User.id == user_id).first()
-        if user:
-            return user
-    except Exception:
-        pass
-    
-    for u_data in _in_memory_users.values():
-        if u_data["id"] == user_id:
-            return User(
-                id=u_data["id"],
-                full_name=u_data["full_name"],
-                email=u_data["email"],
-                hashed_password=u_data["hashed_password"],
-                role=u_data["role"],
-                is_active=u_data["is_active"],
-                created_at=u_data["created_at"],
-            )
-    return None
+        return db.query(User).filter(User.id == user_id).first()
+    except Exception as exc:
+        logger.warning("Database lookup failed in get_user_by_id for %s: %s", user_id, exc)
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        return None
 
 
 def create_user(
@@ -246,14 +366,13 @@ def create_user(
     allow_privileged_role: bool = False,
 ) -> User:
     """Create a new user with hashed password. Public callers are always restricted to 'student'."""
-    # Validate password strength
     is_valid, error_msg = validate_password_strength(req.password)
     if not is_valid:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Password validation failed: {error_msg}"
         )
-    
+
     clean_email = req.email.strip().lower()
     clean_role = "admin" if (allow_privileged_role and req.role == "admin") else "student"
     hashed = hash_password(req.password)
@@ -274,26 +393,20 @@ def create_user(
         db.add(new_user)
         db.commit()
         db.refresh(new_user)
-    except Exception:
+    except Exception as exc:
         db.rollback()
-        # Save to in-memory fallback store
-        _in_memory_users[clean_email] = {
-            "id": user_id,
-            "full_name": req.full_name.strip(),
-            "email": clean_email,
-            "hashed_password": hashed,
-            "role": clean_role,
-            "is_active": True,
-            "created_at": now,
-        }
-    
-    # Send welcome email (non-blocking)
+        logger.error("Failed to create user %s in database: %s", clean_email, exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to register user at this time. Please try again.",
+        )
+
     try:
         from app.services.email_service import send_welcome_email
         send_welcome_email(new_user.email, new_user.full_name)
     except Exception as e:
         logger.warning(f"Welcome email failed for {new_user.email}: {e}")
-    
+
     return new_user
 
 
@@ -305,10 +418,11 @@ def seed_default_users(db: Session):
         return
 
     admin_email = (os.getenv("DEFAULT_ADMIN_EMAIL") or "admin@quizpro.ai").strip().lower()
-    admin_pass = os.getenv("DEFAULT_ADMIN_PASSWORD") or "admin123"
+    admin_pass = os.getenv("DEFAULT_ADMIN_PASSWORD") or "AdminPass!2026#"
+    student_pass = os.getenv("DEFAULT_STUDENT_PASSWORD") or "StudentPass!2026#"
     defaults = [
         ("Admin User", admin_email, admin_pass, "admin"),
-        ("Student Demo", "student@quizpro.ai", "student123", "student"),
+        ("Student Demo", "student@quizpro.ai", student_pass, "student"),
     ]
     for full_name, email, password, role in defaults:
         if not get_user_by_email(db, email):
@@ -323,17 +437,37 @@ def seed_default_users(db: Session):
                     ),
                     allow_privileged_role=(role == "admin"),
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Failed seeding default user %s: %s", email, exc)
+
+
+def _needs_argon2_upgrade(hashed_password: str) -> bool:
+    """Return True if password hash is legacy SHA-256 or uses outdated Argon2 parameters."""
+    if not hashed_password.startswith("$argon2"):
+        return True
+    try:
+        return pwd_hasher.check_needs_rehash(hashed_password)
+    except Exception:
+        return True
 
 
 def authenticate_user(db: Session, email: str, password: str) -> Optional[User]:
-    """Verify email and password, returning active user if valid."""
+    """Verify email and password, transparently upgrading legacy hashes to Argon2id."""
     user = get_user_by_email(db, email)
     if not user or not user.is_active:
         return None
     if not verify_password(password, user.hashed_password):
         return None
+
+    if _needs_argon2_upgrade(user.hashed_password):
+        try:
+            user.hashed_password = hash_password(password)
+            user.updated_at = datetime.now(timezone.utc)
+            db.commit()
+            db.refresh(user)
+        except Exception as exc:
+            db.rollback()
+            logger.warning("Failed transparent Argon2id rehash for user %s: %s", user.id, exc)
     return user
 
 
@@ -442,24 +576,20 @@ def get_or_create_google_user(db: Session, google_info: dict) -> User:
         db.add(new_user)
         db.commit()
         db.refresh(new_user)
-    except Exception:
+    except Exception as exc:
         db.rollback()
-        _in_memory_users[email] = {
-            "id": user_id,
-            "full_name": full_name.strip(),
-            "email": email,
-            "hashed_password": hashed,
-            "role": "student",
-            "is_active": True,
-            "created_at": now,
-        }
+        logger.error("Failed to create Google user %s in database: %s", email, exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to complete Google sign-in right now. Please try again.",
+        )
 
     return new_user
 
 
 async def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer),
-    db: Session = Depends(get_db)
+    db: Session = Depends(database.get_db)
 ) -> User:
     """Dependency: Extract current authenticated user from Bearer JWT token."""
     credentials_exception = HTTPException(
@@ -472,7 +602,7 @@ async def get_current_user(
         raise credentials_exception
     
     token = credentials.credentials
-    payload = decode_access_token(token)
+    payload = decode_access_token(token, db=db)
     if not payload:
         raise credentials_exception
     
@@ -481,10 +611,10 @@ async def get_current_user(
         raise credentials_exception
     
     user = get_user_by_id(db, user_id)
-    if not user or not user.is_active:
+    if not user or not user.is_active or _is_token_invalidated_for_user(payload, user):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User account is inactive or not found.",
+            detail="User account is inactive, logged out, or session has expired.",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
@@ -492,20 +622,20 @@ async def get_current_user(
 
 async def get_optional_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer),
-    db: Session = Depends(get_db)
+    db: Session = Depends(database.get_db)
 ) -> Optional[User]:
     """Dependency: Extract authenticated user if Bearer JWT token present, else return None."""
     if not credentials or not credentials.credentials:
         return None
     token = credentials.credentials
-    payload = decode_access_token(token)
+    payload = decode_access_token(token, db=db)
     if not payload:
         return None
     user_id = payload.get("sub")
     if not user_id:
         return None
     user = get_user_by_id(db, user_id)
-    if not user or not user.is_active:
+    if not user or not user.is_active or _is_token_invalidated_for_user(payload, user):
         return None
     return user
 
@@ -661,15 +791,11 @@ def reset_password_with_token(db: Session, token: str, new_password: str) -> boo
     if not user:
         return False
     
-    # Hash and update password
+    # Hash and update password + revoke all prior JWT sessions globally
     user.hashed_password = hash_password(new_password)
-    
-    # Clear the reset token
+    user.tokens_valid_after = datetime.now(timezone.utc)
     clear_password_reset_token(db, user)
-    
-    # Revoke all existing tokens (force re-login)
-    # Note: In production, you'd revoke all refresh tokens here
-    
+
     logger.info(f"Password reset successful for user: {user.email}")
     return True
 
@@ -711,12 +837,11 @@ def admin_reset_password(db: Session, target_user_id: str, new_password: str, ad
             detail="User not found."
         )
     
-    # Hash and update password
+    # Hash and update password + revoke prior tokens globally
     user.hashed_password = hash_password(new_password)
-    
-    # Clear any existing reset tokens
     user.password_reset_token = None
     user.password_reset_expires = None
+    user.tokens_valid_after = datetime.now(timezone.utc)
     
     try:
         db.commit()
@@ -761,12 +886,11 @@ def manager_set_password(db: Session, target_user_id: str, new_password: str, ma
             detail="User Managers can only set passwords for students."
         )
     
-    # Hash and update password
+    # Hash and update password + revoke prior tokens globally
     user.hashed_password = hash_password(new_password)
-    
-    # Clear any existing reset tokens
     user.password_reset_token = None
     user.password_reset_expires = None
+    user.tokens_valid_after = datetime.now(timezone.utc)
     
     try:
         db.commit()
@@ -845,6 +969,7 @@ def change_own_password(
     user.hashed_password = hash_password(new_password)
     user.password_reset_token = None
     user.password_reset_expires = None
+    user.tokens_valid_after = datetime.now(timezone.utc)
     user.updated_at = datetime.now(timezone.utc)
     try:
         db.commit()
@@ -948,6 +1073,7 @@ def confirm_email_change(db: Session, user: User, token: str) -> User:
     user.pending_email = None
     user.email_change_token = None
     user.email_change_expires = None
+    user.tokens_valid_after = datetime.now(timezone.utc)
     user.updated_at = datetime.now(timezone.utc)
     try:
         db.commit()
