@@ -2,7 +2,7 @@
 
 **Execution Date:** 2026-12-22  
 **Branch:** `feat/security-audit-vercel-migration`  
-**Final Post-Edit Test Result:** **`132 passed, 0 failed, 0 skipped`** (`23.70s`, 18 non-blocking deprecation/OpenAPI warnings)
+**Final Post-Edit Test Result:** **`135 passed, 0 failed, 0 skipped`** (`23.22s`, 18 non-blocking deprecation/OpenAPI warnings)
 
 ---
 
@@ -10,8 +10,8 @@
 
 | Metric | Baseline (Before Remediation) | Final Run (Post-Remediation) |
 |---|---|---|
-| Total collected (`tests/`) | `115` (plus `final_test.py` collection crash) | `132` (`pytest.ini` scopes collection to `tests/`) |
-| Passed | `107` | **`132`** |
+| Total collected (`tests/`) | `115` (plus `final_test.py` collection crash) | `135` (`pytest.ini` scopes collection to `tests/`) |
+| Passed | `107` | **`135`** |
 | Failed | `8` | **`0`** |
 | Skipped | `0` | **`0`** |
 
@@ -31,12 +31,12 @@
 | `tests/test_podcast.py` | **6** | Auth, admin vs private student library scope, 1-free-podcast limit, PDF concept script |
 | `tests/test_quiz_guard_and_bank.py` | **9** | Question bank isolation, seen deduplication, full syllabus sharding, `/results` ownership (`401`/`403`/`409`) |
 | `tests/test_quiz_language.py` | **13** | Multilingual quiz translation, integrity checks, Groq fallback, key pool rotation, schema idempotency, rate limit |
-| `tests/test_security_audit_fixes.py` | **17** | **New security suite:** DB token revocation, `tokens_valid_after` invalidation, legacy SHA-256 -> Argon2id upgrade, JWT `none`/`iss`/`aud`/`typ` rejection, `/quiz/{id}` & `/feedback` IDOR + history auth + `410` expiry + atomic duplicate & concurrent submit guards, DB-backed multi-worker rate limiter + edge proxy IP / spoofed `X-Forwarded-For` rejection, `%PDF-` magic header + NUL `.txt` block, Razorpay webhook underpayment/currency rejection, ASGI 413 body cap, Google `GOOGLE_CLIENT_ID` guard, public podcast regenerate guard, CORS origin check, SQLi ORM safety, DB rollback/reuse, `app.main:app` `/health` + `/openapi.json` + headers |
+| `tests/test_security_audit_fixes.py` | **20** | **New security suite:** DB token revocation, `tokens_valid_after` invalidation, legacy SHA-256 -> Argon2id upgrade, JWT `none`/`iss`/`aud`/`typ` rejection, `/quiz/{id}` & `/feedback` IDOR + history auth + `410` expiry + atomic duplicate & concurrent submit guards, DB-backed multi-worker rate limiter + edge proxy IP / spoofed `X-Forwarded-For` rejection + `/change-password` & `/checkout` throttling, `%PDF-` magic header + NUL `.txt` block, Razorpay webhook underpayment/currency rejection + cancelled `/verify` block, ASGI 413 body cap + oversized AI context `422` guard, Google `GOOGLE_CLIENT_ID` guard, public podcast regenerate guard, CORS origin check, SQLi ORM safety, DB rollback/reuse, `app.main:app` `/health` + `/openapi.json` + headers |
 | `tests/test_security_hardening.py` | **4** | Role escalation block on signup, `mock_google_*` production guard, `SEED_DEFAULT_USERS` gate, unmounted legacy `/extract-topics` (`404`) |
 | `tests/test_subscriptions.py` | **4** | Plan listing, admin pricing updates, Razorpay checkout + webhook signature verification, quota enforcement, plan stacking |
 | `tests/test_syllabus.py` | **14** | Admin/student upload auth, `413` oversized upload guard, invalid extension block, localized subjects, dedup, Supabase Storage REST contract, private isolation & free-trial claims |
 | `tests/test_tutor.py` | **9** | Tutor auth, curated languages, explain/translate cascades, prompt injection validation, math/LaTeX preservation |
-| **Total** | **132** | **`132 passed` (`0 failed`, `0 skipped`)** |
+| **Total** | **135** | **`135 passed` (`0 failed`, `0 skipped`)** |
 
 ---
 
@@ -59,5 +59,5 @@
 ---
 
 ## 5. Readiness Verdict
-- **Automated Security & Regression Checks:** **PASS** (132/132 backend pytest tests pass; frontend builds cleanly with 0 npm audit issues; no secrets committed).
+- **Automated Security & Regression Checks:** **PASS** (135/135 backend pytest tests pass; frontend builds cleanly with 0 npm audit issues; no secrets committed).
 - **Pre-Deploy Checklist:** Apply `backend/migrations/008_security_serverless_hardening.sql` in Supabase SQL Editor before deploying this branch to Render or your next backend host.

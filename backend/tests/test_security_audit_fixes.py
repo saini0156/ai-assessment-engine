@@ -485,3 +485,82 @@ def test_database_transaction_rollback_and_connection_reuse(db):
     db.rollback()
 
     assert db.query(User).filter(User.id == u1.id).first() is not None
+
+
+def test_quiz_generate_rejects_oversized_ai_context(client, db):
+    """Oversized AI context strings (>50,000 chars) are rejected with 422 before prompt building."""
+    _, headers = _make_user(db)
+    res = client.post(
+        "/api/v1/quiz/generate",
+        headers=headers,
+        json={
+            "subject": "Physics",
+            "topic": "Optics",
+            "count": 2,
+            "context": "A" * 55000,
+        },
+    )
+    assert res.status_code == 422
+
+
+def test_verify_rejects_cancelled_subscription_order(client, db, monkeypatch):
+    """Cancelled/expired orders cannot be verified/activated via /subscriptions/verify."""
+    from app.models.subscription import UserSubscription
+
+    _, student_headers = _make_user(db)
+    chk = client.post(
+        "/api/v1/subscriptions/checkout",
+        headers=student_headers,
+        json={"plan_id": "1_subject_monthly"},
+    )
+    assert chk.status_code == 200
+    order_id = chk.json()["order_id"]
+
+    sub = db.query(UserSubscription).filter(UserSubscription.provider_order_id == order_id).first()
+    sub.status = "cancelled"
+    db.commit()
+
+    monkeypatch.setattr(settings, "RAZORPAY_KEY_SECRET", "test_sec_verify_guard")
+    pay_id = "pay_cancelled_test"
+    sig = hmac.new(b"test_sec_verify_guard", f"{order_id}|{pay_id}".encode("utf-8"), hashlib.sha256).hexdigest()
+
+    ver_res = client.post(
+        "/api/v1/subscriptions/verify",
+        headers=student_headers,
+        json={"order_id": order_id, "payment_id": pay_id, "signature": sig},
+    )
+    assert ver_res.status_code == 409
+
+
+def test_rate_limits_protect_change_password_and_checkout(client, db, monkeypatch):
+    """Rate limiter enforces 429 on repeated /change-password and /subscriptions/checkout abuse."""
+    from app.api.auth import auth_rate_limiter
+    from app.api.subscriptions import subscription_rate_limiter
+
+    monkeypatch.setattr(auth_rate_limiter, "enabled_in_tests", True)
+    monkeypatch.setattr(subscription_rate_limiter, "enabled_in_tests", True)
+
+    _, headers = _make_user(db, password="OriginalPass!2026")
+    statuses = [
+        client.post(
+            "/api/v1/auth/change-password",
+            headers=headers,
+            json={
+                "current_password": "WrongPassword!2026",
+                "new_password": "NewStrongPass!2026",
+                "confirm_password": "NewStrongPass!2026",
+            },
+        ).status_code
+        for _ in range(6)
+    ]
+    assert 429 in statuses
+
+    checkout_statuses = [
+        client.post(
+            "/api/v1/subscriptions/checkout",
+            headers=headers,
+            json={"plan_id": "1_subject_monthly"},
+        ).status_code
+        for _ in range(11)
+    ]
+    assert 429 in checkout_statuses

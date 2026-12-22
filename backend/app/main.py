@@ -29,11 +29,19 @@ async def lifespan(app_instance: FastAPI):
     yield
 
 
+_hide_api_docs = (
+    settings.ENVIRONMENT == "production"
+    and os.getenv("TESTING", "").lower() not in ("1", "true", "yes")
+)
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
     description="Smart Assessment & Quiz Engine API with AI Topic Extraction, Zero-Leak Delivery, and AI Tutor.",
     lifespan=lifespan,
+    docs_url=None if _hide_api_docs else "/docs",
+    redoc_url=None if _hide_api_docs else "/redoc",
+    openapi_url=None if _hide_api_docs else "/openapi.json",
 )
 
 class _RequestSizeLimitMiddleware:
