@@ -175,8 +175,8 @@ def test_generate_quiz_tamil_grounded_translation_and_bank_isolation(client, db)
     assert body["total_questions"] == 5
     assert all("தமிழ் மொழிபெயர்ப்பு:" in q["question"] for q in body["questions"])
 
-    # GET /quiz/{id} also exposes the resolved language
-    get_resp = client.get(f"/api/v1/quiz/{body['quiz_session_id']}")
+    # GET /quiz/{id} requires authenticated owner and exposes the resolved language
+    get_resp = client.get(f"/api/v1/quiz/{body['quiz_session_id']}", headers=headers)
     assert get_resp.status_code == 200
     assert get_resp.json()["language"] == "Tamil"
 
@@ -243,7 +243,8 @@ def test_translation_retries_fallback_provider_on_script_mismatch():
 
     with patch.object(llm_service, "_call_gemini", return_value=bad_gemini_reply), \
          patch.object(llm_service, "_call_groq", return_value=good_groq_reply), \
-         patch.object(llm_service, "gemini_keys", ["dummy-gemini-key"]):
+         patch.object(llm_service, "gemini_keys", ["dummy-gemini-key"]), \
+         patch.object(llm_service.groq_pool, "keys", ["dummy-groq-key"]):
         translated = llm_service._translate_quiz_questions({"q_1": src_batch[0]}, "Tamil")
 
     assert "மின்னழுத்தம்" in translated["q_1"].question
