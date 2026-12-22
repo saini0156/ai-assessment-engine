@@ -495,8 +495,15 @@ def verify_google_id_token(credential: str) -> dict:
             detail="Google auth library is not available on server."
         )
 
+    client_id = settings.GOOGLE_CLIENT_ID.strip() if settings.GOOGLE_CLIENT_ID else None
+    if not client_id:
+        logger.error("Google Sign-In rejected: GOOGLE_CLIENT_ID is not configured.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google Sign-In is not configured on this server.",
+        )
+
     try:
-        client_id = settings.GOOGLE_CLIENT_ID.strip() if settings.GOOGLE_CLIENT_ID else None
         id_info = google_id_token.verify_oauth2_token(
             clean_cred,
             google_requests.Request(),
@@ -512,7 +519,7 @@ def verify_google_id_token(credential: str) -> dict:
         logger.warning(f"Invalid Google ID token: {ve}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid Google token: {str(ve)}",
+            detail="Invalid Google authentication token.",
             headers={"WWW-Authenticate": "Bearer"},
         )
     except Exception as e:

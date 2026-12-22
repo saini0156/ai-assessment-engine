@@ -3,6 +3,7 @@ import hmac
 import io
 import json
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import jwt
@@ -360,3 +361,127 @@ def test_asgi_entrypoint_health_openapi_and_headers():
         paths = openapi_res.json().get("paths", {})
         assert "/api/v1/auth/login" in paths
         assert "/api/v1/quiz/generate" in paths
+
+
+def test_google_auth_requires_client_id_when_not_testing(client, monkeypatch):
+    """Outside TESTING mock mode, Google OAuth fails safely with 503 if GOOGLE_CLIENT_ID is unset."""
+    monkeypatch.setenv("TESTING", "0")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "")
+    res = client.post("/api/v1/auth/google", json={"credential": "fake.google.jwt.token"})
+    assert res.status_code == 503
+
+
+def test_non_admin_cannot_regenerate_public_podcast(client, db):
+    """Students cannot overwrite shared public curriculum podcasts via regenerate=True."""
+    _, admin_headers = _make_user(db, role="admin")
+    _, student_headers = _make_user(db, role="student")
+
+    subj_name = f"PublicAudio_{uuid.uuid4().hex[:5]}"
+    up = client.post(
+        "/api/v1/syllabus/upload-pdf",
+        headers=admin_headers,
+        data={"subject": subj_name},
+        files={"file": ("unit.txt", io.BytesIO(b"Wave optics interference and diffraction."), "text/plain")},
+    )
+    assert up.status_code == 200
+
+    res = client.post(
+        "/api/v1/podcast/generate",
+        headers=student_headers,
+        json={"subject": subj_name, "language": "English", "regenerate": True},
+    )
+    assert res.status_code == 403
+
+
+def test_cors_blocks_untrusted_origin_and_allows_configured_origin(client):
+    """CORS must allow configured origins and never echo back untrusted origins."""
+    allowed_origin = [o.strip() for o in settings.FRONTEND_ORIGINS.split(",") if o.strip()][0]
+
+    good = client.options(
+        "/api/v1/auth/login",
+        headers={
+            "Origin": allowed_origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Authorization,Content-Type",
+        },
+    )
+    assert good.headers.get("access-control-allow-origin") == allowed_origin
+
+    bad = client.get("/health", headers={"Origin": "https://attacker.example.com"})
+    assert bad.status_code == 200
+    assert bad.headers.get("access-control-allow-origin") is None
+
+
+def test_sql_injection_inputs_fail_safely(client, db):
+    """SQL injection payloads across login, syllabus, and leaderboard parameters do not break ORM queries."""
+    _, student_headers = _make_user(db)
+    sqli = "' OR '1'='1'; DROP TABLE users; --"
+
+    login_res = client.post("/api/v1/auth/login", json={"email": sqli, "password": "SomePassword!2026"})
+    assert login_res.status_code in (401, 422)
+
+    lb_res = client.get(f"/api/v1/leaderboard/topic?subject={sqli}&topic=Optics")
+    assert lb_res.status_code == 200
+
+    hist_res = client.get(f"/api/v1/syllabus/subjects", headers=student_headers)
+    assert hist_res.status_code == 200
+    assert db.query(User).count() >= 1
+
+
+def test_concurrent_quiz_submissions_atomic_single_winner(client, db):
+    """Parallel submissions for the same quiz session allow only one atomic winner."""
+    student, headers = _make_user(db)
+    gen_res = client.post(
+        "/api/v1/quiz/generate",
+        headers=headers,
+        json={"subject": "Physics", "topic": "Mechanics", "count": 2, "difficulty": "Easy"},
+    )
+    assert gen_res.status_code == 200
+    qid = gen_res.json()["quiz_session_id"]
+
+    # Clear lock/memory flags between worker simulation and exercise DB atomic guard directly
+    def _attempt(opt: str) -> bool:
+        return db_service.persist_quiz_submission(
+            quiz_session_id=qid,
+            score_percentage=50.0,
+            answers={"q_1": opt},
+            user_id=student.id,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(_attempt, ["A", "B"]))
+
+    assert results.count(True) == 1
+    assert results.count(False) == 1
+
+
+def test_database_transaction_rollback_and_connection_reuse(db):
+    """Failed DB commit rolls back cleanly and keeps subsequent session queries working."""
+    from sqlalchemy.exc import IntegrityError
+
+    u1 = User(
+        id=str(uuid.uuid4()),
+        full_name="Rollback Check",
+        email=f"rollback_{uuid.uuid4().hex[:6]}@example.com",
+        hashed_password=hash_password("RollbackPass!2026"),
+        role="student",
+        is_active=True,
+    )
+    db.add(u1)
+    db.commit()
+
+    # Duplicate email must fail cleanly and roll back without poisoning connection reuse
+    dup = User(
+        id=str(uuid.uuid4()),
+        full_name="Dup Check",
+        email=u1.email,
+        hashed_password=hash_password("RollbackPass!2026"),
+        role="student",
+        is_active=True,
+    )
+    db.add(dup)
+    with pytest.raises(IntegrityError):
+        db.commit()
+    db.rollback()
+
+    assert db.query(User).filter(User.id == u1.id).first() is not None
