@@ -1,7 +1,7 @@
 import logging
 from typing import List, Optional, Any, Dict
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, HTTPException, Depends, Request
 from fastapi.responses import JSONResponse
 
@@ -28,7 +28,7 @@ from app.models.schemas import (
 )
 
 from app.models.user import User
-from app.services.auth_service import get_optional_current_user, get_current_user
+from app.services.auth_service import get_current_user
 from app.services.llm_service import llm_service, QuizTranslationError
 from app.services.session_store import session_store
 try:
@@ -131,6 +131,11 @@ def generate_quiz(
     except QuizTranslationError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
 
+    internal_session.owner_user_id = current_user.id if current_user else None
+    internal_session.expires_at = datetime.now(timezone.utc) + timedelta(
+        seconds=max(60, int(settings.QUIZ_SESSION_TTL_SECONDS))
+    )
+
     # Store securely in server-side session store
     session_store.save_session(internal_session)
     if db_service:
@@ -190,7 +195,7 @@ def submit_quiz(
             db_state = db_service.get_quiz_session_status(request.quiz_session_id)
             if db_state:
                 owner_id = db_state.get("user_id")
-                if owner_id and owner_id != "demo-student-id" and owner_id != current_user.id:
+                if owner_id and owner_id != current_user.id and current_user.role != "admin":
                     raise HTTPException(
                         status_code=403,
                         detail="You are not authorized to submit this quiz session.",
@@ -201,12 +206,22 @@ def submit_quiz(
                         status_code=409,
                         detail="This quiz session has already been submitted.",
                     )
+                if db_state.get("is_expired"):
+                    raise HTTPException(
+                        status_code=410,
+                        detail="This quiz session has expired.",
+                    )
 
         session = session_store.get_session(request.quiz_session_id)
         if not session:
             raise HTTPException(
                 status_code=404,
                 detail=f"Quiz session '{request.quiz_session_id}' not found or has expired.",
+            )
+        if session.owner_user_id and session.owner_user_id != current_user.id and current_user.role != "admin":
+            raise HTTPException(
+                status_code=403,
+                detail="You are not authorized to submit this quiz session.",
             )
 
         correct_count = 0
@@ -267,6 +282,11 @@ def submit_quiz(
                             status_code=409,
                             detail="This quiz session has already been submitted.",
                         )
+                    if post_state and post_state.get("is_expired"):
+                        raise HTTPException(
+                            status_code=410,
+                            detail="This quiz session has expired.",
+                        )
             except HTTPException:
                 raise
             except Exception as e:
@@ -294,18 +314,13 @@ def submit_quiz(
 @router.get("/history", response_model=List[Any])
 def get_quiz_history(
     limit: int = 50,
-    current_user: Optional[User] = Depends(get_optional_current_user),
+    current_user: User = Depends(get_current_user),
 ):
-    """Fetch quiz history from Supabase PostgreSQL.
-    - If user is logged in: returns their own attempts with correct_count and scores (newest first).
-    - If unauthenticated guest: returns recent public session history.
-    """
+    """Fetch the authenticated user's own quiz history from Supabase PostgreSQL (newest first)."""
     if not db_service:
         return []
     try:
-        if current_user:
-            return db_service.get_user_quiz_history(user_id=current_user.id)
-        return db_service.get_quiz_history(limit=limit)
+        return db_service.get_user_quiz_history(user_id=current_user.id)[: max(1, min(limit, 200))]
     except Exception as e:
         logger.exception("Failed to fetch quiz history from database: %s", e)
         return []
@@ -387,6 +402,10 @@ def generate_fix_mistakes_quiz(
         difficulty="Mixed",
         language=request.language or "Auto",
         is_full_syllabus=False,
+        owner_user_id=current_user.id,
+        expires_at=datetime.now(timezone.utc) + timedelta(
+            seconds=max(60, int(settings.QUIZ_SESSION_TTL_SECONDS))
+        ),
         questions={q.id: q for q in questions_list},
     )
 
@@ -421,16 +440,38 @@ def generate_fix_mistakes_quiz(
     )
 
 @router.get("/{quiz_session_id}", response_model=QuizGenerateResponse)
-def get_quiz_by_id(quiz_session_id: str):
-    """Fetch an active quiz by ID.
+def get_quiz_by_id(
+    quiz_session_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Fetch an active quiz owned by the authenticated student (or admin).
     ZERO-LEAK SECURITY: Returns public questions ONLY (no answers, no explanations).
-    Allows quizzes to be shareable and refresh-proof.
     """
+    if db_service:
+        db_state = db_service.get_quiz_session_status(quiz_session_id)
+        if db_state:
+            owner_id = db_state.get("user_id")
+            if owner_id and owner_id != current_user.id and current_user.role != "admin":
+                raise HTTPException(
+                    status_code=403,
+                    detail="You are not authorized to access this quiz session.",
+                )
+            if db_state.get("is_expired"):
+                raise HTTPException(
+                    status_code=410,
+                    detail="This quiz session has expired.",
+                )
+
     session = session_store.get_session(quiz_session_id)
     if not session:
         raise HTTPException(
             status_code=404,
             detail=f"Quiz session '{quiz_session_id}' not found or has expired.",
+        )
+    if session.owner_user_id and session.owner_user_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to access this quiz session.",
         )
     public_questions = [
         PublicQuestion(
@@ -510,20 +551,59 @@ def get_quiz_results(
 def submit_question_feedback(
     quiz_session_id: str,
     payload: QuizFeedbackCreate,
-    current_user: Optional[User] = Depends(get_optional_current_user),
+    http_request: Request,
+    current_user: User = Depends(get_current_user),
 ):
-    """Store per‑question feedback from the frontend.
+    """Store per-question feedback from the authenticated session owner (or admin).
     Returns the generated feedback ID.
     """
+    if current_user.role != "admin":
+        rate_limit_key = quiz_rate_limiter.get_client_key(http_request, current_user.id)
+        quiz_rate_limiter.check(
+            f"{rate_limit_key}:feedback",
+            settings.FEEDBACK_RATE_LIMIT_PER_MIN,
+            "Too many feedback submissions. Please wait a minute and try again.",
+        )
+
+    if db_service:
+        db_state = db_service.get_quiz_session_status(quiz_session_id)
+        if db_state and db_state.get("user_id") and db_state.get("user_id") != current_user.id and current_user.role != "admin":
+            raise HTTPException(
+                status_code=403,
+                detail="You are not authorized to submit feedback on this quiz session.",
+            )
+
+    session = session_store.get_session(quiz_session_id)
+    if session and session.owner_user_id and session.owner_user_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to submit feedback on this quiz session.",
+        )
+
     data = payload.model_dump()
-    if current_user:
-        data["user_id"] = str(current_user.id)
-    # Save using the feedback service
+    # Authoritatively bind user_id from verified JWT, never client body
+    data["user_id"] = str(current_user.id)
     fb_id = feedback_service.save_feedback(quiz_session_id, data)
     return {"feedback_id": fb_id}
 
 
 @router.get("/{quiz_session_id}/feedback", response_model=List[dict])
-def get_quiz_feedback(quiz_session_id: str):
-    """Retrieve feedback records for a given quiz session."""
+def get_quiz_feedback(
+    quiz_session_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Retrieve feedback records for a given quiz session owned by the user (or admin)."""
+    if db_service:
+        db_state = db_service.get_quiz_session_status(quiz_session_id)
+        if db_state and db_state.get("user_id") and db_state.get("user_id") != current_user.id and current_user.role != "admin":
+            raise HTTPException(
+                status_code=403,
+                detail="You are not authorized to view feedback for this quiz session.",
+            )
+    session = session_store.get_session(quiz_session_id)
+    if session and session.owner_user_id and session.owner_user_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to view feedback for this quiz session.",
+        )
     return feedback_service.list_feedback(quiz_session_id)

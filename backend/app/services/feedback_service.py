@@ -35,7 +35,13 @@ class FeedbackService:
             logger.warning("DB service not available – feedback will be stored in session store: %s", exc)
 
     def _append_to_backup_file(self, record: Dict[str, Any]) -> None:
-        """Always save a persistent copy to disk so feedback is never lost."""
+        """Persist a local backup copy when running outside read-only serverless runtimes."""
+        try:
+            from app.config import settings
+            if (settings.IS_VERCEL or os.getenv("TESTING", "").lower() in ("1", "true", "yes")) and os.path.abspath(self.backup_file) == os.path.abspath(BACKUP_FILE):
+                return
+        except Exception:
+            pass
         try:
             with self._file_lock:
                 os.makedirs(os.path.dirname(self.backup_file), exist_ok=True)
@@ -88,12 +94,11 @@ class FeedbackService:
 
     def _save_to_session_store(self, quiz_session_id: str, record: Dict[str, Any]) -> None:
         try:
-            from app.services.session_store import session_store
-            sess = session_store.get_session(quiz_session_id) or {}
-            sess.setdefault("feedback", []).append(record)
-            session_store.save_session(sess)
+            if not hasattr(self, "_memory_feedback"):
+                self._memory_feedback: Dict[str, List[Dict[str, Any]]] = {}
+            self._memory_feedback.setdefault(quiz_session_id, []).append(record)
         except Exception as exc:
-            logger.warning("Session store fallback error: %s", exc)
+            logger.warning("In-memory feedback fallback error: %s", exc)
 
     # ---------------------------------------------------------------------
     # Read
@@ -107,6 +112,7 @@ class FeedbackService:
             except Exception as e:
                 logger.error("fetch_feedback_by_quiz DB error: %s", e)
 
-        from app.services.session_store import session_store
-        sess = session_store.get_session(quiz_session_id) or {}
-        return sess.get("feedback", [])
+        mem_fb = getattr(self, "_memory_feedback", {}).get(quiz_session_id, [])
+        if mem_fb:
+            return list(mem_fb)
+        return []

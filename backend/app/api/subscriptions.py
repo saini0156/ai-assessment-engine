@@ -316,14 +316,33 @@ async def razorpay_subscription_webhook(request: Request):
     pay_entity = (((event_data.get("payload") or {}).get("payment") or {}).get("entity") or {})
     order_entity = (((event_data.get("payload") or {}).get("order") or {}).get("entity") or {})
     order_id = str(pay_entity.get("order_id") or order_entity.get("id") or "").strip()
-    payment_id = str(pay_entity.get("id") or f"wh_{uuid.uuid4().hex[:10]}").strip()
+    payment_id = str(pay_entity.get("id") or "").strip()
 
-    if not order_id:
-        return {"status": "ignored", "reason": "missing_order_id"}
+    if not order_id or not payment_id:
+        return {"status": "ignored", "reason": "missing_order_or_payment_id"}
+
+    if str(pay_entity.get("currency") or "INR").upper() != "INR":
+        return {"status": "ignored", "reason": "invalid_currency"}
 
     sub_row = db_service.get_subscription_by_order(order_id)
     if not sub_row:
         return {"status": "ignored", "reason": "order_not_found"}
+
+    expected_paise = max(0, int(sub_row.get("amount_inr") or 0)) * 100
+    paid_amount = pay_entity.get("amount")
+    if expected_paise > 0 and (paid_amount is None or int(paid_amount) < expected_paise):
+        logger.warning(
+            "Ignored Razorpay webhook underpayment for order %s: expected>=%s got=%s",
+            order_id,
+            expected_paise,
+            paid_amount,
+        )
+        return {"status": "ignored", "reason": "amount_mismatch"}
+
+    if sub_row.get("status") == "active":
+        return {"status": "already_active", "order_id": order_id}
+    if sub_row.get("status") != "pending":
+        return {"status": "ignored", "reason": f"invalid_state_{sub_row.get('status')}"}
 
     plan = db_service.get_subscription_plan(sub_row["plan_id"], include_inactive=True) or get_plan_by_id(sub_row["plan_id"]) or {"duration_days": 30}
     activated = db_service.activate_subscription_by_order(
