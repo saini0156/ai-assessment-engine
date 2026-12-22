@@ -19,7 +19,8 @@ from app.models.schemas import (
     UserEntitlementsResponse,
 )
 from app.models.user import User
-from app.services.auth_service import get_current_admin, get_current_user
+from app.services.auth_service import get_current_admin, get_current_user, get_trusted_client_ip
+from app.services.rate_limiter import SlidingWindowRateLimiter
 from app.services.subscription_plans import SUBSCRIPTION_PLANS, get_plan_by_id
 
 logger = logging.getLogger(__name__)
@@ -30,6 +31,7 @@ except ImportError:
     db_service = None
 
 router = APIRouter(prefix="/subscriptions", tags=["Subscriptions"])
+subscription_rate_limiter = SlidingWindowRateLimiter(namespace="subscriptions", window_seconds=60.0)
 
 
 @router.get("/plans", response_model=List[SubscriptionPlanItem])
@@ -85,7 +87,8 @@ def admin_list_subscription_payments(
     """Admin Only: View all student subscription payments, Razorpay payment IDs, and active statuses."""
     if not db_service:
         return []
-    return [AdminPaymentItem(**row) for row in db_service.list_admin_payments(limit=limit)]
+    safe_limit = min(max(1, limit), 500)
+    return [AdminPaymentItem(**row) for row in db_service.list_admin_payments(limit=safe_limit)]
 
 
 @router.get("/me", response_model=UserEntitlementsResponse)
@@ -105,6 +108,7 @@ def get_my_subscription_entitlements(
 @router.post("/checkout", response_model=SubscriptionCheckoutResponse)
 def create_subscription_checkout(
     request: SubscriptionCheckoutRequest,
+    http_request: Request,
     current_user: User = Depends(get_current_user),
 ):
     """
@@ -117,6 +121,12 @@ def create_subscription_checkout(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Database service unavailable.",
         )
+
+    subscription_rate_limiter.check(
+        f"checkout:{current_user.id}:{get_trusted_client_ip(http_request)}",
+        10,
+        "Too many checkout requests. Please wait a minute and try again.",
+    )
 
     plan = db_service.get_subscription_plan(request.plan_id)
     if not plan:
@@ -196,6 +206,7 @@ def create_subscription_checkout(
 @router.post("/verify", response_model=UserEntitlementsResponse)
 def verify_subscription_payment(
     request: SubscriptionVerifyRequest,
+    http_request: Request,
     current_user: User = Depends(get_current_user),
 ):
     """
@@ -207,6 +218,12 @@ def verify_subscription_payment(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Database service unavailable.",
         )
+
+    subscription_rate_limiter.check(
+        f"verify:{current_user.id}:{get_trusted_client_ip(http_request)}",
+        10,
+        "Too many payment verification attempts. Please wait a minute and try again.",
+    )
 
     rzp_secret = getattr(settings, "RAZORPAY_KEY_SECRET", "") or ""
     if not rzp_secret:
@@ -228,6 +245,8 @@ def verify_subscription_payment(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found.")
     if sub_row["user_id"] != current_user.id and current_user.role != "admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized for this order.")
+    if sub_row.get("status") not in ("pending", "active"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This order can no longer be verified.")
     plan = db_service.get_subscription_plan(sub_row["plan_id"], include_inactive=True) or get_plan_by_id(sub_row["plan_id"]) or {"duration_days": 30}
 
     activated = db_service.activate_subscription_by_order(

@@ -79,9 +79,10 @@ async def validate_file_content(file: UploadFile, content_bytes: bytes) -> None:
             from pypdf import PdfReader
             PdfReader(io.BytesIO(content_bytes))
         except Exception as e:
+            logger.warning("Rejected invalid PDF upload '%s': %s", file.filename, e)
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid PDF file: {str(e)}",
+                detail="Invalid or corrupted PDF file.",
             )
     elif filename_lower.endswith(".txt"):
         if b"\x00" in content_bytes:

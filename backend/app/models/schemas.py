@@ -72,7 +72,7 @@ class QuizGenerateRequest(BaseModel):
     difficulty: str = Field("Medium", example="Medium")
     language: Optional[str] = Field("Auto", example="Auto")
     fresh: Optional[bool] = Field(False, description="Set True to force fresh AI generation instead of using question bank")
-    context: Optional[str] = Field(None, description="Optional raw notes text to ground questions directly in document material")
+    context: Optional[str] = Field(None, max_length=50000, description="Optional raw notes text to ground questions directly in document material")
     is_full_syllabus: Optional[bool] = Field(False, description="Set True to distribute questions evenly across all syllabus topics")
     mode: Optional[str] = Field("hybrid", description="Quiz mode: 'notes' (100% textbook notes), 'hybrid' (notes theory + AI real-world application), or 'ai' (broad AI curriculum knowledge)")
 
@@ -860,9 +860,9 @@ class TopicLeaderboardResponse(BaseModel):
 # =========================================================================
 
 class PodcastGenerateRequest(BaseModel):
-    document_id: Optional[str] = None
-    subject: Optional[str] = None
-    topic: Optional[str] = None
+    document_id: Optional[str] = Field(default=None, max_length=64)
+    subject: Optional[str] = Field(default=None, max_length=120)
+    topic: Optional[str] = Field(default=None, max_length=150)
     language: str = "Hinglish"
     focus_prompt: Optional[str] = Field(default=None, max_length=200)
     regenerate: bool = False

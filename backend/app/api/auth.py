@@ -304,10 +304,16 @@ def update_me(
 )
 def change_password(
     payload: ChangePasswordRequest,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Verify current password and update to a new strong password."""
+    auth_rate_limiter.check(
+        f"pwchange:{current_user.id}:{get_trusted_client_ip(request)}",
+        5,
+        "Too many password change attempts. Please wait a minute and try again.",
+    )
     change_own_password(
         db,
         current_user,
@@ -325,10 +331,16 @@ def change_password(
 )
 def initiate_email_change(
     payload: EmailChangeRequest,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Send a verification link/token to the user's new email address before updating."""
+    forgot_password_rate_limiter.check(
+        f"emailchange:{current_user.id}:{get_trusted_client_ip(request)}",
+        settings.FORGOT_PASSWORD_RATE_LIMIT_PER_MIN,
+        "Too many email change requests. Please wait a minute and try again.",
+    )
     pending = request_email_change(
         db,
         current_user,
@@ -349,10 +361,16 @@ def initiate_email_change(
 )
 def complete_email_change(
     payload: EmailChangeConfirmRequest,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Confirm pending email change using the verification token sent to the new address."""
+    forgot_password_rate_limiter.check(
+        f"emailconfirm:{current_user.id}:{get_trusted_client_ip(request)}",
+        settings.FORGOT_PASSWORD_RATE_LIMIT_PER_MIN,
+        "Too many email confirmation attempts. Please wait a minute and try again.",
+    )
     updated = confirm_email_change(db, current_user, payload.token)
     return UserProfileResponse(
         status="success",

@@ -221,6 +221,12 @@ async def generate_podcast_episode(
             detail="Custom podcast focus prompts are a Pro feature. Buy a subscription plan to unlock all Pro features.",
         )
 
+    if not is_private and request.regenerate and current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only administrators can regenerate official syllabus podcasts.",
+        )
+
     if not request.regenerate:
         cached_ep = await run_in_threadpool(db_service.get_podcast_episode_by_cache_key, cache_key)
         if cached_ep and cached_ep.get("status") == "ready":
