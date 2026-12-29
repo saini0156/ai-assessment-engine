@@ -933,6 +933,17 @@ export function MobileProfileView() {
           }}
         >
           <ThemeToggle variant="row" />
+          <Link
+            href="/referrals"
+            className="flex min-h-[44px] items-center justify-between rounded-xl px-3 text-xs font-bold"
+            style={{
+              backgroundColor: "var(--ob-ok-soft)",
+              color: "var(--ob-ok)",
+            }}
+          >
+            <span>Refer &amp; Earn · Wallet &amp; Cash Rewards</span>
+            <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
+          </Link>
           {user && (
             <Link
               href="/profile#privacy-data-heading"

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -9,6 +10,7 @@ import {
   Copy,
   Crown,
   FileText,
+  Gift,
   Loader2,
   RefreshCw,
   Sparkles,
@@ -19,6 +21,7 @@ import { getSession } from "@/lib/session";
 import { PlansPageSkeleton } from "@/components/ui/Skeletons";
 import type {
   MySubscriptionResponse,
+  ReferralCheckoutPreviewResponse,
   SubscriptionCheckoutResponse,
   SubscriptionPlan,
 } from "@/types";
@@ -77,6 +80,9 @@ export function StudyPlansCard({ isDesktop = false }: { isDesktop?: boolean }) {
 
   const [selectedCycle, setSelectedCycle] = useState<string>("");
   const [selectedPlanId, setSelectedPlanId] = useState<string>("");
+  const [checkoutPreview, setCheckoutPreview] = useState<ReferralCheckoutPreviewResponse | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [applyDiscount, setApplyDiscount] = useState(true);
 
   const [checkingOut, setCheckingOut] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -86,6 +92,8 @@ export function StudyPlansCard({ isDesktop = false }: { isDesktop?: boolean }) {
   const [receiptData, setReceiptData] = useState<{
     planName: string;
     amountInr: number;
+    originalAmountInr?: number;
+    discountAmountInr?: number;
     pdfsAdded: number;
     podcastsAdded: number;
     totalPdfs: number;
@@ -153,6 +161,32 @@ export function StudyPlansCard({ isDesktop = false }: { isDesktop?: boolean }) {
     [cyclePlans, selectedPlanId]
   );
 
+  // Fetch backend-calculated checkout price & referral discount preview
+  useEffect(() => {
+    const planId = activePlan?.plan_id;
+    const session = getSession();
+    if (!planId || !session?.access_token) {
+      setCheckoutPreview(null);
+      return;
+    }
+    let cancelled = false;
+    setPreviewLoading(true);
+    apiClient
+      .getReferralCheckoutPreview(planId)
+      .then((res) => {
+        if (!cancelled) setCheckoutPreview(res);
+      })
+      .catch(() => {
+        if (!cancelled) setCheckoutPreview(null);
+      })
+      .finally(() => {
+        if (!cancelled) setPreviewLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activePlan?.plan_id]);
+
   const handleCycleSelect = (cycle: string) => {
     setSelectedCycle(cycle);
     setCheckoutError(null);
@@ -180,7 +214,19 @@ export function StudyPlansCard({ isDesktop = false }: { isDesktop?: boolean }) {
     setActivatedMessage(null);
 
     try {
-      const checkout = await apiClient.checkoutSubscription(activePlan.plan_id);
+      const hasDiscountPreview = Boolean(
+        checkoutPreview &&
+          checkoutPreview.plan_id === activePlan.plan_id &&
+          checkoutPreview.has_discount
+      );
+      const shouldApplyDiscount = Boolean(applyDiscount && hasDiscountPreview);
+      const checkout = await apiClient.checkoutSubscription({
+        plan_id: activePlan.plan_id,
+        apply_referral_discount: shouldApplyDiscount,
+        ...(shouldApplyDiscount && checkoutPreview?.entitlement?.id
+          ? { discount_entitlement_id: checkoutPreview.entitlement.id }
+          : {}),
+      });
 
       if (checkout.checkout_mode === "razorpay" && checkout.razorpay_key_id) {
         const loaded = await loadRazorpayScript();
@@ -224,6 +270,8 @@ export function StudyPlansCard({ isDesktop = false }: { isDesktop?: boolean }) {
               setReceiptData({
                 planName: checkout.plan_name,
                 amountInr: checkout.amount_inr,
+                originalAmountInr: checkout.original_amount_inr,
+                discountAmountInr: checkout.discount_amount_inr,
                 pdfsAdded: activePlan.pdf_limit,
                 podcastsAdded: activePlan.podcast_limit,
                 totalPdfs: updated.pdf_limit,
@@ -480,6 +528,10 @@ export function StudyPlansCard({ isDesktop = false }: { isDesktop?: boolean }) {
               verifying={verifying}
               error={checkoutError}
               pending={Boolean(pendingManual)}
+              checkoutPreview={checkoutPreview}
+              previewLoading={previewLoading}
+              applyDiscount={applyDiscount}
+              onToggleDiscount={setApplyDiscount}
             />
           ) : (
             <>
@@ -487,6 +539,18 @@ export function StudyPlansCard({ isDesktop = false }: { isDesktop?: boolean }) {
               <div className="grid gap-3 sm:grid-cols-2">
                 {cyclePlans.map((plan) => {
                   const on = activePlan?.plan_id === plan.plan_id;
+                  const showDiscounted = Boolean(
+                    on &&
+                      applyDiscount &&
+                      checkoutPreview &&
+                      checkoutPreview.plan_id === plan.plan_id &&
+                      checkoutPreview.has_discount &&
+                      checkoutPreview.discount_amount_inr > 0
+                  );
+                  const displayPrice =
+                    showDiscounted && checkoutPreview
+                      ? checkoutPreview.final_amount_inr
+                      : plan.amount_inr;
                   return (
                     <button
                       key={plan.plan_id}
@@ -534,7 +598,12 @@ export function StudyPlansCard({ isDesktop = false }: { isDesktop?: boolean }) {
                       </div>
 
                       <div className="text-xl font-black tabular-nums">
-                        ₹{plan.amount_inr}{" "}
+                        {showDiscounted && checkoutPreview && (
+                          <span className="mr-1.5 text-sm font-semibold line-through opacity-55">
+                            ₹{checkoutPreview.original_amount_inr}
+                          </span>
+                        )}
+                        ₹{displayPrice}{" "}
                         <span className="text-xs font-normal" style={{ color: "var(--ob-muted)" }}>
                           / {formatCycleLabel(plan.billing_cycle)} ({plan.duration_days}d)
                         </span>
@@ -563,9 +632,47 @@ export function StudyPlansCard({ isDesktop = false }: { isDesktop?: boolean }) {
                 })}
               </div>
 
+              {checkoutPreview &&
+                activePlan &&
+                checkoutPreview.plan_id === activePlan.plan_id &&
+                checkoutPreview.has_discount &&
+                checkoutPreview.discount_amount_inr > 0 && (
+                  <div
+                    className="space-y-2 rounded-2xl p-3.5 text-xs"
+                    style={{
+                      backgroundColor: "var(--ob-ok-soft)",
+                      border: "1px solid var(--ob-ok)",
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-extrabold" style={{ color: "var(--ob-ok)" }}>
+                        <Gift className="h-4 w-4" />
+                        Referral Discount (-₹{checkoutPreview.discount_amount_inr})
+                      </span>
+                      <label className="inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 font-bold">
+                        <input
+                          type="checkbox"
+                          checked={applyDiscount}
+                          onChange={(e) => setApplyDiscount(e.target.checked)}
+                          className="h-4 w-4 accent-[#16A34A]"
+                        />
+                        Apply
+                      </label>
+                    </div>
+                    {applyDiscount && (
+                      <div className="flex items-center justify-between text-[11px]" style={{ color: "var(--ob-muted)" }}>
+                        <span>Original Price: ₹{checkoutPreview.original_amount_inr}</span>
+                        <span className="font-extrabold" style={{ color: "var(--ob-text)" }}>
+                          Payable: ₹{checkoutPreview.final_amount_inr}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
               <button
                 type="button"
-                disabled={!activePlan || checkingOut || verifying}
+                disabled={!activePlan || checkingOut || verifying || previewLoading}
                 onClick={() => void handleCheckout()}
                 className="tap-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full text-xs font-extrabold disabled:opacity-60"
                 style={{
@@ -573,17 +680,41 @@ export function StudyPlansCard({ isDesktop = false }: { isDesktop?: boolean }) {
                   color: "var(--ob-pill-fg)",
                 }}
               >
-                {checkingOut || verifying ? (
+                {checkingOut || verifying || previewLoading ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    {verifying ? "Verifying payment..." : "Starting checkout..."}
+                    {verifying
+                      ? "Verifying payment..."
+                      : previewLoading
+                        ? "Checking discount..."
+                        : "Starting checkout..."}
                   </>
                 ) : activePlan ? (
-                  `Proceed to Pay ₹${activePlan.amount_inr} →`
+                  `Proceed to Pay ₹${
+                    applyDiscount &&
+                    checkoutPreview &&
+                    checkoutPreview.plan_id === activePlan.plan_id &&
+                    checkoutPreview.has_discount
+                      ? checkoutPreview.final_amount_inr
+                      : activePlan.amount_inr
+                  } →`
                 ) : (
                   "Select a plan"
                 )}
               </button>
+
+              <Link
+                href="/referrals"
+                className="tap-btn flex min-h-[44px] items-center justify-center gap-1.5 rounded-full text-xs font-bold"
+                style={{
+                  backgroundColor: "var(--ob-soft)",
+                  color: "var(--ob-text)",
+                  border: "1px solid var(--ob-border)",
+                }}
+              >
+                <Gift className="h-3.5 w-3.5" style={{ color: "var(--ob-ok)" }} />
+                Refer &amp; Earn ₹50 Cash or 20% Off →
+              </Link>
             </>
           )}
 
@@ -677,6 +808,13 @@ export function StudyPlansCard({ isDesktop = false }: { isDesktop?: boolean }) {
                 <span style={{ color: "var(--muted)" }}>Amount Paid</span>
                 <strong className="text-sm tabular-nums">₹{receiptData.amountInr}.00</strong>
               </div>
+              {typeof receiptData.discountAmountInr === "number" &&
+                receiptData.discountAmountInr > 0 && (
+                  <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                    <span>Referral Discount Saved</span>
+                    <strong className="tabular-nums">-₹{receiptData.discountAmountInr}.00</strong>
+                  </div>
+                )}
               <div
                 className="flex items-center gap-2.5 rounded-2xl p-2.5"
                 style={{ backgroundColor: "var(--elevated)" }}

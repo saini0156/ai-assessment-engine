@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail, User } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import { validatePassword } from "@/lib/password";
+import { captureReferralFromUrl, clearStoredReferralCode, getStoredReferralCode } from "@/lib/referral";
 import { saveSession } from "@/lib/session";
 import { GoogleButton } from "@/components/auth/GoogleButton";
+import { ReferralCodeInput } from "@/components/auth/ReferralCodeInput";
 import { MobileTopBar } from "@/components/mobile/MobileShell";
 
 function getRedirectTarget(): string {
@@ -23,6 +25,7 @@ export function MobileSignupView() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [referralCode, setReferralCode] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -31,6 +34,8 @@ export function MobileSignupView() {
 
   useEffect(() => {
     setRedirect(getRedirectTarget());
+    const ref = captureReferralFromUrl();
+    if (ref) setReferralCode(ref);
   }, []);
 
   const loginHref =
@@ -54,11 +59,14 @@ export function MobileSignupView() {
 
     setLoading(true);
     try {
+      const activeRef = (referralCode || getStoredReferralCode()).trim() || undefined;
       const data = await apiClient.signup({
         name: name.trim(),
         email: email.trim(),
         password,
+        referral_code: activeRef,
       });
+      clearStoredReferralCode();
       saveSession(data);
       sessionStorage.setItem("mm_mobile_onboarded", "1");
       router.push(redirect);
@@ -73,7 +81,9 @@ export function MobileSignupView() {
       setLoading(true);
       setError(null);
       try {
-        const data = await apiClient.googleLogin(credential);
+        const activeRef = (referralCode || getStoredReferralCode()).trim() || undefined;
+        const data = await apiClient.googleLogin(credential, activeRef);
+        clearStoredReferralCode();
         saveSession(data);
         sessionStorage.setItem("mm_mobile_onboarded", "1");
         router.push(redirect);
@@ -82,7 +92,7 @@ export function MobileSignupView() {
         setLoading(false);
       }
     },
-    [router, redirect]
+    [router, redirect, referralCode]
   );
 
   return (
@@ -242,6 +252,13 @@ export function MobileSignupView() {
                 )}
               </button>
             </div>
+
+            <ReferralCodeInput
+              value={referralCode}
+              onChange={setReferralCode}
+              variant="mobile"
+              disabled={loading}
+            />
 
             {error && (
               <div

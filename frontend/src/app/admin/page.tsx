@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   Crown,
+  Gift,
   Library,
   ListChecks,
   MessageSquare,
@@ -309,6 +310,11 @@ export default function AdminDashboard() {
                 sub: "Edit prices & view orders",
               },
               {
+                href: "/admin/referrals",
+                title: "Refer & Earn",
+                sub: "Payouts, reviews & rules",
+              },
+              {
                 href: "/admin/feedback",
                 title: "Feedback",
                 sub: `${feedbackCount ?? 0} total reports`,
@@ -317,7 +323,7 @@ export default function AdminDashboard() {
               <Link
                 key={item.href}
                 href={item.href}
-                className="tap-btn space-y-1 rounded-[20px] p-3.5 text-left last:col-span-2"
+                className="tap-btn space-y-1 rounded-[20px] p-3.5 text-left"
                 style={{
                   backgroundColor: "var(--s8-surface)",
                   border: "1px solid var(--s8-border)",
@@ -416,10 +422,11 @@ export default function AdminDashboard() {
       </div>
 
       {/* Quick Actions (makes all Admin tools one-tap on mobile & desktop) */}
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {[
           { href: "/admin/users", label: "Manage Users", icon: Users, sub: "Roles, passwords & activity" },
           { href: "/admin/plans", label: "Plans & Payments", icon: Crown, sub: "Edit pricing & paid students" },
+          { href: "/admin/referrals", label: "Refer & Earn", icon: Gift, sub: "Payouts, reviews & settings" },
           { href: "/admin/upload-pdf", label: "Upload PDF", icon: UploadCloud, sub: "Syllabi & PDF Manager" },
           { href: "/admin/subjects", label: "Browse Subjects", icon: Library, sub: "Topics & summaries" },
           { href: "/admin/feedback", label: "View Feedback", icon: MessageSquare, sub: "Student reports" },

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
 import { apiClient } from "@/lib/api";
+import { captureReferralFromUrl, clearStoredReferralCode, getStoredReferralCode } from "@/lib/referral";
 import { saveSession } from "@/lib/session";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { MobileTopBar } from "@/components/mobile/MobileShell";
@@ -27,6 +28,7 @@ export function MobileLoginView() {
 
   useEffect(() => {
     setRedirect(getRedirectTarget());
+    captureReferralFromUrl();
   }, []);
 
   const signupHref =
@@ -55,7 +57,9 @@ export function MobileLoginView() {
       setLoading(true);
       setError(null);
       try {
-        const data = await apiClient.googleLogin(credential);
+        const storedRef = getStoredReferralCode().trim() || undefined;
+        const data = await apiClient.googleLogin(credential, storedRef);
+        clearStoredReferralCode();
         saveSession(data);
         sessionStorage.setItem("mm_mobile_onboarded", "1");
         router.push(redirect);

@@ -305,6 +305,7 @@ const TABS = [
     icon: Receipt,
     match: (p: string) =>
       p.startsWith("/plans") ||
+      p.startsWith("/referrals") ||
       p.startsWith("/history") ||
       p.startsWith("/profile") ||
       p.startsWith("/admin"),

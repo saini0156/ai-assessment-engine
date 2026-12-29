@@ -274,6 +274,7 @@ export interface SignupRequest {
   name: string;
   email: string;
   password: string;
+  referral_code?: string;
 }
 
 export interface AuthResponse {
@@ -483,11 +484,20 @@ export interface MySubscriptionResponse {
   features: Record<string, boolean>;
 }
 
+export interface SubscriptionCheckoutRequest {
+  plan_id: string;
+  apply_referral_discount?: boolean;
+  discount_entitlement_id?: string;
+}
+
 export interface SubscriptionCheckoutResponse {
   subscription_id: string;
   order_id: string;
   plan_id: string;
   plan_name: string;
+  original_amount_inr?: number;
+  discount_amount_inr?: number;
+  applied_discount_entitlement_id?: string | null;
   amount_inr: number;
   amount_paise: number;
   currency: string;
@@ -537,4 +547,193 @@ export interface AdminPaymentItem {
   starts_at?: string | null;
   expires_at?: string | null;
   created_at?: string | null;
+}
+
+// =========================================================================
+// 8. Refer & Earn + Wallet
+// =========================================================================
+
+export interface ReferralValidateResponse {
+  valid: boolean;
+  code?: string | null;
+  new_student_discount_percent?: number | null;
+  discount_validity_days?: number | null;
+  message?: string | null;
+}
+
+export interface ReferralApplyResponse {
+  applied: boolean;
+  code?: string | null;
+  message?: string | null;
+  new_student_discount_percent?: number | null;
+  discount_validity_days?: number | null;
+}
+
+export interface ReferralDiscountEntitlement {
+  id: string;
+  code?: string | null;
+  source?: string | null;
+  discount_percent: number;
+  status: string;
+  expires_at?: string | null;
+  used_at?: string | null;
+  created_at?: string | null;
+}
+
+export interface ReferralCheckoutPreviewResponse {
+  plan_id: string;
+  original_amount_inr: number;
+  discount_amount_inr: number;
+  final_amount_inr: number;
+  final_amount_paise: number;
+  has_discount: boolean;
+  entitlement?: ReferralDiscountEntitlement | null;
+}
+
+export interface ReferralMilestoneItem {
+  id: string;
+  milestone_number?: number;
+  title?: string;
+  required_purchases?: number;
+  current_purchases?: number;
+  status: "locked" | "completed" | "claimed" | string;
+  selected_reward?: "CASH" | "DISCOUNT" | null;
+  reward_amount_inr?: number | null;
+  discount_percent?: number | null;
+  claimed_at?: string | null;
+  created_at?: string | null;
+}
+
+export interface ReferralHistoryItem {
+  id: string;
+  referred_user_name?: string | null;
+  referred_user_email?: string | null;
+  status: "pending" | "qualified" | "purchased" | "approved" | "rejected" | string;
+  plan_name?: string | null;
+  purchase_amount_inr?: number | null;
+  created_at?: string | null;
+  purchased_at?: string | null;
+}
+
+export interface ReferralEarningItem {
+  id: string;
+  type?: string;
+  amount_inr: number;
+  description?: string | null;
+  status?: string;
+  created_at?: string | null;
+}
+
+export interface ReferralDashboardResponse {
+  programme_enabled: boolean;
+  referral_code: string;
+  referral_link: string;
+  total_referrals: number;
+  successful_purchases: number;
+  pending_referrals: number;
+  completed_milestones: number;
+  available_reward_choices: number;
+  purchases_per_milestone: number;
+  cash_reward_amount: number;
+  referrer_discount_percent: number;
+  new_student_discount_percent: number;
+  discount_validity_days: number;
+  milestones: ReferralMilestoneItem[];
+  discount_entitlements: ReferralDiscountEntitlement[];
+  earnings: ReferralEarningItem[];
+  history: ReferralHistoryItem[];
+}
+
+export interface WalletTransactionItem {
+  id: string;
+  type: "credit" | "debit" | string;
+  amount: number;
+  description?: string | null;
+  status?: string | null;
+  reference?: string | null;
+  created_at?: string | null;
+}
+
+export interface WalletResponse {
+  currency: string;
+  available_balance: number;
+  pending_balance: number;
+  total_earned: number;
+  total_withdrawn: number;
+  minimum_withdrawal_amount: number;
+  transactions: WalletTransactionItem[];
+}
+
+export interface WalletPayoutRequestItem {
+  id: string;
+  amount: number;
+  payout_method: "upi" | "bank" | string;
+  payout_destination: string;
+  status: "pending" | "approved" | "processing" | "completed" | "failed" | "rejected" | string;
+  payout_reference?: string | null;
+  failure_reason?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface WalletPayoutCreateRequest {
+  amount: number;
+  payout_method: "upi" | "bank";
+  payout_destination: string;
+  idempotency_key?: string;
+}
+
+export interface AdminReferralSettings {
+  programme_enabled: boolean;
+  new_student_discount_percent: number;
+  purchases_per_milestone: number;
+  cash_reward_amount: number;
+  referrer_discount_percent: number;
+  discount_validity_days: number;
+  minimum_withdrawal_amount: number;
+}
+
+export interface AdminReferralRecord {
+  id: string;
+  referrer_name?: string | null;
+  referrer_email?: string | null;
+  referred_name?: string | null;
+  referred_email?: string | null;
+  referral_code?: string | null;
+  status: string;
+  purchase_amount_inr?: number | null;
+  plan_name?: string | null;
+  created_at?: string | null;
+}
+
+export interface AdminReferralsOverviewResponse {
+  programme_enabled?: boolean;
+  total_referrals: number;
+  pending_referrals?: number;
+  successful_purchases?: number;
+  completed_milestones?: number;
+  total_cash_rewards_inr?: number;
+  total_payouts_pending_inr?: number;
+  referrals?: AdminReferralRecord[];
+}
+
+export interface AdminPayoutItem {
+  id: string;
+  user_id?: string;
+  user_name?: string | null;
+  user_email?: string | null;
+  amount: number;
+  payout_method: "upi" | "bank" | string;
+  payout_destination: string;
+  status: "pending" | "approved" | "processing" | "completed" | "failed" | "rejected" | string;
+  payout_reference?: string | null;
+  failure_reason?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface AdminPayoutUpdateRequest {
+  status: "approved" | "processing" | "completed" | "failed" | "rejected";
+  payout_reference?: string;
+  failure_reason?: string;
 }
