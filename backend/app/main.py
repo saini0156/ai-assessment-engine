@@ -15,6 +15,9 @@ from app.api.tutor import router as tutor_router
 from app.api.leaderboard import router as leaderboard_router
 from app.api.podcast import router as podcast_router
 from app.api.subscriptions import router as subscriptions_router
+from app.api.referrals import router as referrals_router
+from app.api.wallet import router as wallet_router
+from app.api.admin_referrals import router as admin_referrals_router
 
 logger = logging.getLogger(__name__)
 
@@ -174,6 +177,9 @@ app.include_router(tutor_router, prefix=settings.API_V1_PREFIX)
 app.include_router(leaderboard_router, prefix=settings.API_V1_PREFIX)
 app.include_router(podcast_router, prefix=settings.API_V1_PREFIX)
 app.include_router(subscriptions_router, prefix=settings.API_V1_PREFIX)
+app.include_router(referrals_router, prefix=settings.API_V1_PREFIX)
+app.include_router(wallet_router, prefix=settings.API_V1_PREFIX)
+app.include_router(admin_referrals_router, prefix=settings.API_V1_PREFIX)
 
 
 def _ensure_user_columns(engine) -> None:
@@ -331,6 +337,25 @@ def _ensure_security_schema(engine) -> None:
             conn.execute(text("CREATE INDEX IF NOT EXISTS ix_quiz_sessions_expires_at ON quiz_sessions (expires_at)"))
 
 
+def _ensure_referral_schema(engine) -> None:
+    """Idempotently add Refer & Earn columns on user_subscriptions and ensure default settings row."""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    if "user_subscriptions" in tables:
+        sub_cols = {col["name"] for col in inspector.get_columns("user_subscriptions")}
+        with engine.begin() as conn:
+            if "original_amount_inr" not in sub_cols:
+                conn.execute(text("ALTER TABLE user_subscriptions ADD COLUMN original_amount_inr NUMERIC(10, 2)"))
+            if "discount_amount_inr" not in sub_cols:
+                conn.execute(text("ALTER TABLE user_subscriptions ADD COLUMN discount_amount_inr NUMERIC(10, 2) NOT NULL DEFAULT 0.00"))
+            if "final_amount_paise" not in sub_cols:
+                conn.execute(text("ALTER TABLE user_subscriptions ADD COLUMN final_amount_paise INTEGER"))
+            if "discount_entitlement_id" not in sub_cols:
+                conn.execute(text("ALTER TABLE user_subscriptions ADD COLUMN discount_entitlement_id VARCHAR(36)"))
+
+
 def _bootstrap_db_background() -> None:
     """Initialize schema and seed defaults without blocking server port binding on cold starts."""
     from app.database import Base, engine, SessionLocal
@@ -338,12 +363,13 @@ def _bootstrap_db_background() -> None:
     db = None
     try:
         Base.metadata.create_all(bind=engine)
-        _ensure_user_columns(engine)
+        _ensure_schema_columns(engine)
         _ensure_security_schema(engine)
         _ensure_document_columns(engine)
         _ensure_performance_indexes(engine)
         _ensure_private_upload_schema(engine)
         _ensure_podcast_columns(engine)
+        _ensure_referral_schema(engine)
         db = SessionLocal()
         seed_default_users(db)
     except Exception as e:
@@ -353,7 +379,8 @@ def _bootstrap_db_background() -> None:
             db.close()
 
 
-@app.api_route("/", methods=["GET", "HEAD"])
+@app.get("/")
+@app.head("/", include_in_schema=False)
 def root():
     # Minimal info in production
     if settings.ENVIRONMENT == "production":
@@ -367,6 +394,7 @@ def root():
     }
 
 
-@app.api_route("/health", methods=["GET", "HEAD"])
+@app.get("/health")
+@app.head("/health", include_in_schema=False)
 def health():
     return {"status": "healthy"}

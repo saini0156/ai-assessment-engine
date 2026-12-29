@@ -249,14 +249,25 @@ def test_google_login_existing_user(client, db):
     assert data["user"]["id"] == existing_admin.id
 
 
-def test_google_login_invalid_token(client):
-    """Test that an invalid / garbage token returns 401 Unauthorized."""
+def test_google_login_invalid_token(client, monkeypatch):
+    """Test that an invalid / garbage token returns 401 Unauthorized when Google SSO is configured."""
+    monkeypatch.setattr("app.config.settings.GOOGLE_CLIENT_ID", "test-google-client-id.apps.googleusercontent.com")
     res = client.post(
         "/api/v1/auth/google",
         json={"credential": "invalid_fake_token_1234567890"}
     )
     assert res.status_code == 401
     assert "google authentication failed" in res.json()["detail"].lower() or "invalid" in res.json()["detail"].lower()
+
+
+def test_google_login_unconfigured_returns_503(client, monkeypatch):
+    """Test that Google Sign-In fails closed with 503 when GOOGLE_CLIENT_ID is unconfigured."""
+    monkeypatch.setattr("app.config.settings.GOOGLE_CLIENT_ID", "")
+    res = client.post(
+        "/api/v1/auth/google",
+        json={"credential": "invalid_fake_token_1234567890"}
+    )
+    assert res.status_code == 503
 
 
 def test_google_login_missing_credential(client):

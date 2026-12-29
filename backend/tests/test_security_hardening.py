@@ -31,6 +31,7 @@ def test_signup_cannot_escalate_to_admin(client):
 def test_mock_google_token_blocked_outside_testing(client, monkeypatch):
     """mock_google_* credentials must be rejected with 401 when TESTING is disabled."""
     monkeypatch.setenv("TESTING", "0")
+    monkeypatch.setattr("app.config.settings.GOOGLE_CLIENT_ID", "test-google-client-id.apps.googleusercontent.com")
     res = client.post(
         "/api/v1/auth/google",
         json={"credential": "mock_google_attacker"},

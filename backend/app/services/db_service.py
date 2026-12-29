@@ -3446,10 +3446,21 @@ class DatabaseService:
         plan: Dict[str, Any],
         order_id: str,
         payment_provider: str = "razorpay",
+        original_amount_inr: Optional[Any] = None,
+        discount_amount_inr: Any = 0,
+        final_amount_paise: Optional[int] = None,
+        discount_entitlement_id: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         """Persist a pending subscription checkout order."""
         db = SessionLocal()
         try:
+            orig_amt = original_amount_inr if original_amount_inr is not None else plan["amount_inr"]
+            paise_val = (
+                int(final_amount_paise)
+                if final_amount_paise is not None
+                else int(plan["amount_inr"]) * 100
+            )
+            final_int_inr = max(1, int(round(paise_val / 100.0)))
             sub = UserSubscription(
                 id=str(uuid.uuid4()),
                 user_id=user_id,
@@ -3459,7 +3470,11 @@ class DatabaseService:
                 pdf_limit=int(plan["pdf_limit"]),
                 podcast_limit=int(plan["podcast_limit"]),
                 billing_cycle=plan["billing_cycle"],
-                amount_inr=int(plan["amount_inr"]),
+                amount_inr=final_int_inr,
+                original_amount_inr=orig_amt,
+                discount_amount_inr=discount_amount_inr,
+                final_amount_paise=paise_val,
+                discount_entitlement_id=discount_entitlement_id,
                 currency="INR",
                 status="pending",
                 payment_provider=payment_provider,
@@ -3467,6 +3482,9 @@ class DatabaseService:
                 is_pro=True,
             )
             db.add(sub)
+            if discount_entitlement_id:
+                from app.services.referral_service import reserve_discount_entitlement
+                reserve_discount_entitlement(db, discount_entitlement_id, order_id)
             db.commit()
             db.refresh(sub)
             return {
@@ -3476,6 +3494,8 @@ class DatabaseService:
                 "plan_name": sub.plan_name,
                 "order_id": sub.provider_order_id,
                 "amount_inr": int(sub.amount_inr),
+                "final_amount_paise": int(sub.final_amount_paise or paise_val),
+                "discount_entitlement_id": sub.discount_entitlement_id,
             }
         except Exception as e:
             db.rollback()
@@ -3496,6 +3516,8 @@ class DatabaseService:
                 "plan_id": sub.plan_id,
                 "status": sub.status,
                 "amount_inr": int(sub.amount_inr or 0),
+                "final_amount_paise": int(sub.final_amount_paise) if sub.final_amount_paise is not None else int(sub.amount_inr or 0) * 100,
+                "discount_entitlement_id": sub.discount_entitlement_id,
             }
         finally:
             db.close()
@@ -3598,6 +3620,17 @@ class DatabaseService:
                 if existing and existing.status == "active":
                     return {"id": str(existing.id), "user_id": str(existing.user_id), "plan_id": existing.plan_id}
                 return None
+            db.flush()
+            sub_fresh = db.query(UserSubscription).filter(UserSubscription.id == sub.id).first()
+            if sub_fresh:
+                from app.services.referral_service import (
+                    redeem_discount_entitlement,
+                    record_qualifying_purchase,
+                )
+                if sub_fresh.discount_entitlement_id:
+                    redeem_discount_entitlement(db, sub_fresh.discount_entitlement_id, order_id)
+                if sub_fresh.payment_provider == "razorpay" or (payment_id and not payment_id.startswith("admin_grant_")):
+                    record_qualifying_purchase(db, sub_fresh, payment_id)
             db.commit()
             return {"id": str(sub.id), "user_id": str(sub.user_id), "plan_id": sub.plan_id}
         except Exception as e:

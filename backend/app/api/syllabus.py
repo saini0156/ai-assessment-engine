@@ -270,6 +270,7 @@ async def _process_and_store_syllabus_upload(
             await run_in_threadpool(storage_service.delete_object, uploaded_new_cloud_key)
 
         if db_service and document_id:
+            db = None
             try:
                 db = db_service.SessionLocal()
                 db.add(AuditLog(
@@ -289,9 +290,13 @@ async def _process_and_store_syllabus_upload(
                     }),
                 ))
                 db.commit()
-                db.close()
             except Exception as e:
+                if db is not None:
+                    db.rollback()
                 logger.warning("Failed to write audit log for syllabus upload: %s", e)
+            finally:
+                if db is not None:
+                    db.close()
 
         return SyllabusUploadResponse(
             status="success",
@@ -529,6 +534,7 @@ def delete_syllabus_document(
     if storage_service.is_cloud_path(storage_path) and storage_service.is_configured():
         cloud_object_deleted = storage_service.delete_object(storage_path)
 
+    db = None
     try:
         db = db_service.SessionLocal()
         db.add(AuditLog(
@@ -541,9 +547,13 @@ def delete_syllabus_document(
             user_agent=request.headers.get("user-agent"),
         ))
         db.commit()
-        db.close()
     except Exception as exc:
+        if db is not None:
+            db.rollback()
         logger.warning("Failed to write audit log for document delete: %s", exc)
+    finally:
+        if db is not None:
+            db.close()
 
     return {
         "status": "success",

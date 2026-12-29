@@ -94,3 +94,7 @@ class AuditAction:
     ADMIN_LOGIN = "admin_login"
     SETTINGS_CHANGE = "settings_change"
     BULK_OPERATION = "bulk_operation"
+    REFERRAL_REVIEW = "referral_review"
+    REFERRAL_SETTINGS_CHANGE = "referral_settings_change"
+    PAYOUT_UPDATE = "payout_update"
+    WALLET_ADJUSTMENT = "wallet_adjustment"
