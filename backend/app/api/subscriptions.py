@@ -135,8 +135,26 @@ def create_subscription_checkout(
             detail=f"Subscription plan '{request.plan_id}' not found.",
         )
 
-    amount_inr = int(plan["amount_inr"])
-    amount_paise = amount_inr * 100
+    orig_amount_inr = int(plan["amount_inr"])
+    from app.services.db_service import SessionLocal as _get_db_session
+    db_sess = _get_db_session()
+    try:
+        from decimal import Decimal
+        from app.services.referral_service import calculate_discounted_checkout
+
+        final_inr, discount_inr, amount_paise, selected_ent = calculate_discounted_checkout(
+            db_sess,
+            user_id=current_user.id,
+            plan_id=plan["plan_id"],
+            original_amount_inr=Decimal(orig_amount_inr),
+            apply_discount=bool(getattr(request, "apply_referral_discount", True)),
+            requested_entitlement_id=getattr(request, "discount_entitlement_id", None),
+        )
+        amount_inr = max(1, int(round(amount_paise / 100.0)))
+        applied_ent_id = selected_ent.id if selected_ent else None
+    finally:
+        db_sess.close()
+
     rzp_key = getattr(settings, "RAZORPAY_KEY_ID", "") or ""
     rzp_secret = getattr(settings, "RAZORPAY_KEY_SECRET", "") or ""
 
@@ -156,6 +174,7 @@ def create_subscription_checkout(
                     "notes": {
                         "user_id": current_user.id,
                         "plan_id": plan["plan_id"],
+                        "discount_entitlement_id": applied_ent_id or "",
                     },
                 },
                 timeout=15.0,
@@ -184,6 +203,10 @@ def create_subscription_checkout(
         plan=plan,
         order_id=order_id,
         payment_provider=provider,
+        original_amount_inr=orig_amount_inr,
+        discount_amount_inr=discount_inr,
+        final_amount_paise=amount_paise,
+        discount_entitlement_id=applied_ent_id,
     )
     if not created:
         raise HTTPException(
@@ -198,6 +221,9 @@ def create_subscription_checkout(
         plan_name=plan["name"],
         amount_inr=amount_inr,
         amount_paise=amount_paise,
+        original_amount_inr=float(orig_amount_inr),
+        discount_amount_inr=float(discount_inr),
+        applied_discount_entitlement_id=applied_ent_id,
         checkout_mode=checkout_mode,
         razorpay_key_id=rzp_key if checkout_mode == "razorpay" else None,
     )
@@ -329,25 +355,128 @@ async def razorpay_subscription_webhook(request: Request):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid JSON payload.")
 
     event_name = str(event_data.get("event") or "").strip()
-    if event_name not in {"payment.captured", "order.paid"}:
-        return {"status": "ignored", "event": event_name}
+    event_id = (
+        (request.headers.get("X-Razorpay-Event-Id") or "").strip()
+        or str(event_data.get("id") or "").strip()
+        or hashlib.sha256(raw_body).hexdigest()
+    )
+
+    from datetime import datetime, timezone
+    from app.models.referral import PaymentWebhookEvent
+    from app.services.referral_service import handle_payment_refund_or_chargeback
+
+    from app.services.db_service import SessionLocal as _get_db_session
+    db_evt = _get_db_session()
+    evt_row = None
+    try:
+        existing_evt = (
+            db_evt.query(PaymentWebhookEvent)
+            .filter(
+                PaymentWebhookEvent.provider == "razorpay",
+                PaymentWebhookEvent.provider_event_id == event_id,
+            )
+            .first()
+        )
+        if existing_evt and existing_evt.processing_status in ("processed", "ignored"):
+            return {"status": "duplicate_ignored", "event": event_name, "event_id": event_id}
+
+        if existing_evt is None:
+            evt_row = PaymentWebhookEvent(
+                provider="razorpay",
+                provider_event_id=event_id,
+                event_type=event_name or "unknown",
+                payload_json=raw_body.decode("utf-8", errors="replace"),
+                processing_status="received",
+            )
+            db_evt.add(evt_row)
+            db_evt.commit()
+            db_evt.refresh(evt_row)
+        else:
+            evt_row = existing_evt
+    except Exception:
+        db_evt.rollback()
+        return {"status": "duplicate_ignored", "event": event_name, "event_id": event_id}
+    finally:
+        db_evt.close()
+
+    def _finish_event(proc_status: str, err_msg: str | None = None) -> None:
+        if not evt_row:
+            return
+        from app.services.db_service import SessionLocal as _get_db_session
+        db_u = _get_db_session()
+        try:
+            row = db_u.query(PaymentWebhookEvent).filter(PaymentWebhookEvent.id == evt_row.id).first()
+            if row:
+                row.processing_status = proc_status
+                row.processed_at = datetime.now(timezone.utc)
+                if err_msg:
+                    row.error_message = err_msg[:500]
+                db_u.commit()
+        finally:
+            db_u.close()
 
     pay_entity = (((event_data.get("payload") or {}).get("payment") or {}).get("entity") or {})
     order_entity = (((event_data.get("payload") or {}).get("order") or {}).get("entity") or {})
+    refund_entity = (((event_data.get("payload") or {}).get("refund") or {}).get("entity") or {})
+    dispute_entity = (((event_data.get("payload") or {}).get("dispute") or {}).get("entity") or {})
+
+    if event_name in {"payment.refunded", "refund.processed", "payment.dispute.created", "payment.dispute.lost"}:
+        ref_payment_id = str(
+            pay_entity.get("id")
+            or refund_entity.get("payment_id")
+            or dispute_entity.get("payment_id")
+            or ""
+        ).strip() or None
+        ref_order_id = str(pay_entity.get("order_id") or order_entity.get("id") or "").strip() or None
+        from app.services.db_service import SessionLocal as _get_db_session
+        db_rev = _get_db_session()
+        try:
+            reversed_any = handle_payment_refund_or_chargeback(
+                db_rev,
+                payment_id=ref_payment_id,
+                order_id=ref_order_id,
+                reason=event_name,
+            )
+            _finish_event("processed")
+            return {"status": "reversed" if reversed_any else "ignored", "event": event_name}
+        except Exception as exc:
+            db_rev.rollback()
+            _finish_event("failed", str(exc))
+            raise
+        finally:
+            db_rev.close()
+
+    if event_name not in {"payment.captured", "order.paid"}:
+        _finish_event("ignored")
+        return {"status": "ignored", "event": event_name}
+
+    # Never treat authorized-but-uncaptured payments as qualifying purchases
+    pay_status = str(pay_entity.get("status") or "").strip().lower()
+    if event_name == "payment.captured" and pay_status and pay_status != "captured":
+        _finish_event("ignored")
+        return {"status": "ignored", "reason": f"payment_status_{pay_status}"}
+
     order_id = str(pay_entity.get("order_id") or order_entity.get("id") or "").strip()
     payment_id = str(pay_entity.get("id") or "").strip()
 
     if not order_id or not payment_id:
+        _finish_event("ignored")
         return {"status": "ignored", "reason": "missing_order_or_payment_id"}
 
     if str(pay_entity.get("currency") or "INR").upper() != "INR":
+        _finish_event("ignored")
         return {"status": "ignored", "reason": "invalid_currency"}
 
     sub_row = db_service.get_subscription_by_order(order_id)
     if not sub_row:
+        _finish_event("ignored")
         return {"status": "ignored", "reason": "order_not_found"}
 
-    expected_paise = max(0, int(sub_row.get("amount_inr") or 0)) * 100
+    expected_paise = int(
+        sub_row.get("final_amount_paise")
+        if sub_row.get("final_amount_paise") is not None
+        else max(0, int(sub_row.get("amount_inr") or 0)) * 100
+    )
     paid_amount = pay_entity.get("amount")
     if expected_paise > 0 and (paid_amount is None or int(paid_amount) < expected_paise):
         logger.warning(
@@ -356,11 +485,14 @@ async def razorpay_subscription_webhook(request: Request):
             expected_paise,
             paid_amount,
         )
+        _finish_event("ignored", "amount_mismatch")
         return {"status": "ignored", "reason": "amount_mismatch"}
 
     if sub_row.get("status") == "active":
+        _finish_event("processed")
         return {"status": "already_active", "order_id": order_id}
     if sub_row.get("status") != "pending":
+        _finish_event("ignored")
         return {"status": "ignored", "reason": f"invalid_state_{sub_row.get('status')}"}
 
     plan = db_service.get_subscription_plan(sub_row["plan_id"], include_inactive=True) or get_plan_by_id(sub_row["plan_id"]) or {"duration_days": 30}
@@ -369,4 +501,5 @@ async def razorpay_subscription_webhook(request: Request):
         payment_id=payment_id,
         duration_days=int(plan["duration_days"]),
     )
+    _finish_event("processed" if activated else "failed")
     return {"status": "activated" if activated else "failed", "order_id": order_id}

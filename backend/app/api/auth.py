@@ -159,7 +159,15 @@ def signup(
             detail="An account with this email address already exists. Please sign in instead."
         )
 
+    ref_code = (getattr(payload, "referral_code", None) or "").strip()
+    if ref_code:
+        from app.services.referral_service import validate_referral_code
+        validate_referral_code(db, ref_code)
+
     user = create_user(db, payload)
+    if ref_code:
+        from app.services.referral_service import apply_referral_for_user
+        apply_referral_for_user(db, user.id, ref_code, is_new_user=True)
 
     token_data = {
         "sub": user.id,
@@ -241,7 +249,17 @@ def google_login(
         "Too many Google sign-in attempts. Please wait a minute and try again.",
     )
     google_info = verify_google_id_token(payload.credential)
+    google_email = (google_info.get("email") or "").strip().lower()
+    existed_before = bool(google_email and get_user_by_email(db, google_email) is not None)
     user = get_or_create_google_user(db, google_info)
+
+    ref_code = (getattr(payload, "referral_code", None) or "").strip()
+    if ref_code and not existed_before:
+        from app.services.referral_service import apply_referral_for_user
+        try:
+            apply_referral_for_user(db, user.id, ref_code, is_new_user=True)
+        except HTTPException:
+            pass
 
     token_data = {
         "sub": user.id,

@@ -585,3 +585,44 @@ def test_student_insights_streak_and_fix_my_mistakes_flow(client, db):
     assert client.post("/api/v1/quiz/fix-mistakes", headers=headers, json={"subject": subj_name}).status_code == 404
 
 
+def test_session_store_tracks_and_evicts_by_owner_user_id():
+    from app.models.schemas import InternalQuizSession, InternalQuestion
+    from app.services.session_store import SessionStore
+
+    store = SessionStore(ttl_seconds=300, max_sessions=10, max_sessions_per_user=2)
+
+    def _mk_session(sid: str, owner_id: str) -> InternalQuizSession:
+        return InternalQuizSession(
+            quiz_session_id=sid,
+            subject="Math",
+            topic="Algebra",
+            difficulty="Medium",
+            owner_user_id=owner_id,
+            questions={
+                "q1": InternalQuestion(
+                    id="q1",
+                    question="2+2?",
+                    options={"A": "3", "B": "4", "C": "5", "D": "6"},
+                    correct_option="B",
+                    explanation="2+2=4",
+                )
+            },
+        )
+
+    store._save_local(_mk_session("s1", "user-a"))
+    store._save_local(_mk_session("s2", "user-a"))
+    assert store._user_session_counts.get("user-a") == 2
+
+    # Saving a 3rd session for user-a must evict s1 and keep count at 2
+    store._save_local(_mk_session("s3", "user-a"))
+    assert store._user_session_counts.get("user-a") == 2
+    assert "s1" not in store._sessions
+    assert "s2" in store._sessions and "s3" in store._sessions
+
+    # Dropping remaining sessions clears the per-user counter cleanly
+    assert store.delete_session("s2") is True
+    assert store.delete_session("s3") is True
+    assert "user-a" not in store._user_session_counts
+
+
+

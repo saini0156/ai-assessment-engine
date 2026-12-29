@@ -87,17 +87,27 @@ class SessionStore:
             self._redis = None
         return self._redis
 
+    @staticmethod
+    def _session_user_key(session: Optional[InternalQuizSession]) -> str:
+        if session is None:
+            return "anonymous"
+        return (
+            getattr(session, "owner_user_id", None)
+            or getattr(session, "user_id", None)
+            or "anonymous"
+        )
+
     def _drop_locked(self, sid: str, *, clear_submitted: bool = True) -> bool:
         """Remove a session and its locks from memory (caller must hold self._lock)."""
         if clear_submitted:
             self._submitted_ids.discard(sid)
         self._submit_locks.pop(sid, None)
         self._timestamps.pop(sid, None)
-        
+
         # Decrement user session count
         session = self._sessions.pop(sid, None)
         if session:
-            user_id = getattr(session, 'user_id', None) or "anonymous"
+            user_id = self._session_user_key(session)
             self._user_session_counts[user_id] = max(0, self._user_session_counts.get(user_id, 1) - 1)
             if self._user_session_counts[user_id] == 0:
                 self._user_session_counts.pop(user_id, None)
@@ -129,16 +139,12 @@ class SessionStore:
 
     def _save_local(self, session: InternalQuizSession) -> None:
         now = time.monotonic()
-        user_id = (
-            getattr(session, 'owner_user_id', None)
-            or getattr(session, 'user_id', None)
-            or "anonymous"
-        )
-        
+        user_id = self._session_user_key(session)
+
         with self._lock:
             # Check if this is a new session for this user
             is_new_session = session.quiz_session_id not in self._sessions
-            
+
             # Enforce per-user session limit
             if is_new_session:
                 user_count = self._user_session_counts.get(user_id, 0)
@@ -146,7 +152,7 @@ class SessionStore:
                     # Evict oldest session for this user
                     user_sessions = [
                         (sid, ts) for sid, ts in self._timestamps.items()
-                        if getattr(self._sessions.get(sid), 'user_id', None) == user_id
+                        if self._session_user_key(self._sessions.get(sid)) == user_id
                     ]
                     if user_sessions:
                         oldest_user_sid = min(user_sessions, key=lambda x: x[1])[0]

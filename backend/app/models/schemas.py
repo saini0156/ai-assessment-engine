@@ -485,6 +485,7 @@ class UserRegisterRequest(BaseModel):
     email: str = Field(..., min_length=5, max_length=255, example="student@example.com")
     password: str = Field(..., min_length=12, max_length=128, example="StrongPass123!")
     role: str = Field("student", example="student")
+    referral_code: Optional[str] = Field(None, max_length=32)
 
     @model_validator(mode="before")
     @classmethod
@@ -528,6 +529,7 @@ class GoogleLoginRequest(BaseModel):
         description="Google ID Token (JWT) issued by Google Identity Services",
         example="eyJhbGciOiJSUzI1NiIs..."
     )
+    referral_code: Optional[str] = Field(None, max_length=32)
 
 
 _EMAIL_FORMAT_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -982,6 +984,8 @@ class UserEntitlementsResponse(BaseModel):
 
 class SubscriptionCheckoutRequest(BaseModel):
     plan_id: str = Field(..., min_length=2, max_length=64)
+    apply_referral_discount: bool = True
+    discount_entitlement_id: Optional[str] = Field(None, max_length=36)
 
 
 class SubscriptionCheckoutResponse(BaseModel):
@@ -991,6 +995,9 @@ class SubscriptionCheckoutResponse(BaseModel):
     plan_name: str
     amount_inr: int
     amount_paise: int
+    original_amount_inr: Optional[float] = None
+    discount_amount_inr: float = 0.0
+    applied_discount_entitlement_id: Optional[str] = None
     currency: str = "INR"
     checkout_mode: str  # "razorpay" | "manual_upi_or_admin"
     razorpay_key_id: Optional[str] = None

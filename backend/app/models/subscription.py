@@ -1,8 +1,9 @@
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -104,6 +105,27 @@ class UserSubscription(Base):
 
     provider_payment_id: Mapped[Optional[str]] = mapped_column(
         String(120),
+        nullable=True,
+    )
+
+    original_amount_inr: Mapped[Optional[Decimal]] = mapped_column(
+        Numeric(10, 2),
+        nullable=True,
+    )
+
+    discount_amount_inr: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2),
+        nullable=False,
+        default=Decimal("0.00"),
+    )
+
+    final_amount_paise: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+
+    discount_entitlement_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
         nullable=True,
     )
 

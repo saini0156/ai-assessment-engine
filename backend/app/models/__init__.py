@@ -21,3 +21,16 @@ from app.models.free_trial_claim import FreeTrialClaim
 from app.models.podcast_episode import PodcastEpisode
 from app.models.subscription import SubscriptionPlanConfig, UserSubscription
 from app.models.security_state import RevokedToken, RateLimitBucket
+from app.models.referral import (
+    ReferralCode,
+    Referral,
+    ReferralPurchaseAttribution,
+    ReferralMilestone,
+    ReferralRewardChoice,
+    ReferralEarning,
+    DiscountEntitlement,
+    WalletTransaction,
+    PayoutRequest,
+    ReferralProgramSettings,
+    PaymentWebhookEvent,
+)
