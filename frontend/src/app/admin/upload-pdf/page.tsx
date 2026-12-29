@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { apiClient } from "@/lib/api";
 import {
@@ -13,8 +14,17 @@ import {
 } from "@/types";
 import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
 import { ResponsiveView } from "@/components/mobile/ResponsiveView";
-import { MobileTeacherUploadView } from "@/components/mobile/views/MobileTeacherUploadView";
-import { AudioPodcastPlayer } from "@/components/notes/AudioPodcastPlayer";
+import { GenericPageSkeleton, PodcastStudioPlayerSkeleton } from "@/components/ui/Skeletons";
+
+const MobileTeacherUploadView = dynamic(
+  () => import("@/components/mobile/views/MobileTeacherUploadView").then((m) => m.MobileTeacherUploadView),
+  { loading: () => <GenericPageSkeleton /> }
+);
+
+const AudioPodcastPlayer = dynamic(
+  () => import("@/components/notes/AudioPodcastPlayer").then((m) => m.AudioPodcastPlayer),
+  { loading: () => <PodcastStudioPlayerSkeleton /> }
+);
 import {
   ArrowRight,
   BookOpen,
@@ -51,32 +61,32 @@ import type { LucideIcon } from "lucide-react";
 // subject card. Full class names are written out so Tailwind can see them.
 const PALETTES = [
   {
-    bar: "border-t-neutral-900",
-    icon: "bg-indigo-100 text-indigo-700",
-    chip: "border-neutral-200 bg-neutral-50 text-neutral-800 hover:border-neutral-900 hover:bg-neutral-900 hover:text-white",
-    btn: "bg-neutral-900 text-white hover:bg-black",
-    label: "text-indigo-700",
+    bar: "border-t-[#2F3E46] dark:border-t-emerald-400",
+    icon: "bg-[#EDF1EE] text-[#2F3E46] dark:bg-white/10 dark:text-white",
+    chip: "border-[#E1E5DF] bg-[#EDF1EE] text-[#1A2320] hover:border-[#2F3E46] hover:bg-[#2F3E46] hover:text-white dark:border-white/10 dark:bg-white/5 dark:text-stone-200 dark:hover:bg-white/15",
+    btn: "bg-[#2F3E46] text-white hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400",
+    label: "text-[#52796F] dark:text-emerald-400",
   },
   {
-    bar: "border-t-neutral-900",
-    icon: "bg-emerald-100 text-emerald-700",
-    chip: "border-neutral-200 bg-neutral-50 text-neutral-800 hover:border-neutral-900 hover:bg-neutral-900 hover:text-white",
-    btn: "bg-neutral-900 text-white hover:bg-black",
-    label: "text-emerald-700",
+    bar: "border-t-[#52796F] dark:border-t-emerald-400",
+    icon: "bg-[#52796F]/15 text-[#2F3E46] dark:bg-emerald-500/15 dark:text-emerald-300",
+    chip: "border-[#E1E5DF] bg-[#EDF1EE] text-[#1A2320] hover:border-[#2F3E46] hover:bg-[#2F3E46] hover:text-white dark:border-white/10 dark:bg-white/5 dark:text-stone-200 dark:hover:bg-white/15",
+    btn: "bg-[#2F3E46] text-white hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400",
+    label: "text-[#52796F] dark:text-emerald-400",
   },
   {
-    bar: "border-t-neutral-900",
-    icon: "bg-rose-100 text-rose-700",
-    chip: "border-neutral-200 bg-neutral-50 text-neutral-800 hover:border-neutral-900 hover:bg-neutral-900 hover:text-white",
-    btn: "bg-neutral-900 text-white hover:bg-black",
-    label: "text-rose-700",
+    bar: "border-t-[#2F3E46] dark:border-t-amber-400",
+    icon: "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
+    chip: "border-[#E1E5DF] bg-[#EDF1EE] text-[#1A2320] hover:border-[#2F3E46] hover:bg-[#2F3E46] hover:text-white dark:border-white/10 dark:bg-white/5 dark:text-stone-200 dark:hover:bg-white/15",
+    btn: "bg-[#2F3E46] text-white hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400",
+    label: "text-[#52796F] dark:text-amber-400",
   },
   {
-    bar: "border-t-neutral-900",
-    icon: "bg-amber-100 text-amber-700",
-    chip: "border-neutral-200 bg-neutral-50 text-neutral-800 hover:border-neutral-900 hover:bg-neutral-900 hover:text-white",
-    btn: "bg-neutral-900 text-white hover:bg-black",
-    label: "text-amber-700",
+    bar: "border-t-[#52796F] dark:border-t-emerald-400",
+    icon: "bg-[#EDF1EE] text-[#52796F] dark:bg-white/10 dark:text-emerald-300",
+    chip: "border-[#E1E5DF] bg-[#EDF1EE] text-[#1A2320] hover:border-[#2F3E46] hover:bg-[#2F3E46] hover:text-white dark:border-white/10 dark:bg-white/5 dark:text-stone-200 dark:hover:bg-white/15",
+    btn: "bg-[#2F3E46] text-white hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400",
+    label: "text-[#52796F] dark:text-emerald-400",
   },
 ];
 
@@ -160,6 +170,7 @@ function DesktopUploadPdfPage() {
   const [adminPodcasts, setAdminPodcasts] = useState<PodcastEpisodeListItem[]>([]);
   const [loadingPodcasts, setLoadingPodcasts] = useState(false);
   const [activeAdminEpisode, setActiveAdminEpisode] = useState<PodcastEpisodeResponse | null>(null);
+  const [loadingAdminEpisode, setLoadingAdminEpisode] = useState(false);
   const [loadingDocs, setLoadingDocs] = useState(true);
   const [docsError, setDocsError] = useState<string | null>(null);
   const [docSubjectFilter, setDocSubjectFilter] = useState("");
@@ -395,7 +406,7 @@ function DesktopUploadPdfPage() {
     <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-3 pb-6 lg:h-[calc(100dvh-11rem)] lg:overflow-hidden lg:pb-0">
       {/* ============ Title row ============ */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h1 className="text-xl font-extrabold tracking-tight text-neutral-900 sm:text-2xl">
+        <h1 className="text-xl font-extrabold tracking-tight text-[#1A2320] dark:text-white sm:text-2xl">
           Upload PDF
         </h1>
 
@@ -403,19 +414,19 @@ function DesktopUploadPdfPage() {
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {!loadingSubjects && !subjectsError && subjects.length > 0 && (
               <>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-1 text-xs font-bold text-indigo-800 sm:px-3">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EDF1EE] px-2.5 py-1 text-xs font-bold text-[#2F3E46] dark:bg-white/10 dark:text-white sm:px-3">
                   <Library className="h-3.5 w-3.5" />
                   {subjects.length} {subjects.length === 1 ? "subject" : "subjects"}
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800 sm:px-3">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#52796F]/15 px-2.5 py-1 text-xs font-bold text-[#2F3E46] dark:bg-emerald-500/15 dark:text-emerald-300 sm:px-3">
                   <ListChecks className="h-3.5 w-3.5" />
                   {totalTopics} {totalTopics === 1 ? "topic" : "topics"}
                 </span>
               </>
             )}
             {storageStats && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-bold text-neutral-700 sm:px-3">
-                <HardDrive className="h-3.5 w-3.5 text-neutral-600" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-[#5C6B64] ring-1 ring-[#E1E5DF] dark:bg-[#24211F] dark:text-stone-300 dark:ring-white/15 sm:px-3">
+                <HardDrive className="h-3.5 w-3.5 text-[#52796F] dark:text-emerald-400" />
                 {storageStats.total_documents} {storageStats.total_documents === 1 ? "PDF" : "PDFs"}
                 <span className="hidden sm:inline">
                   {" "}· {storageStats.total_chunks} chunks · {Math.round(storageStats.total_text_kb)} KB
@@ -426,7 +437,7 @@ function DesktopUploadPdfPage() {
               <button
                 type="button"
                 onClick={() => setShowResult(true)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-neutral-300 bg-white px-2.5 py-1 text-xs font-bold text-neutral-800 transition hover:border-neutral-900 sm:px-3"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E1E5DF] bg-white px-2.5 py-1 text-xs font-bold text-[#1A2320] transition hover:border-[#2F3E46] dark:border-white/15 dark:bg-[#24211F] dark:text-white sm:px-3"
               >
                 <Sparkles className="h-3.5 w-3.5 text-amber-500" />
                 <span className="sm:hidden">Last upload</span>
@@ -442,26 +453,29 @@ function DesktopUploadPdfPage() {
       {/* ============ Form (left) + uploaded subjects (right) ============ */}
       <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:items-stretch lg:gap-5">
         {/* ---------- LEFT: upload form ---------- */}
-        <section className="flex min-h-0 flex-col rounded-2xl border border-t-4 border-neutral-200 border-t-neutral-900 bg-white p-3.5 shadow-sm sm:p-4">
+        <section
+          className="flex min-h-0 flex-col rounded-3xl border border-t-4 border-[#E1E5DF] border-t-[#2F3E46] bg-white p-4 dark:border-white/15 dark:border-t-amber-500 dark:bg-[#24211F] sm:p-5"
+          style={{ boxShadow: "var(--card-shadow)" }}
+        >
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EDF1EE] text-[#2F3E46] dark:bg-white/10 dark:text-white">
               <UploadCloud className="h-[18px] w-[18px]" />
             </span>
             <div className="min-w-0">
-              <h2 className="text-base font-extrabold leading-tight text-neutral-900">
+              <h2 className="text-base font-extrabold leading-tight text-[#1A2320] dark:text-white">
                 Upload a syllabus
               </h2>
-              <p className="text-xs text-neutral-500">PDF or TXT. Topics are extracted by AI.</p>
+              <p className="text-xs text-[#5C6B64] dark:text-stone-400">PDF or TXT. Topics are extracted by AI.</p>
             </div>
           </div>
 
           <form onSubmit={handleUpload} className="mt-3 flex min-h-0 flex-1 flex-col gap-3">
             <div>
-              <label htmlFor="subject" className="block text-sm font-bold text-neutral-900">
+              <label htmlFor="subject" className="block text-sm font-bold text-[#1A2320] dark:text-white">
                 Subject name
               </label>
               <div className="relative mt-1">
-                <BookOpen className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-indigo-500" />
+                <BookOpen className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#52796F] dark:text-emerald-400" />
                 {/* text-base on phones stops iOS Safari from zooming in when the field is focused */}
                 <input
                   id="subject"
@@ -470,13 +484,13 @@ function DesktopUploadPdfPage() {
                   onChange={(e) => setSubject(e.target.value)}
                   placeholder="e.g. Computer Science"
                   required
-                  className="w-full rounded-lg border border-neutral-300 bg-white py-3 pl-9 pr-3 text-base text-neutral-900 placeholder:text-neutral-400 transition focus:border-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-300 sm:py-2.5 sm:text-sm"
+                  className="w-full rounded-xl border border-[#E1E5DF] bg-[#F7F8F6] py-3 pl-9 pr-3 text-base text-[#1A2320] placeholder:text-[#5C6B64]/60 transition focus:border-[#2F3E46] focus:bg-white focus:outline-none dark:border-white/15 dark:bg-[#1C1917] dark:text-white sm:py-2.5 sm:text-sm"
                 />
               </div>
             </div>
 
             <div className="flex min-h-0 flex-1 flex-col">
-              <span className="block text-sm font-bold text-neutral-900">Syllabus file</span>
+              <span className="block text-sm font-bold text-[#1A2320] dark:text-white">Syllabus file</span>
 
               {file ? (
                 <div className="mt-1 flex items-center gap-3 rounded-xl border border-neutral-300 bg-neutral-50 p-3">
@@ -504,23 +518,23 @@ function DesktopUploadPdfPage() {
                   }}
                   onDragLeave={() => setDragging(false)}
                   onDrop={handleDrop}
-                  className={`mt-1 flex min-h-[130px] flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-3 py-5 text-center transition focus-within:ring-2 focus-within:ring-neutral-400 lg:min-h-[120px] lg:py-4 ${
+                  className={`mt-1 flex min-h-[130px] flex-1 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-3 py-5 text-center transition focus-within:ring-2 focus-within:ring-[#52796F] lg:min-h-[120px] lg:py-4 ${
                     dragging
-                      ? "border-neutral-900 bg-neutral-100"
-                      : "border-neutral-300 bg-neutral-50 hover:border-neutral-900 hover:bg-neutral-100"
+                      ? "border-[#2F3E46] bg-[#EDF1EE] dark:border-white dark:bg-white/10"
+                      : "border-[#E1E5DF] bg-[#F7F8F6] hover:border-[#2F3E46] hover:bg-[#EDF1EE] dark:border-white/15 dark:bg-[#1C1917] dark:hover:border-white/40"
                   }`}
                 >
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-indigo-600 ring-1 ring-indigo-200">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#2F3E46] ring-1 ring-[#E1E5DF] dark:bg-[#24211F] dark:text-emerald-400 dark:ring-white/15">
                     <UploadCloud className="h-5 w-5" />
                   </span>
-                  <p className="mt-2 text-sm font-semibold text-neutral-900">
+                  <p className="mt-2 text-sm font-semibold text-[#1A2320] dark:text-white">
                     <span className="lg:hidden">Tap to choose a file</span>
                     <span className="hidden lg:inline">Drop your file here or click to browse</span>
                   </p>
-                  <p className="mt-0.5 text-xs text-neutral-500">
+                  <p className="mt-0.5 text-xs text-[#5C6B64] dark:text-stone-400">
                     Supports digital, scanned &amp; handwritten PDFs · Max 10 MB, 150 pages
                   </p>
-                  <p className="mt-0.5 text-[11px] text-neutral-400">
+                  <p className="mt-0.5 text-[11px] text-[#5C6B64]/80 dark:text-stone-500">
                     OCR scans handwritten &amp; scanned pages automatically (up to 30 pages)
                   </p>
                   <input
@@ -545,7 +559,7 @@ function DesktopUploadPdfPage() {
             <button
               type="submit"
               disabled={loading || !file || !subject.trim()}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-neutral-900 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-black active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 sm:py-3"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#2F3E46] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#1F2A28] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 sm:py-3"
             >
               {loading ? (
                 <>
@@ -566,7 +580,7 @@ function DesktopUploadPdfPage() {
         <section className="flex min-h-0 min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EDF1EE] text-[#2F3E46] dark:bg-white/10 dark:text-white">
                 {rightTab === "subjects" ? (
                   <Library className="h-[18px] w-[18px]" />
                 ) : rightTab === "podcasts" ? (
@@ -576,14 +590,14 @@ function DesktopUploadPdfPage() {
                 )}
               </span>
               <div className="min-w-0">
-                <h2 className="text-base font-extrabold leading-tight text-neutral-900">
+                <h2 className="text-base font-extrabold leading-tight text-[#1A2320] dark:text-white">
                   {rightTab === "subjects"
                     ? "Uploaded subjects"
                     : rightTab === "podcasts"
                     ? "Official Syllabus Podcasts"
                     : "PDF Manager"}
                 </h2>
-                <p className="text-xs text-neutral-500">
+                <p className="text-xs text-[#5C6B64] dark:text-stone-400">
                   {rightTab === "subjects" ? (
                     <>
                       Newest first.
@@ -608,14 +622,14 @@ function DesktopUploadPdfPage() {
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="inline-flex rounded-full border border-neutral-200 bg-neutral-100 p-0.5 text-xs font-semibold">
+              <div className="inline-flex rounded-full border border-[#E1E5DF] bg-[#EDF1EE] p-0.5 text-xs font-semibold dark:border-white/15 dark:bg-[#1C1917]">
                 <button
                   type="button"
                   onClick={() => setRightTab("subjects")}
                   className={`rounded-full px-3 py-1 transition ${
                     rightTab === "subjects"
-                      ? "bg-neutral-900 text-white shadow-sm"
-                      : "text-neutral-600 hover:text-neutral-900"
+                      ? "bg-[#2F3E46] text-white shadow-sm dark:bg-amber-500 dark:text-slate-950"
+                      : "text-[#5C6B64] hover:text-[#1A2320] dark:text-stone-300 dark:hover:text-white"
                   }`}
                 >
                   Subjects
@@ -625,8 +639,8 @@ function DesktopUploadPdfPage() {
                   onClick={() => setRightTab("documents")}
                   className={`rounded-full px-3 py-1 transition ${
                     rightTab === "documents"
-                      ? "bg-neutral-900 text-white shadow-sm"
-                      : "text-neutral-600 hover:text-neutral-900"
+                      ? "bg-[#2F3E46] text-white shadow-sm dark:bg-amber-500 dark:text-slate-950"
+                      : "text-[#5C6B64] hover:text-[#1A2320] dark:text-stone-300 dark:hover:text-white"
                   }`}
                 >
                   PDFs ({storageStats?.total_documents ?? documents.length})
@@ -636,8 +650,8 @@ function DesktopUploadPdfPage() {
                   onClick={() => setRightTab("podcasts")}
                   className={`rounded-full px-3 py-1 transition ${
                     rightTab === "podcasts"
-                      ? "bg-neutral-900 text-white shadow-sm"
-                      : "text-neutral-600 hover:text-neutral-900"
+                      ? "bg-[#2F3E46] text-white shadow-sm dark:bg-amber-500 dark:text-slate-950"
+                      : "text-[#5C6B64] hover:text-[#1A2320] dark:text-stone-300 dark:hover:text-white"
                   }`}
                 >
                   Podcasts ({adminPodcasts.length})
@@ -690,11 +704,11 @@ function DesktopUploadPdfPage() {
 
           {/* Loading skeleton */}
           {loadingSubjects && subjects.length === 0 && (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 lg:min-h-0 lg:flex-1 lg:grid-rows-2">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 lg:min-h-0 lg:flex-1 lg:grid-rows-2" aria-busy="true">
               {[0, 1, 2, 3].map((i) => (
                 <div
                   key={i}
-                  className="h-44 animate-pulse rounded-xl border border-neutral-200 bg-neutral-100 sm:h-36 lg:h-auto"
+                  className="h-44 animate-pulse rounded-3xl border border-[#E1E5DF] bg-[#E1E5DF]/75 dark:border-white/10 dark:bg-white/10 sm:h-36 lg:h-auto"
                 />
               ))}
             </div>
@@ -734,9 +748,10 @@ function DesktopUploadPdfPage() {
                 return (
                   <article
                     key={s.name}
-                    className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-t-4 bg-white p-2.5 shadow-sm sm:p-3.5 ${p.bar} ${
-                      isLatest ? "border-neutral-400 ring-2 ring-neutral-300" : "border-neutral-200"
+                    className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl border border-t-4 bg-white p-3 dark:bg-[#24211F] sm:p-4 ${p.bar} ${
+                      isLatest ? "border-[#52796F] ring-2 ring-[#52796F]/30" : "border-[#E1E5DF] dark:border-white/15"
                     }`}
+                    style={{ boxShadow: "var(--card-shadow)" }}
                   >
                     {/* Click the subject header to open the full topics popup */}
                     <div
@@ -758,7 +773,7 @@ function DesktopUploadPdfPage() {
                         <Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <h3 className="truncate text-[13px] font-extrabold tracking-tight text-neutral-900 sm:text-sm">
+                        <h3 className="truncate text-[13px] font-extrabold tracking-tight text-[#1A2320] dark:text-white sm:text-sm">
                           {s.name}
                         </h3>
                         <p
@@ -857,10 +872,10 @@ function DesktopUploadPdfPage() {
                     onClick={() => setPage(it)}
                     aria-label={`Page ${it}`}
                     aria-current={it === currentPage ? "page" : undefined}
-                    className={`flex h-9 min-w-9 items-center justify-center rounded-full border px-2.5 text-sm font-bold transition sm:h-8 sm:min-w-8 ${
+                      className={`flex h-9 min-w-9 items-center justify-center rounded-full border px-2.5 text-sm font-bold transition sm:h-8 sm:min-w-8 ${
                       it === currentPage
-                        ? "border-neutral-900 bg-neutral-900 text-white"
-                        : "border-neutral-300 bg-white text-neutral-700 hover:border-neutral-900"
+                        ? "border-[#2F3E46] bg-[#2F3E46] text-white dark:border-amber-500 dark:bg-amber-500 dark:text-slate-950"
+                        : "border-[#E1E5DF] bg-white text-[#5C6B64] hover:border-[#2F3E46] dark:border-white/15 dark:bg-[#24211F] dark:text-stone-300"
                     }`}
                   >
                     {it}
@@ -893,25 +908,25 @@ function DesktopUploadPdfPage() {
             return (
             <div className="flex min-h-0 flex-1 flex-col gap-3">
               {/* Storage stats + visibility tabs + subject filter bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5">
-                <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-600">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-neutral-900">
-                    <HardDrive className="h-3.5 w-3.5 text-indigo-600" />
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E1E5DF] bg-white px-4 py-3 dark:border-white/15 dark:bg-[#24211F]">
+                <div className="flex flex-wrap items-center gap-3 text-xs text-[#5C6B64] dark:text-stone-400">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#1A2320] dark:text-white">
+                    <HardDrive className="h-3.5 w-3.5 text-[#52796F] dark:text-emerald-400" />
                     {storageStats?.total_documents ?? documents.length}{" "}
                     {(storageStats?.total_documents ?? documents.length) === 1 ? "doc" : "docs"}
                   </span>
-                  <span className="text-neutral-300">•</span>
+                  <span className="text-[#E1E5DF] dark:text-white/20">•</span>
                   <span className="font-medium">
                     {storageStats?.total_chunks ?? 0} chunks
                   </span>
-                  <span className="text-neutral-300">•</span>
+                  <span className="text-[#E1E5DF] dark:text-white/20">•</span>
                   <span className="font-medium">
                     {storageStats ? `${Math.round(storageStats.total_text_kb * 10) / 10} KB text` : "0 KB text"}
                   </span>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex rounded-lg border border-neutral-200 bg-neutral-100 p-0.5 text-xs font-semibold">
+                  <div className="inline-flex rounded-full border border-[#E1E5DF] bg-[#EDF1EE] p-0.5 text-xs font-semibold dark:border-white/15 dark:bg-[#1C1917]">
                     {(
                       [
                         { id: "all", label: `All (${documents.length})` },
@@ -923,10 +938,10 @@ function DesktopUploadPdfPage() {
                         key={f.id}
                         type="button"
                         onClick={() => setDocVisibilityFilter(f.id)}
-                        className={`rounded-md px-2.5 py-1 transition ${
+                        className={`rounded-full px-3 py-1 transition ${
                           docVisibilityFilter === f.id
-                            ? "bg-neutral-900 text-white"
-                            : "text-neutral-600 hover:text-neutral-900"
+                            ? "bg-[#2F3E46] text-white dark:bg-amber-500 dark:text-slate-950"
+                            : "text-[#5C6B64] hover:text-[#1A2320] dark:text-stone-300"
                         }`}
                       >
                         {f.label}
@@ -938,7 +953,7 @@ function DesktopUploadPdfPage() {
                     aria-label="Filter documents by subject"
                     value={docSubjectFilter}
                     onChange={(e) => setDocSubjectFilter(e.target.value)}
-                    className="h-8 rounded-lg border border-neutral-300 bg-neutral-50 px-2.5 text-xs font-medium text-neutral-800 outline-none focus:border-neutral-900"
+                    className="h-8 rounded-full border border-[#E1E5DF] bg-[#F7F8F6] px-3 text-xs font-medium text-[#1A2320] outline-none focus:border-[#2F3E46] dark:border-white/15 dark:bg-[#1C1917] dark:text-white"
                   >
                     <option value="">All subjects</option>
                     {Array.from(
@@ -971,11 +986,11 @@ function DesktopUploadPdfPage() {
               )}
 
               {loadingDocs && documents.length === 0 ? (
-                <div className="space-y-2">
+                <div className="space-y-2" aria-busy="true">
                   {[0, 1, 2, 3].map((i) => (
                     <div
                       key={i}
-                      className="h-20 animate-pulse rounded-xl border border-neutral-200 bg-neutral-100"
+                      className="h-20 animate-pulse rounded-2xl border border-[#E1E5DF] bg-[#E1E5DF]/75 dark:border-white/10 dark:bg-white/10"
                     />
                   ))}
                 </div>
@@ -1009,18 +1024,18 @@ function DesktopUploadPdfPage() {
                     return (
                       <li
                         key={doc.id}
-                        className="flex flex-col justify-between gap-2.5 rounded-xl border border-neutral-200 bg-white p-3.5 transition hover:border-neutral-300 sm:flex-row sm:items-center"
+                        className="flex flex-col justify-between gap-2.5 rounded-2xl border border-[#E1E5DF] bg-white p-3.5 transition hover:border-[#52796F] dark:border-white/15 dark:bg-[#24211F] sm:flex-row sm:items-center"
                       >
                         <div className="flex min-w-0 items-start gap-3">
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EDF1EE] text-[#2F3E46] dark:bg-white/10 dark:text-white">
                             <FileText className="h-4 w-4" />
                           </span>
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-bold text-neutral-900">
+                            <p className="truncate text-sm font-bold text-[#1A2320] dark:text-white">
                               {doc.filename}
                             </p>
-                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-500">
-                              <span className="rounded-md bg-neutral-100 px-2 py-0.5 font-semibold text-neutral-700">
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#5C6B64] dark:text-stone-400">
+                              <span className="rounded-md bg-[#EDF1EE] px-2 py-0.5 font-semibold text-[#2F3E46] dark:bg-white/10 dark:text-stone-200">
                                 {doc.subject}
                               </span>
                               <span
@@ -1098,7 +1113,9 @@ function DesktopUploadPdfPage() {
 
           {rightTab === "podcasts" && (
             <div className="flex min-h-0 flex-1 flex-col gap-3 lg:overflow-y-auto lg:pr-1">
-              {activeAdminEpisode && (
+              {loadingAdminEpisode ? (
+                <PodcastStudioPlayerSkeleton />
+              ) : activeAdminEpisode && (
                 <AudioPodcastPlayer
                   documentId={activeAdminEpisode.document_id ?? undefined}
                   subjectKey={activeAdminEpisode.subject}
@@ -1117,9 +1134,9 @@ function DesktopUploadPdfPage() {
               )}
 
               {loadingPodcasts && adminPodcasts.length === 0 ? (
-                <div className="space-y-2">
+                <div className="space-y-2" aria-busy="true">
                   {[0, 1].map((i) => (
-                    <div key={i} className="h-16 animate-pulse rounded-xl bg-neutral-100" />
+                    <div key={i} className="h-16 animate-pulse rounded-2xl bg-[#E1E5DF]/75 dark:bg-white/10" />
                   ))}
                 </div>
               ) : adminPodcasts.length === 0 ? (
@@ -1137,27 +1154,29 @@ function DesktopUploadPdfPage() {
                   {adminPodcasts.map((ep) => (
                     <li
                       key={ep.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-3"
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-[#E1E5DF] bg-white p-3.5 dark:border-white/15 dark:bg-[#24211F]"
                     >
                       <button
                         type="button"
                         onClick={() => {
+                          setLoadingAdminEpisode(true);
                           apiClient
                             .getPodcastEpisode(ep.id)
                             .then((full) => setActiveAdminEpisode(full))
-                            .catch(() => {});
+                            .catch(() => {})
+                            .finally(() => setLoadingAdminEpisode(false));
                         }}
                         className="min-w-0 flex-1 text-left"
                       >
                         <div className="flex items-center gap-2">
-                          <span className="truncate text-sm font-bold text-neutral-900">
+                          <span className="truncate text-sm font-bold text-[#1A2320] dark:text-white">
                             {ep.title}
                           </span>
-                          <span className="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                          <span className="rounded-full bg-[#52796F]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#2F3E46] dark:bg-emerald-500/15 dark:text-emerald-300">
                             Official
                           </span>
                         </div>
-                        <p className="mt-0.5 truncate text-xs text-neutral-500">
+                        <p className="mt-0.5 truncate text-xs text-[#5C6B64] dark:text-stone-400">
                           {ep.subject} · {ep.language}
                           {ep.audio_available ? " · Studio MP3" : ""}
                         </p>

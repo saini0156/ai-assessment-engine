@@ -84,22 +84,22 @@ function DesktopVerifyEmailInner() {
     >
       <div className="space-y-5">
         <div>
-          <h2 className="text-4xl font-extrabold tracking-tight text-black">
+          <h2 className="text-4xl font-extrabold tracking-tight text-[#1A2320] dark:text-white">
             Verify email
           </h2>
-          <p className="mt-2 text-stone-600">
+          <p className="mt-2 text-[#5C6B64] dark:text-stone-400">
             Confirming your updated email address.
           </p>
         </div>
 
         {needsLogin ? (
-          <div className="space-y-4 rounded-xl border border-stone-200 bg-stone-50 p-5">
-            <p className="text-sm text-stone-700">
+          <div className="space-y-4 rounded-2xl border border-[#E1E5DF] bg-[#EDF1EE] p-5 dark:border-white/15 dark:bg-[#24211F]">
+            <p className="text-sm text-[#1A2320] dark:text-stone-200">
               Please sign in first to confirm your email change.
             </p>
             <Link
               href={`/login?redirect=${encodeURIComponent(redirectTarget)}`}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-black py-3.5 text-sm font-semibold text-white transition hover:bg-stone-800"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#2F3E46] py-3.5 text-sm font-semibold text-white transition hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950"
             >
               <LogIn className="h-4 w-4" />
               Log in to verify
@@ -120,7 +120,7 @@ function DesktopVerifyEmailInner() {
             </div>
             <Link
               href="/profile"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-black py-3.5 text-sm font-semibold text-white transition hover:bg-stone-800"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#2F3E46] py-3.5 text-sm font-semibold text-white transition hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950"
             >
               Back to profile
               <ArrowRight className="h-4 w-4" />
@@ -163,7 +163,7 @@ function DesktopVerifyEmailInner() {
 
             <button
               type="submit"
-              className="inline-flex w-full items-center justify-center gap-2.5 rounded-md bg-black py-4 text-base font-semibold text-white transition hover:bg-stone-800"
+              className="inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-[#2F3E46] py-4 text-base font-semibold text-white transition hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950"
             >
               Confirm email change
               <ArrowRight className="h-5 w-5" />
@@ -171,8 +171,8 @@ function DesktopVerifyEmailInner() {
           </form>
         )}
 
-        <p className="text-center text-sm text-stone-600">
-          <Link href="/profile" className="font-bold text-black hover:underline">
+        <p className="text-center text-sm text-[#5C6B64] dark:text-stone-400">
+          <Link href="/profile" className="font-bold text-[#2F3E46] hover:underline dark:text-amber-400">
             Go to profile
           </Link>
         </p>

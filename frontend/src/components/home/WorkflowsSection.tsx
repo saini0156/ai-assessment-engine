@@ -106,11 +106,11 @@ export function WorkflowsSection() {
       ],
       href: uploadHref,
       cta: isAdmin ? "Manage Syllabus PDFs" : "Upload My Notes",
-      card: "bg-gradient-to-br from-amber-50 via-stone-50 to-amber-100/80 ring-amber-200 hover:shadow-amber-200/70 dark:from-amber-950/45 dark:via-slate-900 dark:to-slate-900 dark:ring-amber-500/30 dark:hover:shadow-none",
-      blob: "bg-amber-300/35 dark:bg-amber-500/15",
-      iconBox: "bg-slate-900 text-amber-400 shadow-slate-200 dark:bg-amber-500 dark:text-slate-950",
-      check: "bg-slate-900 dark:bg-amber-500",
-      button: "bg-slate-900 text-white hover:bg-black dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400",
+      card: "bg-gradient-to-br from-[#EDF1EE] via-white to-[#E1E5DF]/70 ring-[#E1E5DF] hover:shadow-xl dark:from-amber-950/45 dark:via-slate-900 dark:to-slate-900 dark:ring-amber-500/30 dark:hover:shadow-none",
+      blob: "bg-[#52796F]/15 dark:bg-amber-500/15",
+      iconBox: "bg-[#2F3E46] text-white shadow-sm dark:bg-amber-500 dark:text-slate-950",
+      check: "bg-[#2F3E46] dark:bg-amber-500",
+      button: "bg-[#2F3E46] text-white hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400",
       art: <PdfIllustration />,
     },
     {
@@ -125,11 +125,11 @@ export function WorkflowsSection() {
       ],
       href: "/quiz/new",
       cta: "Start Assessment",
-      card: "bg-gradient-to-br from-emerald-50 via-emerald-50 to-emerald-100 ring-emerald-200 hover:shadow-emerald-200/70 dark:from-emerald-950/60 dark:via-slate-900 dark:to-slate-900 dark:ring-emerald-500/30 dark:hover:shadow-none",
-      blob: "bg-emerald-300/40 dark:bg-emerald-500/15",
-      iconBox: "bg-emerald-600 text-white shadow-emerald-200",
-      check: "bg-emerald-600",
-      button: "bg-emerald-600 text-white hover:bg-emerald-700",
+      card: "bg-gradient-to-br from-[#E6F0EE] via-white to-[#D8EAE4]/80 ring-[#52796F]/30 hover:shadow-xl dark:from-emerald-950/60 dark:via-slate-900 dark:to-slate-900 dark:ring-emerald-500/30 dark:hover:shadow-none",
+      blob: "bg-[#52796F]/20 dark:bg-emerald-500/15",
+      iconBox: "bg-[#52796F] text-white shadow-sm",
+      check: "bg-[#52796F]",
+      button: "bg-[#52796F] text-white hover:bg-[#3F6258]",
       art: <QuizIllustration />,
     },
   ];
@@ -160,18 +160,18 @@ export function WorkflowsSection() {
                   <w.icon className="h-5 w-5" />
                 </div>
 
-                <h3 className="text-2xl font-extrabold tracking-tight text-stone-900">
+                <h3 className="text-2xl font-extrabold tracking-tight text-[#1A2320] dark:text-white">
                   {w.title}
                 </h3>
               </div>
 
               {/* Description */}
-              <p className="max-w-sm text-sm leading-relaxed text-stone-600">
+              <p className="max-w-sm text-sm leading-relaxed text-[#5C6B64] dark:text-slate-300">
                 {w.description}
               </p>
 
               {/* Features list */}
-              <ul className="space-y-2 text-sm font-medium text-stone-700">
+              <ul className="space-y-2 text-sm font-medium text-[#1A2320] dark:text-slate-200">
                 {w.bullets.map((b) => (
                   <li key={b} className="flex items-center gap-2.5">
                     <span

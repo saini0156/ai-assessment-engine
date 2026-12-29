@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -21,9 +22,18 @@ import { readAvatarFile, validateAvatarInput } from "@/lib/avatar";
 import { validatePassword } from "@/lib/password";
 import { getSession, saveSession } from "@/lib/session";
 import { ResponsiveView } from "@/components/mobile/ResponsiveView";
-import { MobileEditProfileView } from "@/components/mobile/views/MobileEditProfileView";
-import { GdprPrivacySection } from "@/components/profile/GdprPrivacySection";
+import { GenericPageSkeleton, ProfilePageSkeleton } from "@/components/ui/Skeletons";
 import type { AuthUser, QuizInsightsResponse, TutorLanguage } from "@/types";
+
+const MobileEditProfileView = dynamic(
+  () => import("@/components/mobile/views/MobileEditProfileView").then((m) => m.MobileEditProfileView),
+  { loading: () => <GenericPageSkeleton /> }
+);
+
+const GdprPrivacySection = dynamic(
+  () => import("@/components/profile/GdprPrivacySection").then((m) => m.GdprPrivacySection),
+  { loading: () => <div className="h-44 animate-pulse rounded-3xl bg-[#E1E5DF]/75 dark:bg-white/10" /> }
+);
 
 const FALLBACK_LANGUAGES: TutorLanguage[] = [
   { code: "Auto", label: "Auto (Match Question)", native_name: "Auto", script_group: "auto" },
@@ -33,7 +43,7 @@ const FALLBACK_LANGUAGES: TutorLanguage[] = [
 ];
 
 const inputClass =
-  "w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 transition focus:border-black focus:outline-none focus:ring-1 focus:ring-black";
+  "w-full rounded-xl border border-[#E1E5DF] bg-[#F7F8F6] px-3.5 py-2.5 text-sm text-[#1A2320] placeholder:text-[#5C6B64]/70 transition focus:border-[#2F3E46] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#2F3E46] dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:focus:border-amber-400";
 
 function DesktopProfilePage() {
   const router = useRouter();
@@ -271,94 +281,111 @@ function DesktopProfilePage() {
   };
 
   if (loading && !user) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <Loader2 className="h-7 w-7 animate-spin text-stone-500" />
-      </div>
-    );
+    return <ProfilePageSkeleton />;
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 py-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-stone-900">
-            Profile &amp; Security
-          </h1>
-          <p className="mt-1 text-sm text-stone-600">
-            Manage your personal details, password, and verified email address.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <Link
-            href="/history"
-            className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-800 transition hover:bg-stone-50"
-          >
-            My quiz history
-          </Link>
-          {user?.role === "admin" && (
-            <Link
-              href="/admin"
-              className="rounded-xl bg-black px-4 py-2 text-sm font-semibold text-white transition hover:bg-stone-800"
-            >
-              Admin Dashboard
-            </Link>
-          )}
-        </div>
-      </div>
-
-      {/* Compact Insights Summary Strip (full Mastery & Badges live on /history) */}
-      {insights && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-5 py-3.5 shadow-sm">
-          <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold">
-            <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-amber-800">
-              🔥 {insights.current_streak_days}d Streak
-            </span>
-            <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-indigo-800">
-              ⭐ {insights.total_xp} XP
-            </span>
-            <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-emerald-800">
-              🏅 {insights.tier}
-            </span>
-          </div>
-          <Link
-            href="/history"
-            className="text-xs font-bold text-stone-800 hover:underline"
-          >
-            View Mastery &amp; Badges →
-          </Link>
-        </div>
-      )}
-
-      {/* Edit Profile Card */}
-      <form
-        onSubmit={handleSaveProfile}
-        className="space-y-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8"
+    <div className="mx-auto w-full max-w-full space-y-6 px-2 py-4 sm:px-4">
+      {/* Theme 08 Gradient Hero Header */}
+      <section
+        className="relative overflow-hidden rounded-3xl p-6 text-white sm:p-8"
+        style={{ background: "var(--hdr-grad)", boxShadow: "var(--card-shadow)" }}
       >
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-100 pb-6">
+        <div className="flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
             {avatarUrl && !validateAvatarInput(avatarUrl) ? (
               /* eslint-disable-next-line @next/next/no-img-element */
               <img
                 src={avatarUrl}
                 alt={fullName || "Avatar"}
-                className="h-16 w-16 shrink-0 rounded-2xl object-cover shadow-sm"
+                className="h-16 w-16 shrink-0 rounded-full border-2 border-white/40 object-cover shadow-md"
               />
             ) : (
-              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-black text-xl font-bold text-white">
+              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 border-white/30 bg-white/15 text-xl font-bold text-white backdrop-blur-sm">
                 {(fullName || user?.name || "U").charAt(0).toUpperCase()}
               </span>
             )}
             <div>
-              <p className="text-lg font-bold text-stone-900">
+              <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+                {user?.name || "Your Profile"} — Profile &amp; Security
+              </h1>
+              <p className="mt-1 text-xs text-white/85 sm:text-sm">
+                {user?.email} · Preferred Language: {preferredLanguage}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/history"
+              className="rounded-full bg-white px-4 py-2 text-xs font-bold text-[#1A2320] shadow-sm transition hover:bg-[#EDF1EE]"
+            >
+              My quiz history →
+            </Link>
+            {user?.role === "admin" && (
+              <Link
+                href="/admin"
+                className="rounded-full border border-white/35 bg-white/15 px-4 py-2 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/25"
+              >
+                Admin Dashboard
+              </Link>
+            )}
+          </div>
+        </div>
+
+        {insights && (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-4">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs font-bold">
+              <span className="rounded-full bg-white/15 px-3 py-1.5 backdrop-blur-sm">
+                🔥 {insights.current_streak_days}d Streak
+              </span>
+              <span className="rounded-full bg-white/15 px-3 py-1.5 tabular-nums backdrop-blur-sm">
+                ⭐ {insights.total_xp} XP
+              </span>
+              <span className="rounded-full bg-white/15 px-3 py-1.5 backdrop-blur-sm">
+                🏅 {insights.tier}
+              </span>
+            </div>
+            <Link
+              href="/history"
+              className="text-xs font-bold text-white/95 underline-offset-4 hover:underline"
+            >
+              View Mastery &amp; Badges →
+            </Link>
+          </div>
+        )}
+      </section>
+
+      {/* Edit Profile Card */}
+      <form
+        onSubmit={handleSaveProfile}
+        className="space-y-6 rounded-3xl border border-[#E1E5DF] bg-white p-6 dark:border-slate-800 dark:bg-slate-900 sm:p-8"
+        style={{ boxShadow: "var(--card-shadow)" }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E1E5DF] pb-6 dark:border-slate-800">
+          <div className="flex items-center gap-4">
+            {avatarUrl && !validateAvatarInput(avatarUrl) ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={avatarUrl}
+                alt={fullName || "Avatar"}
+                className="h-14 w-14 shrink-0 rounded-2xl object-cover shadow-sm"
+              />
+            ) : (
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#2F3E46] text-lg font-bold text-white dark:bg-amber-500 dark:text-slate-950">
+                {(fullName || user?.name || "U").charAt(0).toUpperCase()}
+              </span>
+            )}
+            <div>
+              <p className="text-base font-bold text-[#1A2320] dark:text-white">
                 {user?.name || "Your Profile"}
               </p>
-              <p className="text-sm text-stone-500">{user?.email}</p>
+              <p className="text-xs text-[#5C6B64] dark:text-slate-400">{user?.email}</p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm font-semibold text-stone-800 transition hover:bg-stone-50">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#E1E5DF] bg-[#EDF1EE] px-4 py-2 text-xs font-semibold text-[#1A2320] transition hover:bg-[#E1E5DF] dark:border-slate-700 dark:bg-slate-800 dark:text-white">
               <Camera className="h-4 w-4" />
               Upload avatar
               <input
@@ -498,7 +525,7 @@ function DesktopProfilePage() {
           <button
             type="submit"
             disabled={savingProfile}
-            className="inline-flex items-center gap-2 rounded-xl bg-black px-6 py-3 text-sm font-semibold text-white transition hover:bg-stone-800 dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#2F3E46] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 disabled:opacity-60"
           >
             {savingProfile ? (
               <>
@@ -516,7 +543,8 @@ function DesktopProfilePage() {
         {/* Change Password */}
         <form
           onSubmit={handleChangePassword}
-          className="space-y-4 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm"
+          className="space-y-4 rounded-3xl border border-[#E1E5DF] bg-white p-6 dark:border-slate-800 dark:bg-slate-900"
+          style={{ boxShadow: "var(--card-shadow)" }}
         >
           <div className="flex items-center gap-2">
             <Lock className="h-5 w-5 text-stone-800" />
@@ -589,7 +617,7 @@ function DesktopProfilePage() {
           <button
             type="submit"
             disabled={savingPw}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-black py-3 text-sm font-semibold text-white transition hover:bg-stone-800 disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#2F3E46] py-3 text-sm font-semibold text-white transition hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950 disabled:opacity-60"
           >
             {savingPw ? (
               <>
@@ -605,7 +633,8 @@ function DesktopProfilePage() {
         {/* Verified Email Change */}
         <form
           onSubmit={handleEmailChange}
-          className="space-y-4 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm"
+          className="space-y-4 rounded-3xl border border-[#E1E5DF] bg-white p-6 dark:border-slate-800 dark:bg-slate-900"
+          style={{ boxShadow: "var(--card-shadow)" }}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -674,7 +703,7 @@ function DesktopProfilePage() {
           <button
             type="submit"
             disabled={savingEmail}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white py-3 text-sm font-semibold text-stone-900 transition hover:bg-stone-50 disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#E1E5DF] bg-[#EDF1EE] py-3 text-sm font-semibold text-[#1A2320] transition hover:bg-[#E1E5DF] dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 disabled:opacity-60"
           >
             {savingEmail ? (
               <>
@@ -686,9 +715,9 @@ function DesktopProfilePage() {
             )}
           </button>
 
-          <p className="text-center text-xs text-stone-500">
+          <p className="text-center text-xs text-[#5C6B64] dark:text-slate-400">
             Already have a token?{" "}
-            <Link href="/verify-email" className="font-bold text-black hover:underline">
+            <Link href="/verify-email" className="font-bold text-[#2F3E46] hover:underline dark:text-amber-400">
               Verify email change
             </Link>
           </p>

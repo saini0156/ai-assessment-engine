@@ -93,7 +93,7 @@ function DesktopResetPasswordInner() {
             </div>
             <Link
               href="/login"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-black py-3.5 text-sm font-semibold text-white transition hover:bg-stone-800"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#2F3E46] py-3.5 text-sm font-semibold text-white transition hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950"
             >
               Log in with new password
               <ArrowRight className="h-4 w-4" />
@@ -147,7 +147,7 @@ function DesktopResetPasswordInner() {
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex w-full items-center justify-center gap-2.5 rounded-md bg-black py-4 text-base font-semibold text-white transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-[#2F3E46] py-4 text-base font-semibold text-white transition hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading ? (
                 <>
@@ -164,8 +164,8 @@ function DesktopResetPasswordInner() {
           </form>
         )}
 
-        <p className="text-center text-sm text-stone-600">
-          <Link href="/login" className="font-bold text-black hover:underline">
+        <p className="text-center text-sm text-[#5C6B64] dark:text-stone-400">
+          <Link href="/login" className="font-bold text-[#2F3E46] hover:underline dark:text-amber-400">
             Back to log in
           </Link>
         </p>

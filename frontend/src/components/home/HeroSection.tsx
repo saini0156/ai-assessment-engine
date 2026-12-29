@@ -42,13 +42,13 @@ export function HeroSection() {
       />
 
       {/* Keeps the left text readable */}
-      <div className="absolute inset-0 bg-gradient-to-r from-black/55 via-black/10 to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-r from-[#1A2320]/80 via-[#2F3E46]/35 to-transparent" />
 
       <div className="relative z-10 mx-auto grid min-h-[calc(100dvh-3.5rem)] w-full items-center gap-7 px-4 pb-10 pt-20 sm:min-h-screen sm:gap-10 sm:px-8 sm:pb-16 sm:pt-16 lg:grid-cols-[1.3fr_1fr] lg:px-12">
         {/* Left: text */}
         <div className="space-y-5 sm:space-y-7">
-          <span className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-stone-900 shadow-sm">
-            <span className="h-2 w-2 rounded-full bg-black" />
+          <span className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-[#1A2320] shadow-sm">
+            <span className="h-2 w-2 rounded-full bg-[#52796F]" />
             Quiz practice for students and teachers
           </span>
 
@@ -69,7 +69,7 @@ export function HeroSection() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
             <Link
               href="/quiz/new"
-              className="inline-flex items-center justify-center gap-3 rounded-full bg-black px-7 py-4 text-base font-semibold text-white transition-colors hover:bg-stone-800 active:scale-[0.99] sm:px-8 sm:py-5"
+              className="inline-flex items-center justify-center gap-3 rounded-full bg-[#2F3E46] px-7 py-4 text-base font-semibold text-white transition-colors hover:bg-[#1F2A28] active:scale-[0.99] dark:bg-black dark:hover:bg-stone-800 sm:px-8 sm:py-5"
             >
               Take a practice quiz
               <ArrowRight className="h-4 w-4" />

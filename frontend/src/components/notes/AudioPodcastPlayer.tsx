@@ -502,8 +502,34 @@ export function AudioPodcastPlayer({
         />
       </div>
 
+      {/* Generating / Loading Concept Explanation Skeleton */}
+      {loadingAudio && (
+        <div
+          className="anim-enter space-y-3 rounded-[24px] p-4"
+          aria-busy="true"
+          style={{
+            backgroundColor: "var(--ob-card)",
+            border: "1px solid var(--ob-border)",
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="h-3.5 w-44 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
+            <div className="h-3.5 w-20 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-7 w-28 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
+            ))}
+          </div>
+          <div className="space-y-2">
+            <div className="h-24 animate-pulse rounded-2xl" style={{ backgroundColor: "var(--ob-soft)" }} />
+            <div className="h-24 animate-pulse rounded-2xl" style={{ backgroundColor: "var(--ob-soft)" }} />
+          </div>
+        </div>
+      )}
+
       {/* PDF Concept Explanation & Upgrade Pro footer */}
-      {episode &&
+      {!loadingAudio && episode &&
         ((episode.keywords?.length ?? 0) > 0 ||
           (episode.main_sections?.length ?? 0) > 0 ||
           episode.key_takeaways.length > 0 ||

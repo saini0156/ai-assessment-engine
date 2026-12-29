@@ -92,9 +92,10 @@ export function GdprPrivacySection({
       aria-labelledby="privacy-data-heading"
       className={
         isDesktop
-          ? "space-y-5 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-7"
+          ? "space-y-5 rounded-3xl border border-[#E1E5DF] bg-white p-6 dark:border-slate-800 dark:bg-slate-900 sm:p-7"
           : "space-y-3.5 rounded-2xl border border-slate-900/[0.08] bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
       }
+      style={isDesktop ? { boxShadow: "var(--card-shadow)" } : undefined}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -102,13 +103,13 @@ export function GdprPrivacySection({
             id="privacy-data-heading"
             className={
               isDesktop
-                ? "text-lg font-extrabold text-stone-900 dark:text-white"
+                ? "text-lg font-extrabold text-[#1A2320] dark:text-white"
                 : "text-sm font-semibold text-slate-900 dark:text-white"
             }
           >
             Privacy &amp; Data (GDPR)
           </h2>
-          <p className="mt-1 text-xs leading-relaxed text-stone-500 dark:text-slate-400">
+          <p className="mt-1 text-xs leading-relaxed text-[#5C6B64] dark:text-slate-400">
             Export a JSON copy of your profile, quiz history, and notes, or
             permanently erase your account.
           </p>
@@ -123,7 +124,7 @@ export function GdprPrivacySection({
           disabled={exporting || deleting}
           className={
             isDesktop
-              ? "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-900 transition hover:bg-stone-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 disabled:opacity-60"
+              ? "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-[#E1E5DF] bg-[#EDF1EE] px-5 py-2.5 text-sm font-semibold text-[#1A2320] transition hover:bg-[#E1E5DF] dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 disabled:opacity-60"
               : "inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-900/10 bg-slate-100 px-4 text-xs font-semibold text-slate-900 transition hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 disabled:opacity-60"
           }
         >

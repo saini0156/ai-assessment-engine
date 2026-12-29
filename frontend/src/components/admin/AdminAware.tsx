@@ -50,8 +50,8 @@ export function PageMain({ children }: { children: React.ReactNode }) {
   }
 
   const className = isMobileAppRoute(pathname)
-    ? "flex-1 bg-[var(--s8-bg)] sm:mx-auto sm:max-w-full sm:bg-transparent sm:px-6 sm:py-6 sm:pb-6 lg:px-8"
-    : "mx-auto max-w-full flex-1 px-4 py-6 sm:px-6 sm:pb-6 lg:px-8";
+    ? "w-full flex-1 bg-[var(--s8-bg)] sm:mx-auto sm:max-w-full sm:bg-transparent sm:px-6 sm:py-6 sm:pb-6 lg:px-8"
+    : "w-full mx-auto max-w-full flex-1 px-4 py-6 sm:px-6 sm:pb-6 lg:px-8";
 
   return <main className={className}>{children}</main>;
 }

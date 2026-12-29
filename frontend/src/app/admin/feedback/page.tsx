@@ -419,8 +419,8 @@ export default function FeedbackPage() {
       {/* Title */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-neutral-900">Feedback</h1>
-          <p className="mt-1 text-neutral-500">
+          <h1 className="text-3xl font-extrabold tracking-tight text-[#1A2320] dark:text-white">Feedback</h1>
+          <p className="mt-1 text-[#5C6B64] dark:text-stone-400">
             {loading
               ? "Loading feedback..."
               : `${stats.total} ${stats.total === 1 ? "report" : "reports"} from students`}
@@ -428,14 +428,14 @@ export default function FeedbackPage() {
         </div>
 
         <div className="relative w-full sm:w-80">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C6B64]" />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search question, comment or student"
             aria-label="Search feedback"
-            className="w-full rounded-xl border border-neutral-300 bg-white py-2.5 pl-10 pr-4 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-black focus:outline-none focus:ring-1 focus:ring-black"
+            className="w-full rounded-xl border border-[#E1E5DF] bg-white py-2.5 pl-10 pr-4 text-sm text-[#1A2320] placeholder:text-[#5C6B64]/60 focus:border-[#2F3E46] focus:outline-none dark:border-white/15 dark:bg-[#24211F] dark:text-white"
           />
         </div>
       </div>
@@ -457,10 +457,17 @@ export default function FeedbackPage() {
 
       {/* Loading placeholders */}
       {loading && !error && (
-        <div className="mt-8 space-y-3" aria-busy="true">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-36 animate-pulse rounded-2xl bg-neutral-200/70" />
-          ))}
+        <div className="mt-8 space-y-6" aria-busy="true">
+          <div className="grid gap-4 sm:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-24 animate-pulse rounded-3xl bg-[#E1E5DF]/75 dark:bg-white/10" />
+            ))}
+          </div>
+          <div className="space-y-3">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-36 animate-pulse rounded-3xl bg-[#E1E5DF]/75 dark:bg-white/10" />
+            ))}
+          </div>
         </div>
       )}
 
@@ -468,33 +475,33 @@ export default function FeedbackPage() {
         <>
           {/* Summary */}
           <div className="mt-8 grid gap-4 sm:grid-cols-3">
-            <div className="flex items-center gap-4 rounded-2xl border border-neutral-200 bg-white p-5">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+            <div className="flex items-center gap-4 rounded-3xl border border-[#E1E5DF] bg-white p-5 dark:border-white/15 dark:bg-[#24211F]" style={{ boxShadow: "var(--card-shadow)" }}>
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#EDF1EE] text-[#2F3E46] dark:bg-white/10 dark:text-white">
                 <MessageSquare className="h-5 w-5" />
               </span>
               <div>
-                <p className="text-2xl font-extrabold text-neutral-900">{stats.total}</p>
-                <p className="text-sm text-neutral-500">Total reports</p>
+                <p className="text-2xl font-extrabold tabular-nums text-[#1A2320] dark:text-white">{stats.total}</p>
+                <p className="text-sm text-[#5C6B64] dark:text-stone-400">Total reports</p>
               </div>
             </div>
 
-            <div className="flex items-center gap-4 rounded-2xl border border-neutral-200 bg-white p-5">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+            <div className="flex items-center gap-4 rounded-3xl border border-[#E1E5DF] bg-white p-5 dark:border-white/15 dark:bg-[#24211F]" style={{ boxShadow: "var(--card-shadow)" }}>
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#52796F]/15 text-[#52796F] dark:bg-emerald-500/15 dark:text-emerald-400">
                 <CalendarDays className="h-5 w-5" />
               </span>
               <div>
-                <p className="text-2xl font-extrabold text-neutral-900">{stats.thisWeek}</p>
-                <p className="text-sm text-neutral-500">In the last 7 days</p>
+                <p className="text-2xl font-extrabold tabular-nums text-[#1A2320] dark:text-white">{stats.thisWeek}</p>
+                <p className="text-sm text-[#5C6B64] dark:text-stone-400">In the last 7 days</p>
               </div>
             </div>
 
-            <div className="flex items-center gap-4 rounded-2xl border border-neutral-200 bg-white p-5">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+            <div className="flex items-center gap-4 rounded-3xl border border-[#E1E5DF] bg-white p-5 dark:border-white/15 dark:bg-[#24211F]" style={{ boxShadow: "var(--card-shadow)" }}>
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400">
                 <HelpCircle className="h-5 w-5" />
               </span>
               <div>
-                <p className="text-2xl font-extrabold text-neutral-900">{stats.uniqueQuestions}</p>
-                <p className="text-sm text-neutral-500">Different questions reported</p>
+                <p className="text-2xl font-extrabold tabular-nums text-[#1A2320] dark:text-white">{stats.uniqueQuestions}</p>
+                <p className="text-sm text-[#5C6B64] dark:text-stone-400">Different questions reported</p>
               </div>
             </div>
           </div>
@@ -508,14 +515,14 @@ export default function FeedbackPage() {
                 aria-pressed={range === r.id}
                 className={`rounded-full border px-4 py-1.5 text-sm font-semibold transition ${
                   range === r.id
-                    ? "border-black bg-black text-white"
-                    : "border-neutral-300 bg-white text-neutral-700 hover:border-neutral-500"
+                    ? "border-[#2F3E46] bg-[#2F3E46] text-white dark:border-amber-500 dark:bg-amber-500 dark:text-slate-950"
+                    : "border-[#E1E5DF] bg-white text-[#5C6B64] hover:border-[#2F3E46] hover:text-[#1A2320] dark:border-white/15 dark:bg-[#24211F] dark:text-stone-300"
                 }`}
               >
                 {r.label}
               </button>
             ))}
-            <span className="ml-auto text-sm text-neutral-500">
+            <span className="ml-auto text-sm text-[#5C6B64] dark:text-stone-400">
               Showing {filtered.length} of {items.length}
             </span>
           </div>
@@ -544,33 +551,34 @@ export default function FeedbackPage() {
               return (
                 <li
                   key={f.id}
-                  className="rounded-2xl border border-neutral-200 bg-white p-5 transition hover:shadow-sm"
+                  className="rounded-3xl border border-[#E1E5DF] bg-white p-5 transition hover:shadow-md dark:border-white/15 dark:bg-[#24211F]"
+                  style={{ boxShadow: "var(--card-shadow)" }}
                 >
                   {/* Who + when */}
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-sm font-bold text-white">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2F3E46] text-sm font-bold text-white dark:bg-amber-500 dark:text-slate-950">
                         {display.trim().charAt(0).toUpperCase() || "A"}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-neutral-900">{display}</p>
+                        <p className="truncate font-semibold text-[#1A2320] dark:text-white">{display}</p>
                         {f.name && f.email && (
-                          <p className="truncate text-xs text-neutral-500">{f.email}</p>
+                          <p className="truncate text-xs text-[#5C6B64] dark:text-stone-400">{f.email}</p>
                         )}
                       </div>
                     </div>
                     {f.createdAt && (
-                      <span className="text-xs text-neutral-500">{formatDateTime(f.createdAt)}</span>
+                      <span className="text-xs text-[#5C6B64] dark:text-stone-400">{formatDateTime(f.createdAt)}</span>
                     )}
                   </div>
 
                   {/* The question that was reported */}
                   {(f.question || f.questionId) && (
-                    <div className="mt-4 rounded-xl border-l-4 border-amber-400 bg-amber-50/60 px-4 py-3">
-                      <p className="text-[11px] font-bold uppercase tracking-widest text-amber-700">
+                    <div className="mt-4 rounded-2xl border-l-4 border-amber-400 bg-amber-50/60 px-4 py-3 dark:bg-amber-500/10">
+                      <p className="text-[11px] font-bold uppercase tracking-widest text-amber-700 dark:text-amber-300">
                         Reported question
                       </p>
-                      <p className="mt-1 text-[15px] font-medium leading-snug text-neutral-900">
+                      <p className="mt-1 text-[15px] font-medium leading-snug text-[#1A2320] dark:text-white">
                         {f.question || `Question ID: ${f.questionId}`}
                       </p>
                     </div>
@@ -578,22 +586,22 @@ export default function FeedbackPage() {
 
                   {/* The feedback */}
                   <div className="mt-3">
-                    <p className="text-[11px] font-bold uppercase tracking-widest text-neutral-400">
+                    <p className="text-[11px] font-bold uppercase tracking-widest text-[#5C6B64] dark:text-stone-400">
                       Feedback
                     </p>
                     {f.comment ? (
-                      <p className="mt-1 whitespace-pre-line text-[15px] leading-relaxed text-neutral-800">
+                      <p className="mt-1 whitespace-pre-line text-[15px] leading-relaxed text-[#1A2320] dark:text-stone-200">
                         {f.comment}
                       </p>
                     ) : (
-                      <p className="mt-1 text-sm italic text-neutral-400">No written comment.</p>
+                      <p className="mt-1 text-sm italic text-[#5C6B64]">No written comment.</p>
                     )}
                   </div>
 
                   {/* Quiz info */}
                   {(f.subject || f.topic) && (
                     <div className="mt-3">
-                      <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-700">
+                      <span className="rounded-full bg-[#EDF1EE] px-3 py-1 text-xs font-medium text-[#2F3E46] dark:bg-white/10 dark:text-stone-200">
                         {[f.subject, f.topic].filter(Boolean).join(" · ")}
                       </span>
                     </div>

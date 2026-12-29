@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -33,14 +34,23 @@ import { getResultLocally } from "@/lib/resultsCache";
 import { MathText } from "@/components/ui/MathText";
 import { TopicMasterySection } from "@/components/insights/TopicMasterySection";
 import { ResponsiveView } from "@/components/mobile/ResponsiveView";
-import { MobileProfileView } from "@/components/mobile/views/MobileProfileView";
-import { MobileBottomNav } from "@/components/mobile/MobileShell";
+import { GenericPageSkeleton, HistoryDetailSkeleton } from "@/components/ui/Skeletons";
 import {
   AdminUserHistoryItem,
   QuestionReview,
   QuizInsightsResponse,
   QuizSubmitResponse,
 } from "@/types";
+
+const MobileProfileView = dynamic(
+  () => import("@/components/mobile/views/MobileProfileView").then((m) => m.MobileProfileView),
+  { loading: () => <GenericPageSkeleton /> }
+);
+
+const MobileBottomNav = dynamic(
+  () => import("@/components/mobile/MobileShell").then((m) => m.MobileBottomNav),
+  { loading: () => null }
+);
 
 /* ------------------------------ Helpers ------------------------------ */
 
@@ -302,7 +312,7 @@ function ScoreRing({ pct }: { pct: number }) {
         />
       </svg>
 
-      <span className="absolute inset-0 flex items-center justify-center font-sans text-[15px] font-bold tabular-nums text-stone-900 sm:text-base">
+      <span className="absolute inset-0 flex items-center justify-center font-sans text-[15px] font-bold tabular-nums text-[#1A2320] dark:text-white sm:text-base">
         {Math.round(value)}%
       </span>
     </div>
@@ -425,18 +435,19 @@ function PerformanceOverview({
   return (
     <section
       aria-labelledby="perf-title"
-      className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm sm:p-6"
+      className="rounded-3xl border border-[#E1E5DF] bg-white p-4 dark:border-white/15 dark:bg-[#24211F] sm:p-6"
+      style={{ boxShadow: "var(--card-shadow)" }}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2
           id="perf-title"
-          className="flex items-center gap-2.5 font-sans text-xl font-bold tracking-tight text-stone-900"
+          className="flex items-center gap-2.5 font-sans text-xl font-bold tracking-tight text-[#1A2320] dark:text-white"
         >
-          <BarChart3 className="h-5 w-5 text-[#1f4d3a]" />
+          <BarChart3 className="h-5 w-5 text-[#52796F] dark:text-emerald-400" />
           Performance overview
         </h2>
 
-        <div role="group" aria-label="Chart range" className="inline-flex rounded-full bg-stone-100 p-1">
+        <div role="group" aria-label="Chart range" className="inline-flex rounded-full bg-[#EDF1EE] p-1 dark:bg-[#1C1917]">
           {RANGES.map((r) => (
             <button
               key={r.id}
@@ -448,8 +459,8 @@ function PerformanceOverview({
               aria-pressed={range === r.id}
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition sm:text-[13px] ${focusRing} ${
                 range === r.id
-                  ? "bg-[#1f4d3a] text-white"
-                  : "text-stone-600 hover:text-stone-900"
+                  ? "bg-[#2F3E46] text-white dark:bg-amber-500 dark:text-slate-950"
+                  : "text-[#5C6B64] hover:text-[#1A2320] dark:text-stone-300 dark:hover:text-white"
               }`}
             >
               {r.label}
@@ -490,11 +501,12 @@ function PerformanceOverview({
                     className="absolute inset-0 h-full w-full overflow-visible"
                     aria-hidden="true"
                   >
-                    <path d={area} fill="#1f4d3a" fillOpacity="0.1" />
+                    <path d={area} fill="#52796F" fillOpacity="0.12" />
                     <path
                       d={line}
                       fill="none"
-                      stroke="#1f4d3a"
+                      stroke="#2F3E46"
+                      className="dark:stroke-emerald-400"
                       strokeWidth="2.5"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -519,15 +531,15 @@ function PerformanceOverview({
                         className={`absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full ${focusRing}`}
                       >
                         <span
-                          className={`block rounded-full border-2 border-[#1f4d3a] transition-all ${
+                          className={`block rounded-full border-2 border-[#2F3E46] transition-all dark:border-emerald-400 ${
                             isActive
-                              ? "h-3.5 w-3.5 bg-[#e8b43c] ring-4 ring-[#e8b43c]/30"
-                              : "h-2.5 w-2.5 bg-white"
+                              ? "h-3.5 w-3.5 bg-[#52796F] ring-4 ring-[#52796F]/30"
+                              : "h-2.5 w-2.5 bg-white dark:bg-[#24211F]"
                           }`}
                         />
 
                         {isActive && (
-                          <span className="pointer-events-none absolute bottom-full mb-1.5 whitespace-nowrap rounded-lg bg-[#17382d] px-2.5 py-1 text-xs font-bold text-white">
+                          <span className="pointer-events-none absolute bottom-full mb-1.5 whitespace-nowrap rounded-lg bg-[#2F3E46] px-2.5 py-1 text-xs font-bold text-white dark:bg-amber-500 dark:text-slate-950">
                             {Math.round(s)}%
                           </span>
                         )}
@@ -603,9 +615,10 @@ function QuestionCard({ r, index }: { r: QuestionReview; index: number }) {
 
   return (
     <li
-      className={`rounded-xl border bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] ${
-        r.is_correct ? "border-[#cfe3d6]" : "border-[#ecd0c9]"
+      className={`rounded-2xl border bg-white p-4 dark:bg-[#24211F] ${
+        r.is_correct ? "border-[#52796F]/35 dark:border-emerald-500/30" : "border-[#ecd0c9] dark:border-rose-500/30"
       }`}
+      style={{ boxShadow: "var(--card-shadow)" }}
     >
       <div className="flex items-start gap-3">
         {r.is_correct ? (
@@ -616,8 +629,8 @@ function QuestionCard({ r, index }: { r: QuestionReview; index: number }) {
 
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <p className="min-w-0 text-sm leading-relaxed text-stone-800">
-              <span className="font-sans font-bold text-stone-900">
+            <p className="min-w-0 text-sm leading-relaxed text-[#1A2320] dark:text-stone-200">
+              <span className="font-sans font-bold text-[#1A2320] dark:text-white">
                 Q{index + 1}.{" "}
               </span>
               <MathText text={r.question} />
@@ -698,7 +711,7 @@ function QuestionCard({ r, index }: { r: QuestionReview; index: number }) {
           )}
 
           {r.explanation && (
-            <div className="mt-2.5 flex items-start gap-2 rounded-lg bg-[#e9f0e4] px-3 py-2.5 text-[13px] leading-relaxed text-[#1f4d3a]">
+            <div className="mt-2.5 flex items-start gap-2 rounded-xl bg-[#EDF1EE] px-3 py-2.5 text-[13px] leading-relaxed text-[#2F3E46] dark:bg-white/10 dark:text-stone-200">
               <Info className="mt-0.5 h-4 w-4 shrink-0" />
 
               <p className="min-w-0">
@@ -726,12 +739,7 @@ function DetailPanel({
   const [feedbackVisible, setFeedbackVisible] = useState(true);
 
   if (detail.status === "loading") {
-    return (
-      <div className="flex items-center justify-center gap-3 py-12 text-stone-500">
-        <Loader2 className="h-5 w-5 animate-spin" />
-        <span className="text-sm font-medium">Loading your answers...</span>
-      </div>
-    );
+    return <HistoryDetailSkeleton />;
   }
 
   if (detail.status === "unavailable") {
@@ -801,11 +809,12 @@ function DetailPanel({
           <div
             className="
               relative flex min-h-[320px] flex-col
-              overflow-hidden rounded-2xl
-              bg-[#17382d] text-[#fbfaf4]
-              shadow-[0_12px_32px_rgba(23,56,45,0.14)]
+              overflow-hidden rounded-3xl
+              text-[#fbfaf4]
+              shadow-[0_12px_32px_rgba(26,35,32,0.16)]
               lg:h-full
             "
+            style={{ background: "var(--hdr-grad)" }}
           >
             <ContourLines className="opacity-80" />
 
@@ -847,7 +856,7 @@ function DetailPanel({
             <GrowthBars className="pointer-events-none absolute bottom-[76px] right-4 opacity-70" />
 
             {/* Sticky bottom action */}
-            <div className="relative z-10 mt-auto shrink-0 border-t border-white/15 bg-[#17382d] p-4">
+            <div className="relative z-10 mt-auto shrink-0 border-t border-white/15 bg-black/20 p-4 backdrop-blur-sm">
               <button
                 type="button"
                 onClick={() => setFeedbackVisible(false)}
@@ -893,7 +902,7 @@ function DetailPanel({
       )}
 
       {/* Questions */}
-      <div className="min-w-0 rounded-2xl border border-stone-200/80 bg-[#f7f8f6] p-3 sm:p-4">
+      <div className="min-w-0 rounded-3xl border border-[#E1E5DF] bg-[#F7F8F6] p-3 dark:border-white/10 dark:bg-[#1C1917] sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
             role="group"
@@ -906,10 +915,10 @@ function DetailPanel({
                 type="button"
                 onClick={() => setWrongOnly(tab.id)}
                 aria-pressed={wrongOnly === tab.id}
-                className={`rounded-lg border px-3.5 py-2 text-xs font-semibold transition sm:text-[13px] ${focusRing} ${
+                className={`rounded-full border px-3.5 py-2 text-xs font-semibold transition sm:text-[13px] ${focusRing} ${
                   wrongOnly === tab.id
-                    ? "border-[#1f4d3a] bg-[#1f4d3a] text-white"
-                    : "border-stone-300 bg-white text-stone-700 hover:border-stone-400"
+                    ? "border-[#2F3E46] bg-[#2F3E46] text-white dark:border-amber-500 dark:bg-amber-500 dark:text-slate-950"
+                    : "border-[#E1E5DF] bg-white text-[#5C6B64] hover:border-[#2F3E46] hover:text-[#1A2320] dark:border-white/15 dark:bg-[#24211F] dark:text-stone-300"
                 }`}
               >
                 {tab.label}
@@ -1176,21 +1185,24 @@ function DesktopHistoryPage() {
   /* ------------------------------ UI ------------------------------ */
 
   return (
-    <div className="relative left-1/2 -mt-8 min-h-screen w-screen -translate-x-1/2 overflow-x-clip bg-[#f6f7f5]">
+    <div className="relative left-1/2 -mt-8 min-h-screen w-screen -translate-x-1/2 overflow-x-clip bg-[#F7F8F6] dark:bg-[#11100F]">
       <div className="relative mx-auto w-full max-w-[1440px] px-3 pb-24 pt-7 sm:px-8 sm:pt-9 lg:px-12">
 
         {/* Hero */}
-        <header className="relative overflow-hidden rounded-[26px] bg-[#17382d] p-5 text-[#fbfaf4] shadow-sm sm:p-6 lg:px-8 lg:py-7">
+        <header
+          className="relative overflow-hidden rounded-3xl p-5 text-[#fbfaf4] sm:p-6 lg:px-8 lg:py-7"
+          style={{ background: "var(--hdr-grad)", boxShadow: "var(--card-shadow)" }}
+        >
           <ContourLines />
 
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-32 right-[26%] hidden h-48 w-[34%] rounded-[50%] bg-[#1f4a3a] md:block"
+            className="pointer-events-none absolute -bottom-32 right-[26%] hidden h-48 w-[34%] rounded-[50%] bg-white/[0.06] md:block"
           />
 
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-28 -right-[4%] hidden h-56 w-[50%] rounded-[50%] bg-[#2a5a47] md:block"
+            className="pointer-events-none absolute -bottom-28 -right-[4%] hidden h-56 w-[50%] rounded-[50%] bg-white/[0.08] md:block"
           />
 
           <div
@@ -1270,35 +1282,39 @@ function DesktopHistoryPage() {
           </div>
         ) : items === null ? (
           <div
-            className="mt-6 space-y-3"
+            className="mt-6 space-y-4"
             aria-label="Loading quiz history"
             role="status"
           >
-            <div className="h-28 animate-pulse rounded-2xl border border-stone-200 bg-white" />
-            <div className="h-24 animate-pulse rounded-2xl border border-stone-200 bg-white" />
-            <div className="h-24 animate-pulse rounded-2xl border border-stone-200 bg-white" />
+            <div className="h-32 animate-pulse rounded-3xl bg-[#E1E5DF]/75 dark:bg-white/10" />
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="h-44 animate-pulse rounded-3xl bg-[#E1E5DF]/75 dark:bg-white/10" />
+              <div className="h-44 animate-pulse rounded-3xl bg-[#E1E5DF]/75 dark:bg-white/10" />
+            </div>
+            <div className="h-24 animate-pulse rounded-3xl bg-[#E1E5DF]/75 dark:bg-white/10" />
+            <div className="h-24 animate-pulse rounded-3xl bg-[#E1E5DF]/75 dark:bg-white/10" />
             <span className="sr-only">Loading your history...</span>
           </div>
         ) : items.length === 0 ? (
           <div className="mt-6 space-y-6">
             <TopicMasterySection insights={insights} variant="desktop" />
-            <div className="rounded-2xl border border-stone-200 bg-white px-6 py-16 text-center sm:py-24">
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#e6efe2]">
-                <BookOpen className="h-7 w-7 text-[#1f4d3a]" />
+            <div className="rounded-3xl border border-[#E1E5DF] bg-white px-6 py-16 text-center dark:border-white/15 dark:bg-[#24211F] sm:py-24" style={{ boxShadow: "var(--card-shadow)" }}>
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#EDF1EE] dark:bg-emerald-500/15">
+                <BookOpen className="h-7 w-7 text-[#2F3E46] dark:text-emerald-400" />
               </div>
 
-              <h2 className="mt-5 font-sans text-2xl font-bold text-stone-900">
+              <h2 className="mt-5 font-sans text-2xl font-bold text-[#1A2320] dark:text-white">
                 Your learning journey starts here
               </h2>
 
-              <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-stone-500">
+              <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[#5C6B64] dark:text-stone-400">
                 You haven&apos;t taken any quizzes yet. Complete your first quiz
                 to start tracking your performance.
               </p>
 
               <Link
                 href="/quiz/new"
-                className={`mt-6 inline-flex items-center gap-2 rounded-full bg-[#1f4d3a] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#2a5f48] ${focusRing}`}
+                className={`mt-6 inline-flex items-center gap-2 rounded-full bg-[#2F3E46] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950 ${focusRing}`}
               >
                 Take your first quiz
                 <ArrowRight className="h-4 w-4" />
@@ -1324,16 +1340,16 @@ function DesktopHistoryPage() {
             {/* Heading and sort */}
             <div className="mt-8 flex flex-wrap items-center justify-between gap-3 sm:mt-9">
               <div className="flex items-center gap-3">
-                <h2 className="font-sans text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">
+                <h2 className="font-sans text-2xl font-bold tracking-tight text-[#1A2320] dark:text-white sm:text-3xl">
                   Recent attempts
                 </h2>
 
-                <span className="rounded-full bg-[#1f4d3a] px-2.5 py-0.5 text-xs font-bold text-white">
+                <span className="rounded-full bg-[#2F3E46] px-2.5 py-0.5 text-xs font-bold text-white dark:bg-amber-500 dark:text-slate-950">
                   {visible.length}
                 </span>
               </div>
 
-              <label className="flex shrink-0 items-center gap-3 text-sm font-semibold text-stone-700">
+              <label className="flex shrink-0 items-center gap-3 text-sm font-semibold text-[#5C6B64] dark:text-stone-300">
                 Sort by:
 
                 <span className="relative">
@@ -1343,7 +1359,7 @@ function DesktopHistoryPage() {
                       setSort(e.target.value as SortKey);
                       setVisibleCount(DESKTOP_PAGE_SIZE);
                     }}
-                    className={`min-w-[150px] appearance-none rounded-full border border-stone-300 bg-white py-2 pl-4 pr-9 text-sm font-semibold text-stone-800 ${focusRing}`}
+                    className={`min-w-[150px] appearance-none rounded-full border border-[#E1E5DF] bg-white py-2 pl-4 pr-9 text-sm font-semibold text-[#1A2320] dark:border-white/15 dark:bg-[#24211F] dark:text-white ${focusRing}`}
                   >
                     {SORTS.map((option) => (
                       <option key={option.id} value={option.id}>
@@ -1382,8 +1398,8 @@ function DesktopHistoryPage() {
                     aria-pressed={active}
                     className={`inline-flex max-w-[80vw] shrink-0 items-center gap-2 rounded-full border py-1.5 pl-4 pr-2 text-sm font-semibold transition ${focusRing} ${
                       active
-                        ? "border-[#1f4d3a] bg-[#1f4d3a] text-white"
-                        : "border-stone-300 bg-white text-stone-700 hover:border-stone-400"
+                        ? "border-[#2F3E46] bg-[#2F3E46] text-white dark:border-amber-500 dark:bg-amber-500 dark:text-slate-950"
+                        : "border-[#E1E5DF] bg-white text-[#5C6B64] hover:border-[#2F3E46] hover:text-[#1A2320] dark:border-white/15 dark:bg-[#24211F] dark:text-stone-300"
                     }`}
                   >
                     <span className="truncate">{subject}</span>
@@ -1391,8 +1407,8 @@ function DesktopHistoryPage() {
                     <span
                       className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
                         active
-                          ? "bg-white/20 text-white"
-                          : "bg-stone-100 text-stone-600"
+                          ? "bg-white/20 text-white dark:bg-black/15 dark:text-slate-950"
+                          : "bg-[#EDF1EE] text-[#5C6B64] dark:bg-white/10 dark:text-stone-300"
                       }`}
                     >
                       {count}
@@ -1443,11 +1459,12 @@ function DesktopHistoryPage() {
                   return (
                     <article
                       key={id}
-                      className={`relative overflow-clip rounded-2xl border bg-white shadow-sm transition-all duration-200 hover:shadow-md ${
+                      className={`relative overflow-clip rounded-3xl border bg-white transition-all duration-200 hover:shadow-md dark:bg-[#24211F] ${
                         open
-                          ? "border-[#1f4d3a]/40"
-                          : "border-stone-200 hover:border-stone-300 hover:shadow-md"
+                          ? "border-[#52796F] dark:border-emerald-500/50"
+                          : "border-[#E1E5DF] hover:border-[#52796F]/50 dark:border-white/15"
                       }`}
+                      style={{ boxShadow: "var(--card-shadow)" }}
                     >
                       <span
                         aria-hidden="true"
@@ -1466,16 +1483,16 @@ function DesktopHistoryPage() {
 
                         <div className="min-w-0 flex-1 lg:flex lg:items-center lg:gap-8">
                           <div className="min-w-0 lg:w-64 lg:shrink-0 xl:w-80">
-                            <h3 className="line-clamp-2 font-sans text-base font-bold leading-snug text-stone-900 sm:text-lg">
+                            <h3 className="line-clamp-2 font-sans text-base font-bold leading-snug text-[#1A2320] dark:text-white sm:text-lg">
                               {item.subject}
                             </h3>
 
-                            <p className="mt-0.5 line-clamp-1 text-sm text-stone-600">
+                            <p className="mt-0.5 line-clamp-1 text-sm text-[#5C6B64] dark:text-stone-400">
                               {item.topic}
                             </p>
                           </div>
 
-                          <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-stone-700 lg:mt-0">
+                          <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-[#5C6B64] dark:text-stone-300 lg:mt-0">
                             <span
                               className={`rounded-full px-3 py-1 text-xs font-bold sm:text-[13px] ${levelStyle(item.difficulty)}`}
                             >
@@ -1511,8 +1528,8 @@ function DesktopHistoryPage() {
 
                         <span
                           aria-hidden="true"
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-stone-200 text-[#1f4d3a] transition hover:bg-stone-100 sm:h-10 sm:w-10 ${
-                            open ? "bg-stone-100" : "bg-stone-50"
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E1E5DF] text-[#2F3E46] transition hover:bg-[#EDF1EE] dark:border-white/15 dark:text-white dark:hover:bg-white/10 sm:h-10 sm:w-10 ${
+                            open ? "bg-[#EDF1EE] dark:bg-white/10" : "bg-[#F7F8F6] dark:bg-white/5"
                           }`}
                         >
                           <ChevronDown
@@ -1558,7 +1575,10 @@ function DesktopHistoryPage() {
             )}
 
             {/* Bottom CTA */}
-            <div className="relative mt-8 overflow-hidden rounded-[26px] bg-[#17382d] p-5 text-[#fbfaf4] shadow-sm sm:p-7">
+            <div
+              className="relative mt-8 overflow-hidden rounded-3xl p-5 text-[#fbfaf4] sm:p-7"
+              style={{ background: "var(--hdr-grad)", boxShadow: "var(--card-shadow)" }}
+            >
               <ContourLines />
 
               <GrowthBars className="absolute bottom-0 right-6 hidden md:flex lg:right-72" />

@@ -18,6 +18,7 @@ import { apiClient } from "@/lib/api";
 import UserMenu from "@/components/admin/UserMenu";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { AdminPortalSkeleton } from "@/components/ui/Skeletons";
 
 const links = [
   { href: "/admin", label: "Dashboard", shortLabel: "Overview", icon: LayoutDashboard },
@@ -73,18 +74,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }, [router]);
 
   if (!allowed) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-[var(--s8-bg)]">
-        <Loader2 className="h-6 w-6 animate-spin" style={{ color: "var(--s8-sage)" }} />
-      </div>
-    );
+    return <AdminPortalSkeleton />;
   }
 
   const isActive = (href: string) =>
     href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[var(--s8-bg)] text-[var(--s8-text)] md:flex-row md:bg-[var(--bg)] md:text-[var(--ink)] md:dark:bg-[#0f172a] md:dark:text-white">
+    <div className="flex min-h-dvh flex-col bg-[var(--s8-bg)] text-[var(--s8-text)] md:flex-row md:bg-[#F7F8F6] md:text-[#1A2320] md:dark:bg-[#11100F] md:dark:text-white">
       {/* ---------- Desktop w-60 Theme 08 Gradient Sidebar ---------- */}
       <aside
         className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col justify-between p-5 text-white md:flex"

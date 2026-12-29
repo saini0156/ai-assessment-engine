@@ -129,7 +129,7 @@ function DesktopLoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="inline-flex w-full items-center justify-center gap-2.5 rounded-md bg-black py-4 text-base font-semibold text-white transition hover:bg-stone-800 dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-[#2F3E46] py-4 text-base font-semibold text-white transition hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? (
             <>
@@ -144,15 +144,15 @@ function DesktopLoginPage() {
           )}
         </button>
 
-        <p className="text-center text-sm text-stone-600">
+        <p className="text-center text-sm text-[#5C6B64] dark:text-stone-400">
           Don&apos;t have an account?{" "}
-          <Link href={signupHref} className="font-bold text-black hover:underline">
+          <Link href={signupHref} className="font-bold text-[#2F3E46] hover:underline dark:text-amber-400">
             Sign up
           </Link>
         </p>
 
         <p className="text-center">
-          <Link href="/" className="text-sm text-stone-500 transition hover:text-black">
+          <Link href="/" className="text-sm text-[#5C6B64] transition hover:text-[#1A2320] dark:text-stone-400 dark:hover:text-white">
             Continue browsing as guest
           </Link>
         </p>

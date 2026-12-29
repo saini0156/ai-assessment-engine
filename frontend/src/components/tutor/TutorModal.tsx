@@ -48,17 +48,17 @@ function RobotFace({ thinking }: { thinking: boolean }) {
       <line x1="24" y1="4" x2="24" y2="10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       <circle cx="24" cy="4" r="2.5" className={`fill-emerald-400 ${thinking ? "tm-pulse" : ""}`} />
       {/* head */}
-      <rect x="6" y="10" width="36" height="30" rx="10" className="fill-black" />
+      <rect x="6" y="10" width="36" height="30" rx="10" className="fill-[#2F3E46] dark:fill-white" />
       {/* ears */}
-      <rect x="2" y="21" width="4" height="9" rx="2" className="fill-stone-400" />
-      <rect x="42" y="21" width="4" height="9" rx="2" className="fill-stone-400" />
+      <rect x="2" y="21" width="4" height="9" rx="2" className="fill-[#52796F] dark:fill-stone-400" />
+      <rect x="42" y="21" width="4" height="9" rx="2" className="fill-[#52796F] dark:fill-stone-400" />
       {/* eyes */}
       <g className="tm-blink" style={{ transformOrigin: "24px 25px" }}>
-        <ellipse cx="17" cy="25" rx="3.2" ry="4" className="fill-white" />
-        <ellipse cx="31" cy="25" rx="3.2" ry="4" className="fill-white" />
+        <ellipse cx="17" cy="25" rx="3.2" ry="4" className="fill-white dark:fill-[#11100F]" />
+        <ellipse cx="31" cy="25" rx="3.2" ry="4" className="fill-white dark:fill-[#11100F]" />
       </g>
       {/* mouth */}
-      <path d="M17 34 Q24 38 31 34" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" />
+      <path d="M17 34 Q24 38 31 34" fill="none" stroke="white" className="dark:stroke-[#11100F]" strokeWidth="2" strokeLinecap="round" />
     </svg>
   );
 }
@@ -66,10 +66,10 @@ function RobotFace({ thinking }: { thinking: boolean }) {
 function Bubble({ children }: { children: React.ReactNode }) {
   return (
     <div className="tm-pop flex items-start gap-2.5">
-      <div className="mt-1 hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black text-white sm:flex">
+      <div className="mt-1 hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#2F3E46] text-white dark:bg-white dark:text-[#11100F] sm:flex">
         <Sparkles className="h-3.5 w-3.5" />
       </div>
-      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm bg-stone-100 px-4 py-3 text-sm leading-relaxed text-stone-800">
+      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-[#E1E5DF] bg-[#EDF1EE] px-4 py-3 text-sm leading-relaxed text-[#1A2320] dark:border-white/10 dark:bg-[#24211F] dark:text-stone-100">
         {children}
       </div>
     </div>
@@ -79,16 +79,16 @@ function Bubble({ children }: { children: React.ReactNode }) {
 function TypingDots() {
   return (
     <div className="tm-pop flex items-start gap-2.5">
-      <div className="mt-1 hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black text-white sm:flex">
+      <div className="mt-1 hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#2F3E46] text-white dark:bg-white dark:text-[#11100F] sm:flex">
         <Sparkles className="h-3.5 w-3.5" />
       </div>
       <div
-        className="flex items-center gap-1.5 rounded-2xl rounded-tl-sm bg-stone-100 px-4 py-3.5"
+        className="flex items-center gap-1.5 rounded-2xl rounded-tl-sm border border-[#E1E5DF] bg-[#EDF1EE] px-4 py-3.5 dark:border-white/10 dark:bg-[#24211F]"
         aria-label="QuizBot is thinking"
       >
-        <span className="tm-dot h-2 w-2 rounded-full bg-stone-400" />
-        <span className="tm-dot h-2 w-2 rounded-full bg-stone-400" style={{ animationDelay: "150ms" }} />
-        <span className="tm-dot h-2 w-2 rounded-full bg-stone-400" style={{ animationDelay: "300ms" }} />
+        <span className="tm-dot h-2 w-2 rounded-full bg-[#52796F] dark:bg-stone-400" />
+        <span className="tm-dot h-2 w-2 rounded-full bg-[#52796F] dark:bg-stone-400" style={{ animationDelay: "150ms" }} />
+        <span className="tm-dot h-2 w-2 rounded-full bg-[#52796F] dark:bg-stone-400" style={{ animationDelay: "300ms" }} />
       </div>
     </div>
   );
@@ -319,20 +319,20 @@ export function TutorModal({
       `}</style>
 
       <div
-        className="tm-sheet flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
+        className="tm-sheet flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-[#E1E5DF] bg-white text-[#1A2320] shadow-2xl dark:border-white/15 dark:bg-[#1C1917] dark:text-white sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-stone-200 px-4 py-3 sm:px-5">
+        <div className="flex items-center justify-between gap-3 border-b border-[#E1E5DF] px-4 py-3 dark:border-white/10 sm:px-5">
           <div className="flex items-center gap-3">
-            <div className="text-black">
+            <div className="text-[#2F3E46] dark:text-white">
               <RobotFace thinking={thinking} />
             </div>
             <div className="leading-tight">
-              <h2 id="tutor-title" className="text-base font-extrabold text-stone-900">
-                QuizBot <span className="font-medium text-stone-500">· AI Tutor</span>
+              <h2 id="tutor-title" className="text-base font-extrabold text-[#1A2320] dark:text-white">
+                QuizBot <span className="font-medium text-[#5C6B64] dark:text-stone-400">· AI Tutor</span>
               </h2>
-              <p className="flex items-center gap-1.5 text-xs text-stone-500">
+              <p className="flex items-center gap-1.5 text-xs text-[#5C6B64] dark:text-stone-400">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
                 {translating ? "Translating..." : thinking ? "Thinking..." : "Online"}
               </p>
@@ -341,16 +341,16 @@ export function TutorModal({
           <button
             onClick={onClose}
             aria-label="Close"
-            className="rounded-md p-1.5 text-stone-400 transition hover:bg-stone-100 hover:text-stone-700"
+            className="rounded-full p-2 text-[#5C6B64] transition hover:bg-[#EDF1EE] hover:text-[#1A2320] dark:text-stone-400 dark:hover:bg-white/10 dark:hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Language bar */}
-        <div className="border-b border-stone-200 bg-stone-50 px-4 py-2 sm:px-5">
+        <div className="border-b border-[#E1E5DF] bg-[#F7F8F6] px-4 py-2.5 dark:border-white/10 dark:bg-[#11100F] sm:px-5">
           <div className="flex items-center gap-2">
-            <Languages className="h-4 w-4 shrink-0 text-stone-500" aria-hidden="true" />
+            <Languages className="h-4 w-4 shrink-0 text-[#52796F] dark:text-stone-400" aria-hidden="true" />
             <label htmlFor="tutor-lang" className="sr-only">
               Explanation language
             </label>
@@ -359,7 +359,7 @@ export function TutorModal({
               value={selectValue}
               disabled={!data}
               onChange={(e) => onSelectChange(e.target.value)}
-              className="min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800 disabled:opacity-50"
+              className="min-w-0 flex-1 rounded-xl border border-[#E1E5DF] bg-white px-3 py-1.5 text-sm font-medium text-[#1A2320] disabled:opacity-50 dark:border-white/15 dark:bg-[#24211F] dark:text-white"
             >
               {languages.map((l) => (
                 <option key={l.code} value={l.code}>
@@ -388,12 +388,12 @@ export function TutorModal({
                 onChange={(e) => setCustomDraft(e.target.value)}
                 maxLength={40}
                 placeholder="e.g. Dutch, Turkish"
-                className="min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-2.5 py-1.5 text-sm"
+                className="min-w-0 flex-1 rounded-xl border border-[#E1E5DF] bg-white px-3 py-1.5 text-sm text-[#1A2320] dark:border-white/15 dark:bg-[#24211F] dark:text-white"
               />
               <button
                 type="submit"
                 disabled={!customValid || translating}
-                className="rounded-md bg-black px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+                className="rounded-xl bg-[#2F3E46] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1F2A28] dark:bg-white dark:text-[#11100F] disabled:opacity-40"
               >
                 Translate
               </button>
@@ -404,17 +404,17 @@ export function TutorModal({
         {/* Chat */}
         <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
           <Bubble>
-            <p className="font-semibold text-stone-900">Hi! Let&apos;s look at the one you missed.</p>
-            <p className="mt-2 rounded-lg bg-white px-3 py-2 text-stone-700 ring-1 ring-stone-200">
+            <p className="font-semibold text-[#1A2320] dark:text-white">Hi! Let&apos;s look at the one you missed.</p>
+            <p className="mt-2 rounded-xl bg-white px-3 py-2 text-[#1A2320] ring-1 ring-[#E1E5DF] dark:bg-[#1C1917] dark:text-stone-100 dark:ring-white/10">
               <MathText text={view?.question ?? question} />
             </p>
             <p className="mt-2 text-xs">
               You chose{" "}
-              <span className="font-bold text-red-600">
+              <span className="font-bold text-red-600 dark:text-rose-400">
                 {selectedOption ? `Option ${selectedOption}` : "no option"}
               </span>
               . The correct answer is{" "}
-              <span className="font-bold text-emerald-600">Option {correctOption}</span>.
+              <span className="font-bold text-[#16A34A] dark:text-emerald-400">Option {correctOption}</span>.
             </p>
           </Bubble>
 
@@ -422,11 +422,11 @@ export function TutorModal({
 
           {error && (
             <Bubble>
-              <p className="font-semibold text-red-600">Oops, something went wrong.</p>
-              <p className="mt-1 text-stone-600">{error}</p>
+              <p className="font-semibold text-red-600 dark:text-rose-400">Oops, something went wrong.</p>
+              <p className="mt-1 text-[#5C6B64] dark:text-stone-300">{error}</p>
               <button
                 onClick={() => setAttempt((a) => a + 1)}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-black px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-stone-800"
+                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#2F3E46] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1F2A28] dark:bg-white dark:text-[#11100F]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Try again
@@ -440,7 +440,7 @@ export function TutorModal({
             >
               {shown >= 1 && (
                 <Bubble>
-                  <p className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">
+                  <p className="mb-1 text-xs font-bold uppercase tracking-widest text-[#52796F] dark:text-stone-400">
                     Simplified explanation
                   </p>
                   <MathText text={view.simplified_explanation} />
@@ -451,7 +451,7 @@ export function TutorModal({
 
               {shown >= 2 && (
                 <Bubble>
-                  <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-amber-600">
+                  <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-amber-700 dark:text-amber-400">
                     <Lightbulb className="h-3.5 w-3.5" />
                     Memory tip &amp; catchphrase
                   </p>
@@ -465,7 +465,7 @@ export function TutorModal({
 
               {shown >= 3 && (
                 <Bubble>
-                  <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-sky-600">
+                  <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#2F3E46] dark:text-emerald-400">
                     <Globe2 className="h-3.5 w-3.5" />
                     Real-world analogy
                   </p>
@@ -479,13 +479,13 @@ export function TutorModal({
 
           {currentError && (
             <Bubble>
-              <p className="font-semibold text-red-600">
+              <p className="font-semibold text-red-600 dark:text-rose-400">
                 Couldn&apos;t translate to {language}.
               </p>
-              <p className="mt-1 text-stone-600">{currentError.message}</p>
+              <p className="mt-1 text-[#5C6B64] dark:text-stone-300">{currentError.message}</p>
               <button
                 onClick={() => selectLanguage(language)}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-black px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-stone-800"
+                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#2F3E46] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1F2A28] dark:bg-white dark:text-[#11100F]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Try again
@@ -495,10 +495,10 @@ export function TutorModal({
         </div>
 
         {/* Footer */}
-        <div className="border-t border-stone-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
+        <div className="border-t border-[#E1E5DF] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/10 sm:p-4">
           <button
             onClick={onClose}
-            className="w-full rounded-md bg-black py-3 text-sm font-semibold text-white transition hover:bg-stone-800"
+            className="w-full rounded-full bg-[#2F3E46] py-3 text-sm font-semibold text-white transition hover:bg-[#1F2A28] dark:bg-white dark:text-[#11100F]"
           >
             Got it, thanks
           </button>

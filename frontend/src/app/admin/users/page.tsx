@@ -881,9 +881,14 @@ function HistoryDrawer({
 
         <div className="flex-1 overflow-y-auto overscroll-contain p-5">
           {items === null && !error && (
-            <div className="flex flex-col items-center py-16 text-neutral-500">
-              <Loader2 className="h-6 w-6 animate-spin text-black" />
-              <p className="mt-3 text-sm">Loading quiz history...</p>
+            <div className="space-y-4" aria-busy="true">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="h-20 animate-pulse rounded-xl bg-[#E1E5DF]/75" />
+                <div className="h-20 animate-pulse rounded-xl bg-[#E1E5DF]/75" />
+              </div>
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-24 animate-pulse rounded-xl bg-[#E1E5DF]/75" />
+              ))}
             </div>
           )}
 
@@ -1298,10 +1303,10 @@ export default function UsersPage() {
           void handleRoleChange(user, e.target.value as "admin" | "student")
         }
         aria-label={`Role for ${user.name}`}
-        className={`rounded-lg border py-1.5 pl-3 pr-8 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-black/20 disabled:cursor-wait disabled:opacity-60 ${
+        className={`rounded-full border py-1.5 pl-3 pr-8 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#2F3E46]/25 disabled:cursor-wait disabled:opacity-60 ${
           user.role === "admin"
-            ? "border-black bg-black text-white"
-            : "border-neutral-300 bg-white text-neutral-800"
+            ? "border-[#2F3E46] bg-[#2F3E46] text-white dark:border-amber-500 dark:bg-amber-500 dark:text-slate-950"
+            : "border-[#E1E5DF] bg-white text-[#1A2320] dark:border-white/15 dark:bg-[#1C1917] dark:text-white"
         }`}
       >
         <option value="student">Student</option>
@@ -1374,11 +1379,11 @@ export default function UsersPage() {
       {/* Desktop Header */}
       <div className="hidden flex-wrap items-end justify-between gap-4 md:flex">
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-neutral-900">
+          <h1 className="text-3xl font-extrabold tracking-tight text-[#1A2320] dark:text-white">
             Users
           </h1>
 
-          <p className="mt-1 text-neutral-500">
+          <p className="mt-1 text-[#5C6B64] dark:text-stone-400">
             {loading
               ? "Loading users..."
               : `${users.length} ${
@@ -1390,7 +1395,7 @@ export default function UsersPage() {
         </div>
 
         <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C6B64]" />
 
           <input
             type="search"
@@ -1398,7 +1403,7 @@ export default function UsersPage() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search name or email"
             aria-label="Search users"
-            className="w-full rounded-xl border border-neutral-300 bg-white py-2.5 pl-10 pr-4 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-black focus:outline-none focus:ring-1 focus:ring-black"
+            className="w-full rounded-xl border border-[#E1E5DF] bg-white py-2.5 pl-10 pr-4 text-sm text-[#1A2320] placeholder:text-[#5C6B64]/60 focus:border-[#2F3E46] focus:outline-none dark:border-white/15 dark:bg-[#24211F] dark:text-white"
           />
         </div>
       </div>
@@ -1441,13 +1446,13 @@ export default function UsersPage() {
       )}
 
       {loading && !error && (
-        <div className="mt-8 space-y-3" aria-busy="true">
-          {[0, 1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="h-16 animate-pulse rounded-2xl bg-neutral-200/70"
-            />
-          ))}
+        <div className="mt-8 overflow-hidden rounded-3xl border border-[#E1E5DF] bg-white p-4 dark:border-white/15 dark:bg-[#24211F]" aria-busy="true">
+          <div className="mb-3 h-10 animate-pulse rounded-xl bg-[#EDF1EE] dark:bg-white/10" />
+          <div className="space-y-2.5">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-16 animate-pulse rounded-2xl bg-[#E1E5DF]/75 dark:bg-white/10" />
+            ))}
+          </div>
         </div>
       )}
 
@@ -1471,9 +1476,12 @@ export default function UsersPage() {
 
       {!loading && !error && filtered.length > 0 && (
         <>
-          <div className="mt-8 hidden overflow-hidden rounded-2xl border border-neutral-200 bg-white md:block">
+          <div
+            className="mt-8 hidden overflow-hidden rounded-3xl border border-[#E1E5DF] bg-white dark:border-white/15 dark:bg-[#24211F] md:block"
+            style={{ boxShadow: "var(--card-shadow)" }}
+          >
             <table className="w-full text-left text-sm">
-              <thead className="bg-neutral-50 text-xs font-bold uppercase tracking-wider text-neutral-500">
+              <thead className="bg-[#EDF1EE] text-xs font-bold uppercase tracking-wider text-[#5C6B64] dark:bg-[#1C1917] dark:text-stone-400">
                 <tr>
                   <th className="px-5 py-3.5">User</th>
                   <th className="px-5 py-3.5">Role</th>
@@ -1485,7 +1493,7 @@ export default function UsersPage() {
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-neutral-100">
+              <tbody className="divide-y divide-[#E1E5DF] dark:divide-white/10">
                 {filtered.map((u) => {
                   const active = u.is_active !== false;
                   const isSelf = u.id === myId;
@@ -1493,7 +1501,7 @@ export default function UsersPage() {
                     <tr
                       key={u.id}
                       onClick={() => setSelected(u)}
-                      className="cursor-pointer transition hover:bg-neutral-50"
+                      className="cursor-pointer transition hover:bg-[#EDF1EE]/50 dark:hover:bg-white/5"
                     >
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
@@ -1505,22 +1513,22 @@ export default function UsersPage() {
                               className="h-9 w-9 shrink-0 rounded-full object-cover"
                             />
                           ) : (
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-sm font-bold text-white">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2F3E46] text-sm font-bold text-white dark:bg-amber-500 dark:text-slate-950">
                               {u.name.trim().charAt(0).toUpperCase() || "U"}
                             </span>
                           )}
 
                           <div className="min-w-0">
-                            <p className="truncate font-semibold text-neutral-900">
+                            <p className="truncate font-semibold text-[#1A2320] dark:text-white">
                               {u.name}
                               {isSelf && (
-                                <span className="ml-2 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-semibold text-neutral-600">
+                                <span className="ml-2 rounded-full bg-[#EDF1EE] px-2 py-0.5 text-[11px] font-semibold text-[#5C6B64] dark:bg-white/10 dark:text-stone-300">
                                   You
                                 </span>
                               )}
                             </p>
 
-                            <p className="truncate text-neutral-500">
+                            <p className="truncate text-[#5C6B64] dark:text-stone-400">
                               {u.email}
                             </p>
                             {u.subscription_status === "active" && u.subscription_plan ? (
@@ -1577,13 +1585,13 @@ export default function UsersPage() {
                         </button>
                       </td>
 
-                      <td className="px-5 py-4 font-semibold text-neutral-900">
+                      <td className="px-5 py-4 font-semibold text-[#1A2320] dark:text-white">
                         {u.quizzes_taken}
                       </td>
 
                       <td className="px-5 py-4">
                         {u.avg_score === null ? (
-                          <span className="text-neutral-400">—</span>
+                          <span className="text-[#5C6B64]">—</span>
                         ) : (
                           <span
                             className={`rounded-full px-2.5 py-1 text-xs font-bold ${scoreTone(
@@ -1595,7 +1603,7 @@ export default function UsersPage() {
                         )}
                       </td>
 
-                      <td className="px-5 py-4 text-neutral-500">
+                      <td className="px-5 py-4 text-[#5C6B64] dark:text-stone-400">
                         {formatDate(u.last_active)}
                       </td>
 
@@ -1618,7 +1626,7 @@ export default function UsersPage() {
                             type="button"
                             onClick={() => setEditTarget(u)}
                             title={`Edit ${u.name}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 hover:bg-neutral-50"
+                            className="inline-flex items-center gap-1 rounded-full border border-[#E1E5DF] bg-white px-3 py-1.5 text-xs font-semibold text-[#1A2320] transition hover:border-[#2F3E46] hover:bg-[#EDF1EE] dark:border-white/15 dark:bg-white/10 dark:text-white"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                             Edit
@@ -1633,7 +1641,7 @@ export default function UsersPage() {
                                 ? "You cannot reset your own password here"
                                 : `Reset password for ${u.name}`
                             }
-                            className="inline-flex items-center gap-1 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="inline-flex items-center gap-1 rounded-full border border-[#E1E5DF] bg-white px-3 py-1.5 text-xs font-semibold text-[#1A2320] transition hover:border-[#2F3E46] hover:bg-[#EDF1EE] dark:border-white/15 dark:bg-white/10 dark:text-white disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             <KeyRound className="h-3.5 w-3.5" />
                             Password
