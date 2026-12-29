@@ -1,9 +1,10 @@
+import Link from "next/link";
 import { useState } from "react";
 import {
-  BarChart3, Check, Crown, FileText, HelpCircle, Loader2, Lock,
+  BarChart3, Check, Crown, FileText, Gift, HelpCircle, Loader2, Lock,
   Rocket, Scale, ShieldCheck, Star, Target, Zap,
 } from "lucide-react";
-import type { SubscriptionPlan } from "@/types";
+import type { ReferralCheckoutPreviewResponse, SubscriptionPlan } from "@/types";
 
 type Props = {
   plans: SubscriptionPlan[];
@@ -15,6 +16,10 @@ type Props = {
   verifying: boolean;
   error: string | null;
   pending: boolean;
+  checkoutPreview?: ReferralCheckoutPreviewResponse | null;
+  previewLoading?: boolean;
+  applyDiscount?: boolean;
+  onToggleDiscount?: (next: boolean) => void;
 };
 
 /* Saving compared with paying monthly for the same tier and PDF limit. */
@@ -57,6 +62,7 @@ const REVIEWS: { quote: string; name: string; course: string }[] = [];
 
 export function DesktopPlanGrid({
   plans, cyclePlans, activePlan, onSelect, onPay, busy, verifying, error, pending,
+  checkoutPreview, previewLoading = false, applyDiscount = true, onToggleDiscount,
 }: Props) {
   const [need, setNeed] = useState("");
   const [advice, setAdvice] = useState("");
@@ -75,12 +81,63 @@ export function DesktopPlanGrid({
     setAdvice(`${match.name} covers it, so we selected it for you.`);
   };
 
+  const hasActiveDiscount = Boolean(
+    checkoutPreview &&
+      activePlan &&
+      checkoutPreview.plan_id === activePlan.plan_id &&
+      checkoutPreview.has_discount &&
+      checkoutPreview.discount_amount_inr > 0
+  );
+
   return (
     <div className="space-y-5">
+      {hasActiveDiscount && checkoutPreview && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs"
+          style={{
+            backgroundColor: "var(--ob-ok-soft)",
+            border: "1px solid var(--ob-ok)",
+          }}
+        >
+          <div className="flex items-center gap-2.5">
+            <Gift className="h-4 w-4 shrink-0" style={{ color: "var(--ob-ok)" }} />
+            <div>
+              <span className="font-extrabold" style={{ color: "var(--ob-ok)" }}>
+                Referral Reward Ready: Save ₹{checkoutPreview.discount_amount_inr}
+                {checkoutPreview.entitlement?.discount_percent
+                  ? ` (${checkoutPreview.entitlement.discount_percent}% off)`
+                  : ""}
+              </span>
+              <span className="ml-2" style={muted}>
+                Original ₹{checkoutPreview.original_amount_inr} → Final{" "}
+                <strong style={{ color: "var(--ob-text)" }}>
+                  ₹{checkoutPreview.final_amount_inr}
+                </strong>
+              </span>
+            </div>
+          </div>
+          {onToggleDiscount && (
+            <label className="inline-flex cursor-pointer items-center gap-2 font-bold">
+              <input
+                type="checkbox"
+                checked={applyDiscount}
+                onChange={(e) => onToggleDiscount(e.target.checked)}
+                className="h-4 w-4 accent-[#16A34A]"
+              />
+              Apply referral discount
+            </label>
+          )}
+        </div>
+      )}
+
       <div role="radiogroup" aria-label="Study packs" className="grid gap-4 pt-2 sm:grid-cols-2 lg:grid-cols-4">
         {sorted.map((plan, i) => {
           const on = activePlan?.plan_id === plan.plan_id;
           const saving = savingPercent(plan, plans);
+          const showDiscounted = Boolean(on && applyDiscount && hasActiveDiscount && checkoutPreview);
+          const displayPrice = showDiscounted && checkoutPreview
+            ? checkoutPreview.final_amount_inr
+            : plan.amount_inr;
           return (
             <div
               key={plan.plan_id}
@@ -108,9 +165,19 @@ export function DesktopPlanGrid({
                 <span className="text-base font-bold leading-snug">{plan.name}</span>
               </span>
               <span className="text-3xl font-black tabular-nums">
-                ₹{plan.amount_inr}{" "}
+                {showDiscounted && checkoutPreview && (
+                  <span className="mr-1.5 text-base font-semibold line-through opacity-55">
+                    ₹{checkoutPreview.original_amount_inr}
+                  </span>
+                )}
+                ₹{displayPrice}{" "}
                 <span className="text-xs font-normal" style={muted}>/ {plan.billing_cycle.replace(/[_-]+/g, " ").replace(/\b\w/g, (m) => m.toUpperCase())} ({plan.duration_days}d)</span>
               </span>
+              {showDiscounted && checkoutPreview && (
+                <span className="rounded-full px-2 py-0.5 text-[11px] font-bold" style={green}>
+                  Referral saved ₹{checkoutPreview.discount_amount_inr}
+                </span>
+              )}
               {saving > 0 && (
                 <span className="rounded-full px-2 py-0.5 text-[11px] font-bold" style={green}>
                   Save {saving}% vs monthly
@@ -132,7 +199,7 @@ export function DesktopPlanGrid({
               <button
                 type="button"
                 aria-pressed={on}
-                disabled={busy}
+                disabled={busy || (on && previewLoading)}
                 onClick={(e) => {
                   e.stopPropagation();
                   if (on) onPay();
@@ -141,8 +208,16 @@ export function DesktopPlanGrid({
                 className="mt-auto flex w-full items-center justify-center gap-2 rounded-full py-2.5 text-xs font-bold disabled:opacity-60"
                 style={on ? pill : green}
               >
-                {on && busy && <Loader2 className="h-4 w-4 animate-spin" />}
-                {!on ? "Select" : verifying ? "Verifying payment..." : busy ? "Starting checkout..." : `Pay ₹${plan.amount_inr}`}
+                {on && (busy || previewLoading) && <Loader2 className="h-4 w-4 animate-spin" />}
+                {!on
+                  ? "Select"
+                  : verifying
+                    ? "Verifying payment..."
+                    : busy
+                      ? "Starting checkout..."
+                      : previewLoading
+                        ? "Checking price..."
+                        : `Pay ₹${displayPrice}`}
               </button>
             </div>
           );
@@ -227,6 +302,13 @@ export function DesktopPlanGrid({
           <p className="mt-4 flex items-center justify-center gap-2 rounded-full py-2 text-xs" style={{ backgroundColor: "var(--ob-soft)" }}>
             <Lock className="h-3.5 w-3.5" /> Payments are processed by Razorpay
           </p>
+          <Link
+            href="/referrals"
+            className="mt-3 flex items-center justify-center gap-2 rounded-full py-2.5 text-xs font-bold transition hover:opacity-90"
+            style={green}
+          >
+            <Gift className="h-3.5 w-3.5" /> Refer Friends &amp; Earn Rewards →
+          </Link>
         </section>
 
         {REVIEWS.length > 0 && (

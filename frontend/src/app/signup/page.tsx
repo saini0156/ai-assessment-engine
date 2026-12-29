@@ -6,10 +6,12 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2, Lock, Mail, User } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import { validatePassword } from "@/lib/password";
+import { captureReferralFromUrl, clearStoredReferralCode, getStoredReferralCode } from "@/lib/referral";
 import { saveSession } from "@/lib/session";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { AuthField } from "@/components/auth/AuthField";
 import { GoogleButton } from "@/components/auth/GoogleButton";
+import { ReferralCodeInput } from "@/components/auth/ReferralCodeInput";
 import { ResponsiveView } from "@/components/mobile/ResponsiveView";
 import { MobileSignupView } from "@/components/mobile/views/MobileSignupView";
 
@@ -25,13 +27,16 @@ function DesktopSignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [referralCode, setReferralCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [redirect, setRedirect] = useState("/");
 
-  // Read the redirect after the page loads (window isn't available on the server)
+  // Read the redirect & ?ref= referral code after page loads
   useEffect(() => {
     setRedirect(getRedirectTarget());
+    const ref = captureReferralFromUrl();
+    if (ref) setReferralCode(ref);
   }, []);
 
   const loginHref =
@@ -53,11 +58,14 @@ function DesktopSignupPage() {
 
     setLoading(true);
     try {
+      const activeRef = (referralCode || getStoredReferralCode()).trim() || undefined;
       const data = await apiClient.signup({
         name: name.trim(),
         email: email.trim(),
         password,
+        referral_code: activeRef,
       });
+      clearStoredReferralCode();
       saveSession(data);
       router.push(redirect);
     } catch (err: any) {
@@ -71,7 +79,9 @@ function DesktopSignupPage() {
       setLoading(true);
       setError(null);
       try {
-        const data = await apiClient.googleLogin(credential);
+        const activeRef = (referralCode || getStoredReferralCode()).trim() || undefined;
+        const data = await apiClient.googleLogin(credential, activeRef);
+        clearStoredReferralCode();
         saveSession(data);
         router.push(redirect);
       } catch (err: any) {
@@ -79,7 +89,7 @@ function DesktopSignupPage() {
         setLoading(false);
       }
     },
-    [router, redirect]
+    [router, redirect, referralCode]
   );
 
   return (
@@ -149,6 +159,13 @@ function DesktopSignupPage() {
           icon={Lock}
           placeholder="Re-enter your password"
           autoComplete="new-password"
+        />
+
+        <ReferralCodeInput
+          value={referralCode}
+          onChange={setReferralCode}
+          variant="desktop"
+          disabled={loading}
         />
 
         {error && (

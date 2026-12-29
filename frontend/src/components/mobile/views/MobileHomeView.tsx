@@ -743,6 +743,26 @@ export function MobileHomeView() {
           </div>
         </section>
 
+        {/* Compact Refer & Earn Strip */}
+        <Link
+          href="/referrals"
+          className="tap-btn anim-enter d-1 flex items-center justify-between gap-3 rounded-2xl px-4 py-3"
+          style={{
+            backgroundColor: "var(--ok-soft)",
+            border: "1px solid var(--border)",
+          }}
+        >
+          <div className="min-w-0">
+            <div className="text-xs font-extrabold" style={{ color: "var(--ok)" }}>
+              Refer Friends &amp; Earn ₹50 Cash or 20% Off
+            </div>
+            <div className="truncate text-[11px]" style={{ color: "var(--muted)" }}>
+              Share invite link · Instant UPI / Bank wallet payouts
+            </div>
+          </div>
+          <ChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--ok)" }} />
+        </Link>
+
         {/* Featured AI Audio Podcast Banner */}
         <section className="anim-enter d-2 space-y-2.5">
           <div className="flex items-center justify-between px-1">

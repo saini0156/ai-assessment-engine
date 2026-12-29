@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Crown,
+  Gift,
   LayoutDashboard,
   Users,
   UploadCloud,
@@ -26,6 +27,7 @@ const links = [
   { href: "/admin/subjects", label: "Subjects", shortLabel: "Subjects", icon: Library },
   { href: "/admin/users", label: "Users", shortLabel: "Users", icon: Users },
   { href: "/admin/plans", label: "Plans & Payments", shortLabel: "Plans", icon: Crown },
+  { href: "/admin/referrals", label: "Refer & Earn", shortLabel: "Refer", icon: Gift },
   { href: "/admin/feedback", label: "Feedback", shortLabel: "Reports", icon: MessageSquare },
 ];
 
@@ -177,10 +179,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         {children}
       </main>
 
-      {/* Theme 08 Native 6-Tab Admin Bottom Dock */}
+      {/* Theme 08 Native 7-Tab Admin Bottom Dock */}
       <nav
         aria-label="Admin mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 gap-0.5 px-1 pt-1.5 backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 gap-0.5 px-1 pt-1.5 backdrop-blur-md md:hidden"
         style={{
           backgroundColor: "var(--s8-dock)",
           borderTop: "1px solid var(--s8-border)",

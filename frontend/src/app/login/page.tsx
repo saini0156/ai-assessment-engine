@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2, Lock, Mail } from "lucide-react";
 import { apiClient } from "@/lib/api";
+import { captureReferralFromUrl, clearStoredReferralCode, getStoredReferralCode } from "@/lib/referral";
 import { saveSession } from "@/lib/session";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { AuthField } from "@/components/auth/AuthField";
@@ -26,9 +27,10 @@ function DesktopLoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [redirect, setRedirect] = useState("/");
 
-  // Read the redirect after the page loads (window isn't available on the server)
+  // Read the redirect & any ?ref= code after the page loads
   useEffect(() => {
     setRedirect(getRedirectTarget());
+    captureReferralFromUrl();
   }, []);
 
   const signupHref =
@@ -54,7 +56,9 @@ function DesktopLoginPage() {
       setLoading(true);
       setError(null);
       try {
-        const data = await apiClient.googleLogin(credential);
+        const storedRef = getStoredReferralCode().trim() || undefined;
+        const data = await apiClient.googleLogin(credential, storedRef);
+        clearStoredReferralCode();
         saveSession(data);
         router.push(redirect);
       } catch (err: any) {

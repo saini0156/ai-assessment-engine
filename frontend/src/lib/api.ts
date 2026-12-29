@@ -39,6 +39,18 @@ import {
   AdminGrantSubscriptionRequest,
   AdminPlanUpdateRequest,
   AdminPaymentItem,
+  ReferralValidateResponse,
+  ReferralApplyResponse,
+  ReferralCheckoutPreviewResponse,
+  ReferralDashboardResponse,
+  WalletResponse,
+  WalletPayoutRequestItem,
+  WalletPayoutCreateRequest,
+  AdminReferralsOverviewResponse,
+  AdminReferralSettings,
+  AdminPayoutItem,
+  AdminPayoutUpdateRequest,
+  SubscriptionCheckoutRequest,
 } from "../types";
 
 import { getSession } from "./session";
@@ -1055,6 +1067,7 @@ export const apiClient = {
 
   /** Auth: Signup */
   signup: async (payload: SignupRequest): Promise<AuthResponse> => {
+    const cleanRef = payload.referral_code?.trim();
     const data = await request<any>(
       AUTH.signup,
       {
@@ -1064,6 +1077,7 @@ export const apiClient = {
           full_name: payload.name,
           email: payload.email,
           password: payload.password,
+          ...(cleanRef ? { referral_code: cleanRef } : {}),
         },
       },
       "Could not create your account"
@@ -1086,10 +1100,21 @@ export const apiClient = {
   },
 
   /** Auth: Google Login */
-  googleLogin: async (credential: string): Promise<AuthResponse> => {
+  googleLogin: async (
+    credential: string,
+    referralCode?: string
+  ): Promise<AuthResponse> => {
+    const cleanRef = referralCode?.trim();
     const data = await request<any>(
       AUTH.google,
-      { method: "POST", auth: false, json: { credential } },
+      {
+        method: "POST",
+        auth: false,
+        json: {
+          credential,
+          ...(cleanRef ? { referral_code: cleanRef } : {}),
+        },
+      },
       "Google sign-in failed"
     );
 
@@ -1424,13 +1449,18 @@ export const apiClient = {
 
   /** Subscriptions: Start checkout for a plan */
   checkoutSubscription: (
-    planId: string
-  ): Promise<SubscriptionCheckoutResponse> =>
-    request<SubscriptionCheckoutResponse>(
+    payloadOrPlanId: string | SubscriptionCheckoutRequest
+  ): Promise<SubscriptionCheckoutResponse> => {
+    const body: SubscriptionCheckoutRequest =
+      typeof payloadOrPlanId === "string"
+        ? { plan_id: payloadOrPlanId }
+        : payloadOrPlanId;
+    return request<SubscriptionCheckoutResponse>(
       "/subscriptions/checkout",
-      { method: "POST", auth: true, json: { plan_id: planId } },
+      { method: "POST", auth: true, json: body },
       "Failed to initiate subscription checkout"
-    ),
+    );
+  },
 
   /** Subscriptions: Verify Razorpay payment & activate plan */
   verifySubscriptionPayment: async (
@@ -1444,6 +1474,7 @@ export const apiClient = {
     invalidateApiCache("/subscriptions/me");
     invalidateApiCache("/syllabus/upload-quota");
     invalidateApiCache("/podcast/library");
+    invalidateApiCache("/referrals");
     return res;
   },
 
@@ -1490,4 +1521,174 @@ export const apiClient = {
       { auth: true },
       "Failed to load payments"
     ),
+
+  // =========================================================================
+  // Refer & Earn + Wallet
+  // =========================================================================
+
+  /** Validate a referral code before signup */
+  validateReferralCode: (code: string): Promise<ReferralValidateResponse> =>
+    request<ReferralValidateResponse>(
+      "/referrals/validate",
+      { method: "POST", auth: false, json: { code } },
+      "Could not verify referral code"
+    ),
+
+  /** Apply a referral code for a logged-in new student */
+  applyReferralCode: async (code: string): Promise<ReferralApplyResponse> => {
+    const res = await request<ReferralApplyResponse>(
+      "/referrals/apply",
+      { method: "POST", auth: true, json: { code } },
+      "Could not apply referral code"
+    );
+    invalidateApiCache("/referrals");
+    return res;
+  },
+
+  /** Preview backend-calculated discount & final price for checkout */
+  getReferralCheckoutPreview: (
+    planId: string
+  ): Promise<ReferralCheckoutPreviewResponse> =>
+    cachedRequest<ReferralCheckoutPreviewResponse>(
+      `/referrals/checkout-preview?plan_id=${encodeURIComponent(planId)}`,
+      { auth: true },
+      "Failed to preview checkout price",
+      30_000
+    ),
+
+  /** Student: Refer & Earn dashboard (cached + stale-while-revalidate) */
+  getMyReferrals: (): Promise<ReferralDashboardResponse> =>
+    cachedRequest<ReferralDashboardResponse>(
+      "/referrals/me",
+      { auth: true },
+      "Failed to load your referral dashboard",
+      60_000
+    ),
+
+  /** Student: Choose CASH or DISCOUNT for a completed milestone (permanent) */
+  chooseMilestoneReward: async (
+    milestoneId: string,
+    selectedReward: "CASH" | "DISCOUNT"
+  ): Promise<{ message?: string; status?: string }> => {
+    const res = await request<{ message?: string; status?: string }>(
+      `/referrals/milestones/${encodeURIComponent(milestoneId)}/choose`,
+      { method: "POST", auth: true, json: { selected_reward: selectedReward } },
+      "Failed to claim milestone reward"
+    );
+    invalidateApiCache("/referrals");
+    invalidateApiCache("/wallet");
+    return res;
+  },
+
+  /** Student: Get Wallet balance & transactions (cached + stale-while-revalidate) */
+  getWallet: (): Promise<WalletResponse> =>
+    cachedRequest<WalletResponse>(
+      "/wallet",
+      { auth: true },
+      "Failed to load your wallet",
+      60_000
+    ),
+
+  /** Student: List payout requests (cached + stale-while-revalidate) */
+  getWalletPayoutRequests: async (): Promise<WalletPayoutRequestItem[]> => {
+    const res = await cachedRequest<
+      { payout_requests?: WalletPayoutRequestItem[] } | WalletPayoutRequestItem[]
+    >(
+      "/wallet/payout-requests",
+      { auth: true },
+      "Failed to load payout requests",
+      60_000
+    );
+    if (Array.isArray(res)) return res;
+    return Array.isArray(res?.payout_requests) ? res.payout_requests : [];
+  },
+
+  /** Student: Submit a withdrawal payout request */
+  createWalletPayoutRequest: async (
+    payload: WalletPayoutCreateRequest
+  ): Promise<WalletPayoutRequestItem> => {
+    const res = await request<WalletPayoutRequestItem>(
+      "/wallet/payout-requests",
+      { method: "POST", auth: true, json: payload },
+      "Failed to submit payout request"
+    );
+    invalidateApiCache("/wallet");
+    invalidateApiCache("/referrals");
+    return res;
+  },
+
+  /** Admin: Refer & Earn metrics and referrals list */
+  getAdminReferrals: (): Promise<AdminReferralsOverviewResponse> =>
+    cachedRequest<AdminReferralsOverviewResponse>(
+      "/admin/referrals",
+      { auth: true },
+      "Failed to load admin referral metrics",
+      30_000
+    ),
+
+  /** Admin: Fetch referral programme settings */
+  getAdminReferralSettings: (): Promise<AdminReferralSettings> =>
+    cachedRequest<AdminReferralSettings>(
+      "/admin/referrals/settings",
+      { auth: true },
+      "Failed to load referral settings",
+      60_000
+    ),
+
+  /** Admin: Update referral programme settings */
+  updateAdminReferralSettings: async (
+    payload: Partial<AdminReferralSettings>
+  ): Promise<AdminReferralSettings> => {
+    const res = await request<AdminReferralSettings>(
+      "/admin/referrals/settings",
+      { method: "PATCH", auth: true, json: payload },
+      "Failed to save referral settings"
+    );
+    invalidateApiCache("/admin/referrals");
+    invalidateApiCache("/referrals");
+    return res;
+  },
+
+  /** Admin: Approve or reject a referral */
+  reviewAdminReferral: async (
+    referralId: string,
+    payload: { action: "approve" | "reject"; reason?: string }
+  ): Promise<{ message?: string; status?: string }> => {
+    const res = await request<{ message?: string; status?: string }>(
+      `/admin/referrals/${encodeURIComponent(referralId)}/review`,
+      { method: "POST", auth: true, json: payload },
+      "Failed to review referral"
+    );
+    invalidateApiCache("/admin/referrals");
+    return res;
+  },
+
+  /** Admin: List all student payout requests */
+  getAdminWalletPayouts: async (): Promise<AdminPayoutItem[]> => {
+    const res = await cachedRequest<
+      { payouts?: AdminPayoutItem[]; payout_requests?: AdminPayoutItem[] } | AdminPayoutItem[]
+    >(
+      "/admin/wallet/payouts",
+      { auth: true },
+      "Failed to load payout requests",
+      30_000
+    );
+    if (Array.isArray(res)) return res;
+    if (Array.isArray(res?.payouts)) return res.payouts;
+    return Array.isArray(res?.payout_requests) ? res.payout_requests : [];
+  },
+
+  /** Admin: Update payout request status */
+  updateAdminWalletPayout: async (
+    payoutId: string,
+    payload: AdminPayoutUpdateRequest
+  ): Promise<AdminPayoutItem> => {
+    const res = await request<AdminPayoutItem>(
+      `/admin/wallet/payouts/${encodeURIComponent(payoutId)}`,
+      { method: "PATCH", auth: true, json: payload },
+      "Failed to update payout status"
+    );
+    invalidateApiCache("/admin/wallet/payouts");
+    return res;
+  },
 };

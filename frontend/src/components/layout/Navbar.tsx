@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowRight,
+  Gift,
   History,
   Home,
   LayoutDashboard,
@@ -29,6 +30,7 @@ const links = [
   { href: "/notes", label: "Podcast" },
   { href: "/leaderboard", label: "Leaderboard" },
   { href: "/plans", label: "Plans" },
+  { href: "/referrals", label: "Refer & Earn" },
 ];
 
 export function Navbar() {
@@ -241,6 +243,16 @@ export function Navbar() {
                     >
                       <History className="h-4 w-4" />
                       My history
+                    </Link>
+
+                    {/* Refer & Earn + Wallet */}
+                    <Link
+                      href="/referrals"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-[#1A2320] transition-colors hover:bg-[#EDF1EE] dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <Gift className="h-4 w-4" />
+                      Refer &amp; Earn
                     </Link>
 
                     {/* Admins only */}
