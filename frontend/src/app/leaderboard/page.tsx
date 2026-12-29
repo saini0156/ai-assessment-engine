@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -21,12 +22,17 @@ import {
 import { apiClient } from "@/lib/api";
 import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
 import { ResponsiveView } from "@/components/mobile/ResponsiveView";
-import { MobileLeaderboardView } from "@/components/mobile/views/MobileLeaderboardView";
+import { GenericPageSkeleton } from "@/components/ui/Skeletons";
 import type {
   LeaderboardPeriod,
   LeaderboardResponse,
   TopicLeaderboardResponse,
 } from "@/types";
+
+const MobileLeaderboardView = dynamic(
+  () => import("@/components/mobile/views/MobileLeaderboardView").then((m) => m.MobileLeaderboardView),
+  { loading: () => <GenericPageSkeleton /> }
+);
 
 /* ------------------------------ types ------------------------------ */
 
@@ -277,7 +283,7 @@ function KeepGoing({ isTop }: { isTop: boolean }) {
       </div>
       <Link
         href="/quiz/new"
-        className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-amber-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-orange-500/30 transition hover:brightness-105"
+        className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#2F3E46] to-[#52796F] px-5 py-3 text-sm font-bold text-white shadow-lg transition hover:brightness-105 dark:from-orange-500 dark:to-amber-500"
       >
         <RefreshCw className="h-4 w-4" />
         Try Again
@@ -367,15 +373,15 @@ function Board({ data }: { data: BoardData }) {
         }
       >
         {showList && (
-          <section className="rounded-3xl bg-white/90 p-4 shadow-lg ring-1 ring-stone-100 sm:p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
-              <h2 className="flex items-center gap-2 text-xl font-black text-neutral-900">
+          <section className="rounded-3xl border border-[#E1E5DF] bg-white p-4 shadow-[0_14px_32px_-12px_rgba(26,35,32,0.10)] dark:border-slate-800 dark:bg-slate-900 sm:p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E1E5DF] pb-3 dark:border-slate-800">
+              <h2 className="flex items-center gap-2 text-xl font-black text-[#1A2320] dark:text-white">
                 <Trophy className="h-6 w-6 fill-amber-400/40 text-amber-500" />
                 Top Ranking
               </h2>
-              <span className="inline-flex items-center gap-1.5 text-sm text-stone-600">
+              <span className="inline-flex items-center gap-1.5 text-sm text-[#5C6B64] dark:text-slate-300">
                 <Users className="h-4 w-4" />
-                Total Participants: <b className="text-neutral-900">{total}</b>
+                Total Participants: <b className="text-[#1A2320] dark:text-white">{total}</b>
               </span>
             </div>
 
@@ -487,10 +493,10 @@ function DesktopLeaderboardPage() {
   };
 
   return (
-    <div className="relative isolate left-1/2 right-1/2 -mx-[50vw] -mt-8 min-h-[calc(100vh-80px)] w-screen overflow-hidden bg-gradient-to-b from-orange-50/70 via-violet-50/40 to-white pb-20 dark:from-[#0b111e] dark:via-[#111827] dark:to-[#0b111e]">
+    <div className="relative isolate left-1/2 right-1/2 -mx-[50vw] -mt-8 min-h-[calc(100vh-80px)] w-screen overflow-hidden bg-gradient-to-b from-[#EDF1EE] via-[#F7F8F6] to-[#F7F8F6] pb-20 dark:from-[#0b111e] dark:via-[#111827] dark:to-[#0b111e]">
       {/* background blobs */}
-      <div className="pointer-events-none absolute -left-24 -top-24 -z-10 h-80 w-80 rounded-full bg-orange-200/70 blur-3xl dark:bg-orange-500/10" />
-      <div className="pointer-events-none absolute -left-20 top-72 -z-10 h-48 w-96 rounded-full bg-orange-300/40 blur-3xl dark:bg-amber-500/10" />
+      <div className="pointer-events-none absolute -left-24 -top-24 -z-10 h-80 w-80 rounded-full bg-[#52796F]/15 blur-3xl dark:bg-orange-500/10" />
+      <div className="pointer-events-none absolute -left-20 top-72 -z-10 h-48 w-96 rounded-full bg-[#2F3E46]/10 blur-3xl dark:bg-amber-500/10" />
 
       {/* hero artwork, pinned to the right edge of the screen */}
       <div
@@ -515,20 +521,20 @@ function DesktopLeaderboardPage() {
           <Sparkle className="left-[46%] top-12 h-4 w-4" />
 
           <div className="space-y-4">
-            <span className="inline-flex items-center gap-2 rounded-full bg-neutral-900 px-4 py-2 text-sm font-semibold text-white shadow-lg">
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#2F3E46] px-4 py-2 text-sm font-semibold text-white shadow-lg dark:bg-neutral-900">
               <Trophy className="h-4 w-4 fill-amber-400 text-amber-400" />
               Leaderboard
             </span>
-            <h1 className="text-4xl font-black tracking-tight text-neutral-950 sm:text-6xl lg:text-7xl">
+            <h1 className="text-4xl font-black tracking-tight text-[#1A2320] dark:text-white sm:text-6xl lg:text-7xl">
               Who&apos;s on{" "}
-              <span className="bg-gradient-to-r from-orange-500 to-amber-400 bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-[#2F3E46] to-[#52796F] bg-clip-text text-transparent dark:from-orange-500 dark:to-amber-400">
                 top?
               </span>
             </h1>
-            <p className="max-w-[22rem] text-lg leading-snug text-stone-600 sm:text-xl">
+            <p className="max-w-[22rem] text-lg leading-snug text-[#5C6B64] dark:text-slate-300 sm:text-xl">
               Earn points with every quiz and climb the ranking.
             </p>
-            <svg viewBox="0 0 160 14" className="h-3 w-40 text-orange-500" aria-hidden>
+            <svg viewBox="0 0 160 14" className="h-3 w-40 text-[#52796F] dark:text-orange-500" aria-hidden>
               <path
                 d="M2 10 Q60 -2 158 4"
                 stroke="currentColor"
@@ -542,7 +548,7 @@ function DesktopLeaderboardPage() {
 
         {/* Tabs */}
         <div className="mt-2 flex justify-center">
-          <div className="inline-flex rounded-full bg-white/90 p-1.5 text-sm font-bold shadow-md ring-1 ring-stone-200">
+          <div className="inline-flex rounded-full border border-[#E1E5DF] bg-white/95 p-1.5 text-sm font-bold shadow-sm dark:border-slate-700 dark:bg-slate-900">
             {(
               [
                 { id: "points", label: "Total Points", icon: Star },
@@ -558,8 +564,8 @@ function DesktopLeaderboardPage() {
                   aria-pressed={active}
                   className={`inline-flex items-center gap-2 rounded-full px-6 py-2.5 transition ${
                     active
-                      ? "bg-neutral-900 text-white shadow"
-                      : "text-stone-700 hover:text-black"
+                      ? "bg-[#2F3E46] text-white shadow dark:bg-neutral-900"
+                      : "text-[#5C6B64] hover:text-[#1A2320] dark:text-slate-300 dark:hover:text-white"
                   }`}
                 >
                   <Icon
@@ -628,8 +634,8 @@ function DesktopLeaderboardPage() {
                 aria-pressed={active}
                 className={`inline-flex items-center gap-2 rounded-full border px-5 py-2 text-sm font-bold transition ${
                   active
-                    ? "border-orange-500 bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-lg shadow-orange-500/30"
-                    : "border-stone-200 bg-white/90 text-stone-700 hover:border-stone-400"
+                    ? "border-[#2F3E46] bg-gradient-to-r from-[#2F3E46] to-[#52796F] text-white shadow-md dark:border-orange-500 dark:from-orange-500 dark:to-amber-500 dark:shadow-orange-500/30"
+                    : "border-[#E1E5DF] bg-white text-[#5C6B64] hover:border-[#52796F] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -640,8 +646,8 @@ function DesktopLeaderboardPage() {
         </div>
 
         {/* How points work */}
-        <div className="mx-auto mt-4 flex max-w-5xl items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50 px-5 py-2.5 text-sm text-neutral-800 sm:rounded-full">
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white">
+        <div className="mx-auto mt-4 flex max-w-5xl items-center gap-3 rounded-2xl border border-[#E1E5DF] bg-[#EDF1EE] px-5 py-2.5 text-sm text-[#1A2320] dark:border-orange-500/30 dark:bg-orange-500/15 dark:text-slate-200 sm:rounded-full">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#52796F] text-white dark:bg-orange-500">
             <Info className="h-3.5 w-3.5" />
           </span>
           <p>
@@ -667,10 +673,20 @@ function DesktopLeaderboardPage() {
           )}
 
           {loading && !error && (
-            <div className="mx-auto max-w-4xl space-y-3" aria-busy="true">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-16 animate-pulse rounded-2xl bg-stone-200/70" />
-              ))}
+            <div className="mx-auto max-w-5xl space-y-6" aria-busy="true">
+              <div className="mx-auto grid max-w-3xl grid-cols-3 items-end gap-4 pt-2">
+                <div className="h-32 animate-pulse rounded-3xl bg-[#E1E5DF]/75 dark:bg-white/10" />
+                <div className="h-44 animate-pulse rounded-3xl bg-[#E1E5DF]/75 dark:bg-white/10" />
+                <div className="h-28 animate-pulse rounded-3xl bg-[#E1E5DF]/75 dark:bg-white/10" />
+              </div>
+              <div className="grid gap-6 lg:grid-cols-[1.5fr_340px]">
+                <div className="space-y-2.5">
+                  {[0, 1, 2, 3].map((i) => (
+                    <div key={i} className="h-16 animate-pulse rounded-2xl bg-[#E1E5DF]/75 dark:bg-white/10" />
+                  ))}
+                </div>
+                <div className="h-64 animate-pulse rounded-3xl bg-[#E1E5DF]/75 dark:bg-white/10" />
+              </div>
             </div>
           )}
 

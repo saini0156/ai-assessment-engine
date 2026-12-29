@@ -31,13 +31,16 @@ function StatCard({
   tint: string;
 }) {
   return (
-    <div className="flex items-center gap-4 rounded-2xl border border-neutral-200 bg-white p-5">
-      <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${tint}`}>
+    <div
+      className="flex items-center gap-4 rounded-3xl border border-[#E1E5DF] bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+      style={{ boxShadow: "var(--card-shadow)" }}
+    >
+      <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${tint}`}>
         <Icon className="h-5 w-5" />
       </span>
       <div className="min-w-0">
-        <p className="text-2xl font-extrabold leading-tight text-neutral-900">{value}</p>
-        <p className="truncate text-sm text-neutral-500">{label}</p>
+        <p className="text-2xl font-extrabold leading-tight tabular-nums text-[#1A2320] dark:text-white">{value}</p>
+        <p className="truncate text-sm text-[#5C6B64] dark:text-slate-400">{label}</p>
       </div>
     </div>
   );
@@ -399,17 +402,17 @@ export default function AdminDashboard() {
 
       {/* Desktop Admin Overview */}
       <div className="hidden md:block">
-      <h1 className="text-3xl font-extrabold tracking-tight text-neutral-900">
+      <h1 className="text-3xl font-extrabold tracking-tight text-[#1A2320] dark:text-white">
         Welcome, {name}
       </h1>
-      <p className="mt-1 text-neutral-500">Here&apos;s an overview of the platform.</p>
+      <p className="mt-1 text-[#5C6B64] dark:text-slate-400">Here&apos;s an overview of the platform.</p>
 
       {/* Stat cards */}
       <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard icon={Library} value={show(subjects.length)} label="Total Subjects" tint="bg-indigo-50 text-indigo-600" />
-        <StatCard icon={ListChecks} value={show(totalTopics)} label="Total Topics" tint="bg-emerald-50 text-emerald-600" />
-        <StatCard icon={Layers} value={show(avg)} label="Avg Topics / Subject" tint="bg-amber-50 text-amber-600" />
-        <StatCard icon={Users} value={userCount ?? "—"} label="Total Users" tint="bg-sky-50 text-sky-600" />
+        <StatCard icon={Library} value={show(subjects.length)} label="Total Subjects" tint="bg-[#EDF1EE] text-[#2F3E46] dark:bg-indigo-500/20 dark:text-indigo-300" />
+        <StatCard icon={ListChecks} value={show(totalTopics)} label="Total Topics" tint="bg-[#52796F]/15 text-[#52796F] dark:bg-emerald-500/20 dark:text-emerald-300" />
+        <StatCard icon={Layers} value={show(avg)} label="Avg Topics / Subject" tint="bg-amber-50 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300" />
+        <StatCard icon={Users} value={userCount ?? "—"} label="Total Users" tint="bg-sky-50 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300" />
       </div>
 
       {/* Quick Actions (makes all Admin tools one-tap on mobile & desktop) */}
@@ -426,14 +429,15 @@ export default function AdminDashboard() {
             <Link
               key={q.href}
               href={q.href}
-              className="flex items-center gap-3 rounded-2xl border border-neutral-200 bg-white p-4 transition hover:border-neutral-400 hover:bg-neutral-50"
+              className="flex items-center gap-3 rounded-2xl border border-[#E1E5DF] bg-white p-4 transition hover:border-[#52796F] hover:bg-[#EDF1EE]/60 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-600 dark:hover:bg-slate-800"
+              style={{ boxShadow: "var(--card-shadow)" }}
             >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-800">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EDF1EE] text-[#2F3E46] dark:bg-slate-800 dark:text-white">
                 <QIcon className="h-5 w-5" />
               </span>
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-neutral-900">{q.label}</p>
-                <p className="truncate text-xs text-neutral-500">{q.sub}</p>
+                <p className="truncate text-sm font-bold text-[#1A2320] dark:text-white">{q.label}</p>
+                <p className="truncate text-xs text-[#5C6B64] dark:text-slate-400">{q.sub}</p>
               </div>
             </Link>
           );
@@ -442,26 +446,35 @@ export default function AdminDashboard() {
 
       {/* Two panels */}
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-        <section className="rounded-2xl border border-neutral-200 bg-white p-6">
+        <section
+          className="rounded-3xl border border-[#E1E5DF] bg-white p-6 dark:border-white/15 dark:bg-[#24211F]"
+          style={{ boxShadow: "var(--card-shadow)" }}
+        >
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-extrabold text-neutral-900">Recent Subjects</h2>
+            <h2 className="text-xl font-extrabold text-[#1A2320] dark:text-white">Recent Subjects</h2>
             <Link
               href="/admin/subjects"
-              className="inline-flex items-center gap-1 text-sm font-semibold text-neutral-700 hover:text-black"
+              className="inline-flex items-center gap-1 text-sm font-semibold text-[#52796F] hover:text-[#1A2320] dark:text-emerald-400"
             >
               View all <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
 
-          {!loading && recent.length === 0 && (
-            <p className="mt-6 text-sm text-neutral-500">No subjects uploaded yet.</p>
-          )}
+          {loading ? (
+            <div className="mt-4 space-y-3" aria-busy="true">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-11 animate-pulse rounded-xl bg-[#E1E5DF]/75 dark:bg-white/10" />
+              ))}
+            </div>
+          ) : recent.length === 0 ? (
+            <p className="mt-6 text-sm text-[#5C6B64] dark:text-stone-400">No subjects uploaded yet.</p>
+          ) : null}
 
-          <ul className="mt-4 divide-y divide-neutral-100">
+          <ul className="mt-4 divide-y divide-[#E1E5DF] dark:divide-white/10">
             {recent.map((s) => (
               <li key={s.name} className="flex items-center justify-between gap-3 py-3.5">
-                <span className="truncate text-[15px] text-neutral-900">{s.name}</span>
-                <span className="shrink-0 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                <span className="truncate text-[15px] text-[#1A2320] dark:text-white">{s.name}</span>
+                <span className="shrink-0 rounded-full bg-[#52796F]/15 px-3 py-1 text-xs font-semibold text-[#2F3E46] dark:bg-emerald-500/15 dark:text-emerald-300">
                   {s.topics.length} {s.topics.length === 1 ? "topic" : "topics"}
                 </span>
               </li>
@@ -469,12 +482,15 @@ export default function AdminDashboard() {
           </ul>
         </section>
 
-        <section className="rounded-2xl border border-neutral-200 bg-white p-6">
+        <section
+          className="rounded-3xl border border-[#E1E5DF] bg-white p-6 dark:border-white/15 dark:bg-[#24211F]"
+          style={{ boxShadow: "var(--card-shadow)" }}
+        >
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-extrabold text-neutral-900">Platform Health</h2>
-            <span className="text-xs text-neutral-400">Live overview</span>
+            <h2 className="text-xl font-extrabold text-[#1A2320] dark:text-white">Platform Health</h2>
+            <span className="text-xs text-[#5C6B64] dark:text-stone-400">Live overview</span>
           </div>
-          <div className="mt-3 divide-y divide-neutral-100">
+          <div className="mt-3 divide-y divide-[#E1E5DF] dark:divide-white/10">
             <HealthRow
               icon={Server}
               label="Backend server"

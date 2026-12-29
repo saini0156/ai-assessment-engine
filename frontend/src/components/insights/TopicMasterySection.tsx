@@ -50,7 +50,7 @@ function TopicRow({
       className={
         isMobile
           ? "space-y-1.5 rounded-2xl p-3"
-          : "space-y-1.5 rounded-xl border border-slate-900/[0.06] bg-[#f7f8fa] p-3"
+          : "space-y-1.5 rounded-2xl border border-[#E1E5DF] bg-[#EDF1EE] p-3.5 dark:border-white/10 dark:bg-[#1C1917]"
       }
       style={
         isMobile
@@ -67,7 +67,7 @@ function TopicRow({
             className={
               isMobile
                 ? "truncate text-xs font-bold"
-                : "truncate text-xs font-semibold text-slate-900 sm:text-sm"
+                : "truncate text-xs font-semibold text-[#1A2320] dark:text-white sm:text-sm"
             }
             style={isMobile ? { color: "var(--ob-text)" } : undefined}
           >
@@ -94,7 +94,7 @@ function TopicRow({
               className={
                 isMobile
                   ? "tap-btn inline-flex min-h-[34px] items-center gap-1 rounded-full px-3 text-xs font-bold disabled:opacity-60"
-                  : "inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
+                  : "inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#2F3E46] px-3.5 text-xs font-semibold text-white transition hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950 disabled:opacity-60"
               }
               style={
                 isMobile
@@ -119,7 +119,7 @@ function TopicRow({
       </div>
 
       <div
-        className={isMobile ? "h-1.5 w-full overflow-hidden rounded-full" : "h-2 w-full overflow-hidden rounded-full bg-slate-200/80"}
+        className={isMobile ? "h-1.5 w-full overflow-hidden rounded-full" : "h-2 w-full overflow-hidden rounded-full bg-white dark:bg-white/10"}
         style={isMobile ? { backgroundColor: "var(--ob-card)" } : undefined}
       >
         <div
@@ -206,7 +206,7 @@ export function TopicMasterySection({
         className={
           isMobile
             ? "rounded-[22px] p-4 space-y-3"
-            : "rounded-2xl border border-stone-200 bg-white p-5 space-y-4 shadow-sm"
+            : "rounded-3xl border border-[#E1E5DF] bg-white p-5 space-y-4 dark:border-white/15 dark:bg-[#24211F]"
         }
         style={
           isMobile
@@ -214,24 +214,24 @@ export function TopicMasterySection({
                 backgroundColor: "var(--ob-card)",
                 border: "1px solid var(--ob-border)",
               }
-            : undefined
+            : { boxShadow: "var(--card-shadow)" }
         }
       >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 sm:text-sm">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200 sm:text-sm">
               <span aria-hidden="true">🔥</span>
               <span className="tabular-nums">{insights.current_streak_days} Day Streak</span>
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-900 sm:text-sm">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#EDF1EE] px-3 py-1.5 text-xs font-semibold text-[#2F3E46] dark:bg-indigo-500/15 dark:text-indigo-200 sm:text-sm">
               <span aria-hidden="true">⭐</span>
               <span className="tabular-nums">{insights.total_xp} XP</span>
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 sm:text-sm">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#52796F]/15 px-3 py-1.5 text-xs font-semibold text-[#2F3E46] dark:bg-emerald-500/15 dark:text-emerald-200 sm:text-sm">
               <span aria-hidden="true">🏅</span>
               <span>{insights.tier}</span>
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-800 sm:text-sm">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#EDF1EE] px-3 py-1.5 text-xs font-semibold text-[#1A2320] dark:bg-white/10 dark:text-white sm:text-sm">
               <span className="tabular-nums">{accuracy}% Accuracy</span>
             </span>
           </div>
@@ -241,7 +241,7 @@ export function TopicMasterySection({
               type="button"
               onClick={startAllMistakes}
               disabled={practicingKey !== null}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 text-xs font-bold text-white transition hover:bg-amber-600 disabled:opacity-60 ${
+              className={`inline-flex min-h-[40px] items-center justify-center gap-2 rounded-full bg-[#2F3E46] px-4 text-xs font-bold text-white transition hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950 disabled:opacity-60 ${
                 isMobile ? "w-full" : ""
               }`}
             >
@@ -282,7 +282,7 @@ export function TopicMasterySection({
             className={
               isMobile
                 ? "rounded-[22px] p-4"
-                : "rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"
+                : "rounded-3xl border border-[#E1E5DF] bg-white p-5 dark:border-white/15 dark:bg-[#24211F]"
             }
             style={
               isMobile
@@ -290,7 +290,7 @@ export function TopicMasterySection({
                     backgroundColor: "var(--ob-card)",
                     border: "1px solid var(--ob-border)",
                   }
-                : undefined
+                : { boxShadow: "var(--card-shadow)" }
             }
           >
             <div className="mb-3 flex items-center justify-between gap-2">
@@ -337,7 +337,7 @@ export function TopicMasterySection({
                     className={
                       isMobile
                         ? "tap-btn w-full rounded-full py-2 text-xs font-bold"
-                        : "w-full rounded-xl border border-stone-200 bg-stone-50 py-2 text-xs font-semibold text-stone-700 transition hover:bg-stone-100"
+                        : "w-full rounded-full border border-[#E1E5DF] bg-[#EDF1EE] py-2 text-xs font-semibold text-[#1A2320] transition hover:bg-[#E1E5DF] dark:border-white/15 dark:bg-white/10 dark:text-white"
                     }
                     style={
                       isMobile
@@ -366,7 +366,7 @@ export function TopicMasterySection({
             className={
               isMobile
                 ? "rounded-[22px] p-4"
-                : "rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"
+                : "rounded-3xl border border-[#E1E5DF] bg-white p-5 dark:border-white/15 dark:bg-[#24211F]"
             }
             style={
               isMobile
@@ -374,7 +374,7 @@ export function TopicMasterySection({
                     backgroundColor: "var(--ob-card)",
                     border: "1px solid var(--ob-border)",
                   }
-                : undefined
+                : { boxShadow: "var(--card-shadow)" }
             }
           >
             <div className="mb-3 flex items-center justify-between gap-2">
@@ -420,7 +420,7 @@ export function TopicMasterySection({
                     className={
                       isMobile
                         ? "tap-btn w-full rounded-full py-2 text-xs font-bold"
-                        : "w-full rounded-xl border border-stone-200 bg-stone-50 py-2 text-xs font-semibold text-stone-700 transition hover:bg-stone-100"
+                        : "w-full rounded-full border border-[#E1E5DF] bg-[#EDF1EE] py-2 text-xs font-semibold text-[#1A2320] transition hover:bg-[#E1E5DF] dark:border-white/15 dark:bg-white/10 dark:text-white"
                     }
                     style={
                       isMobile
@@ -437,7 +437,7 @@ export function TopicMasterySection({
                 )}
               </div>
             ) : (
-              <div className="rounded-xl bg-[#f7f8fa] p-3 text-xs text-slate-500">
+              <div className="rounded-xl bg-[#EDF1EE] p-3 text-xs text-[#5C6B64] dark:bg-white/10 dark:text-stone-300">
                 Complete a few more quizzes to unlock your strong topic mastery badges.
               </div>
             )}
@@ -450,7 +450,7 @@ export function TopicMasterySection({
         className={
           isMobile
             ? "rounded-[22px] p-4"
-            : "rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"
+            : "rounded-3xl border border-[#E1E5DF] bg-white p-5 dark:border-white/15 dark:bg-[#24211F]"
         }
         style={
           isMobile
@@ -458,7 +458,7 @@ export function TopicMasterySection({
                 backgroundColor: "var(--ob-card)",
                 border: "1px solid var(--ob-border)",
               }
-            : undefined
+            : { boxShadow: "var(--card-shadow)" }
         }
       >
         <div className="mb-3 flex items-center justify-between gap-2">
@@ -489,10 +489,10 @@ export function TopicMasterySection({
               className={
                 isMobile
                   ? `rounded-2xl p-2.5 text-center transition ${b.unlocked ? "" : "opacity-65"}`
-                  : `rounded-xl border p-2.5 text-center transition ${
+                  : `rounded-2xl border p-2.5 text-center transition ${
                       b.unlocked
-                        ? "border-emerald-200 bg-emerald-50/70"
-                        : "border-slate-900/[0.06] bg-[#f7f8fa] opacity-60"
+                        ? "border-emerald-200 bg-emerald-50/70 dark:border-emerald-500/30 dark:bg-emerald-500/15"
+                        : "border-[#E1E5DF] bg-[#EDF1EE] opacity-65 dark:border-white/10 dark:bg-white/5"
                     }`
               }
               style={
@@ -517,7 +517,7 @@ export function TopicMasterySection({
                     ? "bg-emerald-600 text-white"
                     : isMobile
                       ? ""
-                      : "bg-slate-200/80 text-slate-600"
+                      : "bg-white text-[#5C6B64] dark:bg-white/10 dark:text-stone-300"
                 }`}
                 style={
                   !b.unlocked && isMobile

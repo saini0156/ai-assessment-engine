@@ -63,9 +63,12 @@ export function ResponsiveView({
             <div className="h-36 animate-pulse rounded-[22px]" style={{ backgroundColor: "var(--ob-soft)" }} />
           </div>
         </div>
-        <div className="mx-auto hidden max-w-6xl space-y-4 px-6 py-8 sm:block">
-          <div className="h-24 animate-pulse rounded-2xl bg-stone-200/70 dark:bg-slate-800/70" />
-          <div className="h-48 animate-pulse rounded-2xl bg-stone-200/70 dark:bg-slate-800/70" />
+        <div className="mx-auto hidden w-full max-w-full space-y-5 px-6 py-8 sm:block">
+          <div className="h-32 animate-pulse rounded-3xl bg-[#E1E5DF]/75 dark:bg-white/10" />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="h-64 animate-pulse rounded-3xl bg-[#E1E5DF]/75 dark:bg-white/10" />
+            <div className="h-64 animate-pulse rounded-3xl bg-[#E1E5DF]/75 dark:bg-white/10" />
+          </div>
         </div>
       </div>
     );

@@ -31,28 +31,28 @@ export default function FAQPage() {
   }, [activeCategory, search]);
 
   return (
-    <div className="min-h-screen bg-white text-stone-900 dark:bg-[#0b111e] dark:text-white">
+    <div className="min-h-screen bg-[#F7F8F6] text-[#1A2320] dark:bg-[#11100F] dark:text-white">
       <div className="sm:hidden">
         <MobileTopBar title="FAQ" backHref="/" />
       </div>
       <section className="mx-auto max-w-6xl px-5 py-6 sm:px-8 sm:py-12">
         <Link
           href="/"
-          className="mb-10 hidden text-sm font-medium text-stone-500 transition hover:text-black dark:text-slate-400 dark:hover:text-white sm:inline-flex"
+          className="mb-10 hidden text-sm font-medium text-[#5C6B64] transition hover:text-[#1A2320] dark:text-slate-400 dark:hover:text-white sm:inline-flex"
         >
           ← Back to home
         </Link>
 
-        <div className="border-b border-stone-200 pb-8 dark:border-slate-800 sm:pb-10">
-          <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-stone-500 dark:text-slate-400">
+        <div className="border-b border-[#E1E5DF] pb-8 dark:border-slate-800 sm:pb-10">
+          <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-[#52796F] dark:text-slate-400">
             Help Center
           </p>
 
-          <h1 className="text-3xl font-bold tracking-tight text-stone-900 dark:text-white sm:text-5xl">
+          <h1 className="text-3xl font-bold tracking-tight text-[#1A2320] dark:text-white sm:text-5xl">
             Frequently Asked Questions
           </h1>
 
-          <p className="mt-4 max-w-2xl text-base leading-7 text-stone-600 dark:text-slate-300 sm:mt-5">
+          <p className="mt-4 max-w-2xl text-base leading-7 text-[#5C6B64] dark:text-slate-300 sm:mt-5">
             Find answers to common questions about KP Nexora, quizzes,
             your account, and how to get started.
           </p>
@@ -60,7 +60,7 @@ export default function FAQPage() {
           <div className="relative mt-6 max-w-xl sm:mt-8">
             <Search
               size={19}
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-stone-400 dark:text-slate-400"
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-[#5C6B64] dark:text-slate-400"
             />
             <input
               type="search"
@@ -70,7 +70,7 @@ export default function FAQPage() {
                 setOpenIndex(null);
               }}
               placeholder="Search your question..."
-              className="h-12 w-full rounded-xl border border-stone-200 bg-stone-50 pl-11 pr-4 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-stone-400 focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-400 dark:focus:border-amber-400 dark:focus:bg-slate-900"
+              className="h-12 w-full rounded-full border border-[#E1E5DF] bg-white pl-11 pr-4 text-sm text-[#1A2320] outline-none transition placeholder:text-[#5C6B64]/60 focus:border-[#2F3E46] dark:border-slate-700 dark:bg-[#24211F] dark:text-white dark:placeholder:text-slate-400 dark:focus:border-amber-400"
             />
           </div>
         </div>
@@ -88,8 +88,8 @@ export default function FAQPage() {
                 }}
                 className={`min-h-[40px] rounded-full px-4 py-2 text-sm font-medium transition ${
                   activeCategory === category
-                    ? "bg-stone-900 text-white dark:bg-amber-500 dark:text-slate-950"
-                    : "bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                    ? "bg-[#2F3E46] text-white dark:bg-amber-500 dark:text-slate-950"
+                    : "border border-[#E1E5DF] bg-white text-[#5C6B64] hover:border-[#2F3E46] hover:text-[#1A2320] dark:border-slate-800 dark:bg-[#24211F] dark:text-slate-200 dark:hover:bg-slate-700"
                 }`}
               >
                 {category}
@@ -106,10 +106,10 @@ export default function FAQPage() {
                 return (
                   <div
                     key={`${faq.category}-${faq.question}`}
-                    className={`overflow-hidden rounded-xl border transition-colors ${
+                    className={`overflow-hidden rounded-3xl border transition-colors ${
                       isOpen
-                        ? "border-stone-300 bg-stone-50 dark:border-slate-700 dark:bg-slate-900"
-                        : "border-stone-200 bg-white dark:border-slate-800 dark:bg-slate-900/70"
+                        ? "border-[#52796F] bg-[#EDF1EE] dark:border-slate-700 dark:bg-[#24211F]"
+                        : "border-[#E1E5DF] bg-white dark:border-slate-800 dark:bg-[#24211F]/70"
                     }`}
                   >
                     <button
@@ -120,13 +120,13 @@ export default function FAQPage() {
                       aria-expanded={isOpen}
                       className="flex w-full items-center justify-between gap-5 px-5 py-5 text-left sm:px-6"
                     >
-                      <span className="text-base font-semibold leading-6 text-stone-900 dark:text-white">
+                      <span className="text-base font-semibold leading-6 text-[#1A2320] dark:text-white">
                         {faq.question}
                       </span>
 
                       <ChevronDown
                         size={19}
-                        className={`shrink-0 text-stone-500 transition-transform duration-300 dark:text-slate-400 ${
+                        className={`shrink-0 text-[#5C6B64] transition-transform duration-300 dark:text-slate-400 ${
                           isOpen ? "rotate-180" : ""
                         }`}
                       />
@@ -140,7 +140,7 @@ export default function FAQPage() {
                       }`}
                     >
                       <div className="overflow-hidden">
-                        <div className="border-t border-stone-200 px-5 py-5 text-sm leading-7 text-stone-600 dark:border-slate-800 dark:text-slate-300 sm:px-6">
+                        <div className="border-t border-[#E1E5DF] px-5 py-5 text-sm leading-7 text-[#5C6B64] dark:border-slate-800 dark:text-slate-300 sm:px-6">
                           {faq.answer}
                         </div>
                       </div>
@@ -175,19 +175,22 @@ export default function FAQPage() {
         </div>
 
         {/* Contact Support */}
-        <div className="mt-10 rounded-2xl border border-stone-200 bg-stone-50 p-7 dark:border-slate-800 dark:bg-slate-900 sm:p-9">
-          <h2 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-white">
+        <div
+          className="mt-10 rounded-3xl border border-[#E1E5DF] bg-white p-7 dark:border-slate-800 dark:bg-[#24211F] sm:p-9"
+          style={{ boxShadow: "var(--card-shadow)" }}
+        >
+          <h2 className="text-xl font-semibold tracking-tight text-[#1A2320] dark:text-white">
             Still have questions?
           </h2>
 
-          <p className="mt-2 text-sm leading-6 text-stone-600 dark:text-slate-300">
+          <p className="mt-2 text-sm leading-6 text-[#5C6B64] dark:text-slate-300">
             Can&apos;t find the answer you&apos;re looking for? Get in touch
             with our support team.
           </p>
 
           <a
             href="mailto:support@kpnexora.com"
-            className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-stone-900 transition hover:text-stone-600 dark:text-amber-400 dark:hover:text-amber-300"
+            className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#2F3E46] transition hover:text-[#52796F] dark:text-amber-400 dark:hover:text-amber-300"
           >
             Contact support (support@kpnexora.com) <ArrowRight size={16} />
           </a>

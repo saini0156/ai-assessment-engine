@@ -1,19 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { BookOpen, Headphones, Loader2, Lock, LogIn, Sparkles, Trash2 } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import { fetchInsightsWithFallback } from "@/lib/insightsFallback";
 import { getSession, saveSession } from "@/lib/session";
 import { normalizeSubjects, type SubjectEntry } from "@/lib/subjects";
-import { AudioPodcastPlayer } from "@/components/notes/AudioPodcastPlayer";
 import { StudentPrivateNotesCard } from "@/components/notes/StudentPrivateNotesCard";
 import { ResponsiveView } from "@/components/mobile/ResponsiveView";
-import {
-  MobileBottomNav,
-  MobileStudentHeader,
-} from "@/components/mobile/MobileShell";
+import { PodcastStudioPlayerSkeleton } from "@/components/ui/Skeletons";
 import type {
   AuthUser,
   PodcastEpisodeListItem,
@@ -22,6 +19,21 @@ import type {
   QuizInsightsResponse,
   SyllabusDocument,
 } from "@/types";
+
+const AudioPodcastPlayer = dynamic(
+  () => import("@/components/notes/AudioPodcastPlayer").then((m) => m.AudioPodcastPlayer),
+  { loading: () => <PodcastStudioPlayerSkeleton /> }
+);
+
+const MobileBottomNav = dynamic(
+  () => import("@/components/mobile/MobileShell").then((m) => m.MobileBottomNav),
+  { loading: () => <div className="h-16 w-full animate-pulse bg-[#E1E5DF]/70 dark:bg-white/10" /> }
+);
+
+const MobileStudentHeader = dynamic(
+  () => import("@/components/mobile/MobileShell").then((m) => m.MobileStudentHeader),
+  { loading: () => <div className="h-24 w-full animate-pulse rounded-b-[28px] bg-[#E1E5DF]/70 dark:bg-white/10" /> }
+);
 
 function NotesContent({ isMobile }: { isMobile: boolean }) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -35,13 +47,32 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
   const [activeDoc, setActiveDoc] = useState<SyllabusDocument | null>(null);
   const [activeSubjectKey, setActiveSubjectKey] = useState<string | undefined>(undefined);
   const [docTopics, setDocTopics] = useState<string[]>([]);
+  const [loadingDocTopics, setLoadingDocTopics] = useState(false);
   const [selectedDocTopic, setSelectedDocTopic] = useState<string | undefined>(undefined);
   const [library, setLibrary] = useState<PodcastLibraryResponse | null>(null);
   const [libraryTab, setLibraryTab] = useState<"official" | "private">("official");
   const [selectedEpisode, setSelectedEpisode] = useState<PodcastEpisodeResponse | null>(null);
+  const [loadingEpisode, setLoadingEpisode] = useState(false);
   const [deletingEpisodeId, setDeletingEpisodeId] = useState<string | null>(null);
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
+
+  const openEpisode = useCallback((episodeId: string) => {
+    setLibraryError(null);
+    setLoadingEpisode(true);
+    apiClient
+      .getPodcastEpisode(episodeId)
+      .then((full) => {
+        setActiveDoc(null);
+        setSelectedEpisode(full);
+      })
+      .catch((err: any) => {
+        setLibraryError(err?.message || "Could not load episode.");
+      })
+      .finally(() => {
+        setLoadingEpisode(false);
+      });
+  }, []);
 
   const refreshLibrary = useCallback(async () => {
     try {
@@ -122,13 +153,16 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
     setSelectedDocTopic(undefined);
     if (!activeDoc || activeDoc.id.startsWith("subj-")) {
       setDocTopics([]);
+      setLoadingDocTopics(false);
       return;
     }
     if (Array.isArray(activeDoc.topics) && activeDoc.topics.length > 0) {
       setDocTopics(activeDoc.topics);
+      setLoadingDocTopics(false);
       return;
     }
     let cancelled = false;
+    setLoadingDocTopics(true);
     apiClient
       .getPodcastDocumentTopics(activeDoc.id)
       .then((list) => {
@@ -136,6 +170,9 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
       })
       .catch(() => {
         if (!cancelled) setDocTopics([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingDocTopics(false);
       });
     return () => {
       cancelled = true;
@@ -191,30 +228,34 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
     };
   }, [activeDoc, activeSubjectKey, allSubjects, privateSubjects]);
 
-  const inner = (
-    <div className="space-y-4">
-      {/* Obsidian Header Row */}
-      <div className="anim-enter flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight">
-            PDFs &amp; Audio Walkthrough
-          </h1>
-          <p className="text-xs" style={{ color: "var(--ob-muted)" }}>
-            Max 10 MB, 150 pages • Explains concepts step-by-step
-          </p>
-        </div>
-        <Link
-          href="/plans"
-          className="tap-btn shrink-0 rounded-full px-3.5 py-2 text-xs font-extrabold"
-          style={{
-            backgroundColor: "var(--ob-pill)",
-            color: "var(--ob-pill-fg)",
-          }}
+  const headerBlock = (
+    <div className="anim-enter flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className={isMobile ? "text-xl font-bold tracking-tight" : "text-2xl font-extrabold tracking-tight text-[#1A2320] dark:text-white"}>
+          {isMobile ? "PDFs & Audio Walkthrough" : "Notes & AI Audio Podcast Studio"}
+        </h1>
+        <p
+          className="mt-0.5 text-xs"
+          style={{ color: isMobile ? "var(--ob-muted)" : "var(--s8-muted)" }}
         >
-          Upgrade Pro
-        </Link>
+          Supports digital, scanned &amp; handwritten PDFs · Max 10 MB, 150 pages (OCR auto-scans up to 30 pages)
+        </p>
       </div>
+      <Link
+        href="/plans"
+        className="tap-btn shrink-0 rounded-full px-4 py-2 text-xs font-extrabold"
+        style={{
+          backgroundColor: "var(--ob-pill)",
+          color: "var(--ob-pill-fg)",
+        }}
+      >
+        Upgrade Pro →
+      </Link>
+    </div>
+  );
 
+  const authOrNotesAndLibrary = (
+    <div className="space-y-4">
       {!checked ? (
         <div className="space-y-3">
           <div
@@ -228,10 +269,11 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
         </div>
       ) : !user ? (
         <div
-          className="anim-enter d-1 rounded-[22px] p-6 text-center space-y-3"
+          className="anim-enter d-1 rounded-3xl p-6 text-center space-y-3"
           style={{
             backgroundColor: "var(--s8-surface)",
             border: "1px solid var(--s8-border)",
+            boxShadow: "var(--card-shadow)",
           }}
         >
           <span
@@ -251,7 +293,7 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
           </div>
           <Link
             href="/login?redirect=/notes"
-            className="tap-btn inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl px-6 text-xs font-bold"
+            className="tap-btn inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-6 text-xs font-bold"
             style={{
               backgroundColor: "var(--s8-primary)",
               color: "var(--s8-primary-fg)",
@@ -283,14 +325,15 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
               >
                 Your Private Subjects ({privateSubjects.length})
               </div>
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className={isMobile ? "grid gap-2.5 sm:grid-cols-2" : "space-y-2.5"}>
                 {privateSubjects.map((s) => (
                   <div
                     key={s.name}
-                    className="space-y-2.5 rounded-[20px] p-3.5"
+                    className="space-y-2.5 rounded-3xl p-4"
                     style={{
                       backgroundColor: "var(--s8-surface)",
                       border: "1px solid var(--s8-border)",
+                      boxShadow: "var(--card-shadow)",
                     }}
                   >
                     <div className="flex items-center gap-3">
@@ -355,77 +398,101 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
           )}
         </>
       )}
+    </div>
+  );
 
+  const playerAndTopics = (
+    <div className="space-y-4">
       {/* Topic Deep-Dive Pills for selected PDF */}
-      {activeDoc && !activeDoc.id.startsWith("subj-") && docTopics.length > 0 && (
+      {activeDoc && !activeDoc.id.startsWith("subj-") && (loadingDocTopics || docTopics.length > 0) && (
         <div
-          className="anim-enter rounded-[20px] p-3 space-y-2"
+          className="anim-enter rounded-3xl p-4 space-y-2"
           style={{
             backgroundColor: "var(--s8-surface)",
             border: "1px solid var(--s8-border)",
+            boxShadow: "var(--card-shadow)",
           }}
         >
           <p className="truncate text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--ob-muted)" }}>
             Deep-Dive Topic Filter ({activeDoc.filename})
           </p>
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedEpisode(null);
-                setSelectedDocTopic(undefined);
-              }}
-              className="tap-btn inline-flex min-h-[34px] shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold"
-              style={
-                !selectedDocTopic
-                  ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
-                  : { backgroundColor: "var(--ob-soft)", color: "var(--ob-text)" }
-              }
-            >
-              Full PDF Overview
-            </button>
-            {docTopics.slice(0, 10).map((tp) => {
-              const on = selectedDocTopic === tp;
-              return (
-                <button
-                  key={tp}
-                  type="button"
-                  onClick={() => {
-                    setSelectedEpisode(null);
-                    setSelectedDocTopic(tp);
-                  }}
-                  className="tap-btn inline-flex min-h-[34px] shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold"
-                  style={
-                    on
-                      ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
-                      : { backgroundColor: "var(--ob-soft)", color: "var(--ob-text)" }
-                  }
-                >
-                  {tp}
-                </button>
-              );
-            })}
-          </div>
+          {loadingDocTopics && docTopics.length === 0 ? (
+            <div className="flex flex-wrap gap-1.5" aria-busy="true">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div
+                  key={i}
+                  className="h-8 w-24 animate-pulse rounded-full"
+                  style={{ backgroundColor: "var(--ob-soft)" }}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedEpisode(null);
+                  setSelectedDocTopic(undefined);
+                }}
+                className="tap-btn inline-flex min-h-[34px] shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold"
+                style={
+                  !selectedDocTopic
+                    ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                    : { backgroundColor: "var(--ob-soft)", color: "var(--ob-text)" }
+                }
+              >
+                Full PDF Overview
+              </button>
+              {docTopics.slice(0, 10).map((tp) => {
+                const on = selectedDocTopic === tp;
+                return (
+                  <button
+                    key={tp}
+                    type="button"
+                    onClick={() => {
+                      setSelectedEpisode(null);
+                      setSelectedDocTopic(tp);
+                    }}
+                    className="tap-btn inline-flex min-h-[34px] shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold"
+                    style={
+                      on
+                        ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
+                        : { backgroundColor: "var(--ob-soft)", color: "var(--ob-text)" }
+                    }
+                  >
+                    {tp}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
       {/* AI Audio Summary Podcast Player */}
-      <AudioPodcastPlayer
-        documentId={
-          podcastTrack.documentId && !podcastTrack.documentId.startsWith("subj-")
-            ? podcastTrack.documentId
-            : undefined
-        }
-        subjectKey={podcastTrack.subjectKey}
-        topic={selectedDocTopic}
-        title={selectedDocTopic ? `${podcastTrack.title} — ${selectedDocTopic}` : podcastTrack.title}
-        subject={podcastTrack.subject}
-        fallbackScript={podcastTrack.fallbackScript}
-        initialEpisode={selectedEpisode}
-        onEpisodeLoaded={() => void refreshLibrary()}
-      />
+      {loadingEpisode ? (
+        <PodcastStudioPlayerSkeleton />
+      ) : (
+        <AudioPodcastPlayer
+          documentId={
+            podcastTrack.documentId && !podcastTrack.documentId.startsWith("subj-")
+              ? podcastTrack.documentId
+              : undefined
+          }
+          subjectKey={podcastTrack.subjectKey}
+          topic={selectedDocTopic}
+          title={selectedDocTopic ? `${podcastTrack.title} — ${selectedDocTopic}` : podcastTrack.title}
+          subject={podcastTrack.subject}
+          fallbackScript={podcastTrack.fallbackScript}
+          initialEpisode={selectedEpisode}
+          onEpisodeLoaded={() => void refreshLibrary()}
+        />
+      )}
+    </div>
+  );
 
-      {/* Podcast Library: Official Syllabus Podcasts | My Private PDFs */}
+  const podcastLibraryBlock = (
+    <>
       {checked && user && !library ? (
         <div
           className="space-y-3 rounded-[22px] p-4"
@@ -532,15 +599,7 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
                     >
                       <button
                         type="button"
-                        onClick={() => {
-                          apiClient
-                            .getPodcastEpisode(ep.id)
-                            .then((full) => {
-                              setActiveDoc(null);
-                              setSelectedEpisode(full);
-                            })
-                            .catch(() => {});
-                        }}
+                        onClick={() => openEpisode(ep.id)}
                         className="min-w-0 flex-1 text-left"
                       >
                         <div className="flex items-center gap-1.5">
@@ -725,7 +784,7 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
         </div>
         );
       })()}
-    </div>
+    </>
   );
 
   if (isMobile) {
@@ -736,13 +795,29 @@ function NotesContent({ isMobile }: { isMobile: boolean }) {
           totalXp={insights?.total_xp}
           isAdmin={user?.role === "admin"}
         />
-        <div className="flex-1 p-4 pb-6">{inner}</div>
+        <div className="flex-1 space-y-4 p-4 pb-6">
+          {headerBlock}
+          {authOrNotesAndLibrary}
+          {playerAndTopics}
+          {podcastLibraryBlock}
+        </div>
         <MobileBottomNav />
       </div>
     );
   }
 
-  return <div className="mx-auto max-w-4xl py-4">{inner}</div>;
+  return (
+    <div className="mx-auto w-full max-w-full space-y-6 px-2 py-4 sm:px-4">
+      {headerBlock}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="min-w-0 space-y-4 lg:sticky lg:top-20">
+          {authOrNotesAndLibrary}
+          {podcastLibraryBlock}
+        </div>
+        <div className="min-w-0 lg:sticky lg:top-20">{playerAndTopics}</div>
+      </div>
+    </div>
+  );
 }
 
 export default function NotesPage() {

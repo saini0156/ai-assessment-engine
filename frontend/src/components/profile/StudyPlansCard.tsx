@@ -8,12 +8,15 @@ import {
   CheckCircle2,
   Copy,
   Crown,
+  FileText,
   Loader2,
   RefreshCw,
   Sparkles,
 } from "lucide-react";
+import { DesktopPlanGrid } from "@/components/profile/DesktopPlanGrid";
 import { apiClient } from "@/lib/api";
 import { getSession } from "@/lib/session";
+import { PlansPageSkeleton } from "@/components/ui/Skeletons";
 import type {
   MySubscriptionResponse,
   SubscriptionCheckoutResponse,
@@ -65,7 +68,7 @@ function loadRazorpayScript(): Promise<boolean> {
   });
 }
 
-export function StudyPlansCard() {
+export function StudyPlansCard({ isDesktop = false }: { isDesktop?: boolean }) {
   const router = useRouter();
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [mySub, setMySub] = useState<MySubscriptionResponse | null>(null);
@@ -276,65 +279,121 @@ export function StudyPlansCard() {
   };
 
   return (
-    <section className="anim-enter space-y-4">
-      <div className="space-y-1">
-        <span
-          className="inline-block rounded-full px-2.5 py-0.5 text-xs font-bold"
-          style={{
-            backgroundColor: "var(--ob-warn-soft)",
-            color: "var(--ob-warn)",
-          }}
-        >
-          {mySub?.is_pro ? "Active Study Subscription" : "Unlock All Pro Features"}
-        </span>
-        <h2 className="text-xl font-bold">Choose your Study Subscription Plan</h2>
-        <p className="text-xs leading-relaxed" style={{ color: "var(--ob-muted)" }}>
-          Upload multiple private PDFs, unlock multi-PDF AI Podcasts &amp; custom focus prompts.
-        </p>
-      </div>
-
-      {/* Active Subscription Banner */}
-      {mySub?.is_pro && (
+    <section className="anim-enter space-y-5">
+      {isDesktop ? (
         <div
-          className="space-y-2.5 rounded-[22px] p-4"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-3xl p-6 text-white"
           style={{
-            backgroundColor: "var(--ob-ok-soft)",
-            border: "1px solid var(--ob-ok)",
+            background: "var(--hdr-grad)",
+            boxShadow: "var(--card-shadow)",
           }}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold" style={{ color: "var(--ob-ok)" }}>
-              <Crown className="h-4 w-4" />
-              {mySub.plan_name || "KP Nexora Pro"} ({mySub.status})
-            </span>
-            {typeof mySub.days_remaining === "number" && (
-              <span
-                className="rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums"
-                style={{ backgroundColor: "var(--ob-card)", color: "var(--ob-text)" }}
-              >
-                {mySub.days_remaining}d left
-              </span>
-            )}
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white/10">
+            <FileText className="h-8 w-8" />
           </div>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl px-3 py-2" style={{ backgroundColor: "var(--ob-card)" }}>
-              <span className="block text-[10px]" style={{ color: "var(--ob-muted)" }}>
-                Private PDFs left
-              </span>
-              <span className="font-bold tabular-nums">
-                {mySub.pdfs_remaining} / {mySub.pdf_limit}
-              </span>
+          <div className="mr-auto space-y-1">
+            <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
+              {mySub?.is_pro
+                ? `${mySub.plan_name || "KP Nexora Pro"} (${mySub.status})${
+                    typeof mySub.days_remaining === "number" ? ` · ${mySub.days_remaining}d left` : ""
+                  }`
+                : "Stackable PDF & Podcast Credits"}
             </div>
-            <div className="rounded-xl px-3 py-2" style={{ backgroundColor: "var(--ob-card)" }}>
-              <span className="block text-[10px]" style={{ color: "var(--ob-muted)" }}>
-                Private Podcasts left
-              </span>
-              <span className="font-bold tabular-nums">
-                {mySub.podcasts_remaining} / {mySub.podcast_limit}
-              </span>
-            </div>
+            <h1 className="text-2xl font-extrabold tracking-tight">
+              {mySub?.is_pro
+                ? `Active Allowance: ${mySub.pdfs_remaining} / ${mySub.pdf_limit} PDFs · ${mySub.podcasts_remaining} / ${mySub.podcast_limit} Podcasts`
+                : "Choose your Study Subscription Plan"}
+            </h1>
+            <p className="text-xs text-white/85">
+              Upload multiple private PDFs across any subject, unlock multi-PDF AI Podcasts &amp; custom focus prompts.
+            </p>
           </div>
+
+          {cycles.length > 1 && (
+            <div className="inline-flex flex-wrap rounded-full bg-white/15 p-1 text-xs font-bold backdrop-blur-sm">
+              {cycles.map((c) => {
+                const on = selectedCycle === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => handleCycleSelect(c)}
+                    className="tap-btn min-h-[38px] whitespace-nowrap rounded-full px-4 transition-colors"
+                    style={
+                      on
+                        ? { backgroundColor: "#FFFFFF", color: "#1A2320" }
+                        : { color: "#FFFFFF" }
+                    }
+                  >
+                    {formatCycleLabel(c)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
+      ) : (
+        <>
+          <div className="space-y-1">
+            <span
+              className="inline-block rounded-full px-2.5 py-0.5 text-xs font-bold"
+              style={{
+                backgroundColor: "var(--ob-warn-soft)",
+                color: "var(--ob-warn)",
+              }}
+            >
+              {mySub?.is_pro ? "Active Study Subscription" : "Unlock All Pro Features"}
+            </span>
+            <h2 className="text-xl font-bold">Choose your Study Subscription Plan</h2>
+            <p className="text-xs leading-relaxed" style={{ color: "var(--ob-muted)" }}>
+              Upload multiple private PDFs, unlock multi-PDF AI Podcasts &amp; custom focus prompts.
+            </p>
+          </div>
+
+          {/* Active Subscription Banner */}
+          {mySub?.is_pro && (
+            <div
+              className="space-y-2.5 rounded-[22px] p-4"
+              style={{
+                backgroundColor: "var(--ob-ok-soft)",
+                border: "1px solid var(--ob-ok)",
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold" style={{ color: "var(--ob-ok)" }}>
+                  <Crown className="h-4 w-4" />
+                  {mySub.plan_name || "KP Nexora Pro"} ({mySub.status})
+                </span>
+                {typeof mySub.days_remaining === "number" && (
+                  <span
+                    className="rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums"
+                    style={{ backgroundColor: "var(--ob-card)", color: "var(--ob-text)" }}
+                  >
+                    {mySub.days_remaining}d left
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="rounded-xl px-3 py-2" style={{ backgroundColor: "var(--ob-card)" }}>
+                  <span className="block text-[10px]" style={{ color: "var(--ob-muted)" }}>
+                    Private PDFs left
+                  </span>
+                  <span className="font-bold tabular-nums">
+                    {mySub.pdfs_remaining} / {mySub.pdf_limit}
+                  </span>
+                </div>
+                <div className="rounded-xl px-3 py-2" style={{ backgroundColor: "var(--ob-card)" }}>
+                  <span className="block text-[10px]" style={{ color: "var(--ob-muted)" }}>
+                    Private Podcasts left
+                  </span>
+                  <span className="font-bold tabular-nums">
+                    {mySub.podcasts_remaining} / {mySub.podcast_limit}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {activatedMessage && (
@@ -353,16 +412,7 @@ export function StudyPlansCard() {
       )}
 
       {loading ? (
-        <div className="space-y-3">
-          <div className="h-10 animate-pulse rounded-full" style={{ backgroundColor: "var(--ob-soft)" }} />
-          {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="h-28 animate-pulse rounded-[22px]"
-              style={{ backgroundColor: "var(--ob-soft)" }}
-            />
-          ))}
-        </div>
+        <PlansPageSkeleton isDesktop={isDesktop} />
       ) : loadError ? (
         <div
           className="space-y-3 rounded-[22px] p-5 text-center"
@@ -388,8 +438,8 @@ export function StudyPlansCard() {
         </div>
       ) : (
         <>
-          {/* Dynamic Billing Cycle Switch */}
-          {cycles.length > 1 && (
+          {/* Dynamic Billing Cycle Switch (Mobile only when Desktop uses Hero inline toggle) */}
+          {!isDesktop && cycles.length > 1 && (
             <div
               className="grid gap-1 rounded-full p-1 text-[10px] font-bold sm:text-xs"
               style={{
@@ -415,109 +465,129 @@ export function StudyPlansCard() {
             </div>
           )}
 
-          {/* Live Plan Cards */}
-          <div className="grid gap-3 sm:grid-cols-2">
-            {cyclePlans.map((plan) => {
-              const on = activePlan?.plan_id === plan.plan_id;
-              return (
-                <button
-                  key={plan.plan_id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedPlanId(plan.plan_id);
-                    setCheckoutError(null);
-                    setPendingManual(null);
-                  }}
-                  className="tap-btn flex h-full w-full flex-col justify-between space-y-2 rounded-3xl p-4 text-left"
-                  style={{
-                    backgroundColor: "var(--ob-card)",
-                    boxShadow: "var(--card-shadow)",
-                    border: on
-                      ? "1.5px solid var(--ob-border-hi)"
-                      : "1px solid var(--ob-border)",
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold">{plan.name}</span>
-                      {plan.popular && (
-                        <span
-                          className="rounded-full px-2 py-0.5 text-[10px] font-extrabold"
-                          style={{
-                            backgroundColor: "var(--ob-warn-soft)",
-                            color: "var(--ob-warn)",
-                          }}
-                        >
-                          Popular
+          {isDesktop ? (
+            <DesktopPlanGrid
+              plans={plans}
+              cyclePlans={cyclePlans}
+              activePlan={activePlan}
+              onSelect={(id) => {
+                setSelectedPlanId(id);
+                setCheckoutError(null);
+                setPendingManual(null);
+              }}
+              onPay={() => void handleCheckout()}
+              busy={checkingOut || verifying}
+              verifying={verifying}
+              error={checkoutError}
+              pending={Boolean(pendingManual)}
+            />
+          ) : (
+            <>
+              {/* Live Plan Cards */}
+              <div className="grid gap-3 sm:grid-cols-2">
+                {cyclePlans.map((plan) => {
+                  const on = activePlan?.plan_id === plan.plan_id;
+                  return (
+                    <button
+                      key={plan.plan_id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPlanId(plan.plan_id);
+                        setCheckoutError(null);
+                        setPendingManual(null);
+                      }}
+                      className="tap-btn flex h-full w-full flex-col justify-between space-y-2 rounded-3xl p-4 text-left"
+                      style={{
+                        backgroundColor: "var(--ob-card)",
+                        boxShadow: "var(--card-shadow)",
+                        border: on
+                          ? "1.5px solid var(--ob-border-hi)"
+                          : "1px solid var(--ob-border)",
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold">{plan.name}</span>
+                          {plan.popular && (
+                            <span
+                              className="rounded-full px-2 py-0.5 text-[10px] font-extrabold"
+                              style={{
+                                backgroundColor: "var(--ob-warn-soft)",
+                                color: "var(--ob-warn)",
+                              }}
+                            >
+                              Popular
+                            </span>
+                          )}
+                        </div>
+                        {on && (
+                          <span
+                            className="rounded-full px-2 py-0.5 text-[10px] font-extrabold"
+                            style={{
+                              backgroundColor: "var(--ob-pill)",
+                              color: "var(--ob-pill-fg)",
+                            }}
+                          >
+                            Selected
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="text-xl font-black tabular-nums">
+                        ₹{plan.amount_inr}{" "}
+                        <span className="text-xs font-normal" style={{ color: "var(--ob-muted)" }}>
+                          / {formatCycleLabel(plan.billing_cycle)} ({plan.duration_days}d)
                         </span>
+                      </div>
+
+                      <div className="text-xs font-semibold" style={{ color: "var(--ob-ok)" }}>
+                        {plan.pdf_limit} PDFs (Any Subject) · {plan.podcast_limit} AI Podcasts
+                      </div>
+
+                      {Array.isArray(plan.features) && plan.features.length > 0 && (
+                        <ul className="space-y-1 pt-0.5">
+                          {plan.features.slice(0, 4).map((feat, idx) => (
+                            <li
+                              key={idx}
+                              className="flex items-start gap-1.5 text-[11px]"
+                              style={{ color: "var(--ob-muted)" }}
+                            >
+                              <Check className="mt-0.5 h-3 w-3 shrink-0" style={{ color: "var(--ob-ok)" }} />
+                              <span>{feat}</span>
+                            </li>
+                          ))}
+                        </ul>
                       )}
-                    </div>
-                    {on && (
-                      <span
-                        className="rounded-full px-2 py-0.5 text-[10px] font-extrabold"
-                        style={{
-                          backgroundColor: "var(--ob-pill)",
-                          color: "var(--ob-pill-fg)",
-                        }}
-                      >
-                        Selected
-                      </span>
-                    )}
-                  </div>
+                    </button>
+                  );
+                })}
+              </div>
 
-                  <div className="text-xl font-black tabular-nums">
-                    ₹{plan.amount_inr}{" "}
-                    <span className="text-xs font-normal" style={{ color: "var(--ob-muted)" }}>
-                      / {formatCycleLabel(plan.billing_cycle)} ({plan.duration_days}d)
-                    </span>
-                  </div>
+              <button
+                type="button"
+                disabled={!activePlan || checkingOut || verifying}
+                onClick={() => void handleCheckout()}
+                className="tap-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full text-xs font-extrabold disabled:opacity-60"
+                style={{
+                  backgroundColor: "var(--ob-pill)",
+                  color: "var(--ob-pill-fg)",
+                }}
+              >
+                {checkingOut || verifying ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    {verifying ? "Verifying payment..." : "Starting checkout..."}
+                  </>
+                ) : activePlan ? (
+                  `Proceed to Pay ₹${activePlan.amount_inr} →`
+                ) : (
+                  "Select a plan"
+                )}
+              </button>
+            </>
+          )}
 
-                  <div className="text-xs font-semibold" style={{ color: "var(--ob-ok)" }}>
-                    {plan.pdf_limit} PDFs (Any Subject) · {plan.podcast_limit} AI Podcasts
-                  </div>
-
-                  {Array.isArray(plan.features) && plan.features.length > 0 && (
-                    <ul className="space-y-1 pt-0.5">
-                      {plan.features.slice(0, 4).map((feat, idx) => (
-                        <li
-                          key={idx}
-                          className="flex items-start gap-1.5 text-[11px]"
-                          style={{ color: "var(--ob-muted)" }}
-                        >
-                          <Check className="mt-0.5 h-3 w-3 shrink-0" style={{ color: "var(--ob-ok)" }} />
-                          <span>{feat}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            disabled={!activePlan || checkingOut || verifying}
-            onClick={() => void handleCheckout()}
-            className="tap-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full text-xs font-extrabold disabled:opacity-60"
-            style={{
-              backgroundColor: "var(--ob-pill)",
-              color: "var(--ob-pill-fg)",
-            }}
-          >
-            {checkingOut || verifying ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                {verifying ? "Verifying payment..." : "Starting checkout..."}
-              </>
-            ) : activePlan ? (
-              `Proceed to Pay ₹${activePlan.amount_inr} →`
-            ) : (
-              "Select a plan"
-            )}
-          </button>
-
-          {checkoutError && (
+          {!isDesktop && checkoutError && (
             <div
               role="alert"
               className="rounded-2xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"

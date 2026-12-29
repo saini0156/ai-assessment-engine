@@ -102,7 +102,7 @@ export function StudentPrivateNotesCard({
         aria-hidden="true"
         className={
           isDesktop
-            ? "h-28 animate-pulse rounded-2xl border border-stone-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+            ? "h-28 animate-pulse rounded-3xl border border-[#E1E5DF] bg-white dark:border-slate-800 dark:bg-slate-900"
             : "h-28 animate-pulse rounded-[24px]"
         }
         style={isDesktop ? undefined : { backgroundColor: "var(--ob-soft)" }}
@@ -205,12 +205,12 @@ export function StudentPrivateNotesCard({
       aria-label="My Private Notes"
       className={
         isDesktop
-          ? "rounded-2xl border border-stone-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+          ? "rounded-3xl border border-[#E1E5DF] bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
           : "rounded-[24px] p-4"
       }
       style={
         isDesktop
-          ? undefined
+          ? { boxShadow: "var(--card-shadow)" }
           : {
               backgroundColor: "var(--ob-card)",
               border: "1px solid var(--ob-border)",
@@ -225,7 +225,7 @@ export function StudentPrivateNotesCard({
             <span
               className={
                 isDesktop
-                  ? "inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-0.5 text-[10px] font-semibold text-white dark:bg-amber-500/20 dark:text-amber-300"
+                  ? "inline-flex items-center gap-1 rounded-full bg-[#2F3E46] px-2.5 py-0.5 text-[10px] font-semibold text-white dark:bg-amber-500/20 dark:text-amber-300"
                   : "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold"
               }
               style={
@@ -245,7 +245,7 @@ export function StudentPrivateNotesCard({
               <span
                 className={
                   isDesktop
-                    ? "inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200"
+                    ? "inline-flex items-center gap-1 rounded-full bg-[#52796F]/15 px-2.5 py-0.5 text-[10px] font-semibold text-[#2F3E46] dark:bg-indigo-500/20 dark:text-indigo-200"
                     : "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold"
                 }
                 style={
@@ -306,7 +306,7 @@ export function StudentPrivateNotesCard({
           <p
             className={
               isDesktop
-                ? "mt-1.5 text-xs text-slate-600 dark:text-slate-300"
+                ? "mt-1.5 text-xs text-[#5C6B64] dark:text-slate-300"
                 : "mt-1.5 text-xs"
             }
             style={isDesktop ? undefined : { color: "var(--ob-muted)" }}
@@ -324,7 +324,7 @@ export function StudentPrivateNotesCard({
             }}
             className={
               isDesktop
-                ? "inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition hover:bg-black dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400"
+                ? "inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-[#2F3E46] px-4 text-xs font-semibold text-white transition hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400"
                 : "tap-btn inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-extrabold"
             }
             style={
@@ -406,7 +406,7 @@ export function StudentPrivateNotesCard({
           onSubmit={handleUpload}
           className={
             isDesktop
-              ? "mt-3.5 space-y-3 rounded-xl border border-slate-200 bg-[#f7f8fa] p-3.5 dark:border-slate-700 dark:bg-slate-800/60"
+              ? "mt-3.5 space-y-3 rounded-2xl border border-[#E1E5DF] bg-[#EDF1EE] p-4 dark:border-slate-700 dark:bg-slate-800/60"
               : "mt-3.5 space-y-3 rounded-2xl p-3.5"
           }
           style={
@@ -435,7 +435,7 @@ export function StudentPrivateNotesCard({
               placeholder="e.g. Organic Chemistry Notes"
               className={
                 isDesktop
-                  ? "mt-1 h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none dark:border-slate-600 dark:bg-slate-900 dark:text-white"
+                  ? "mt-1 h-10 w-full rounded-xl border border-[#E1E5DF] bg-white px-3 text-xs text-[#1A2320] placeholder:text-[#5C6B64]/60 focus:border-[#2F3E46] focus:outline-none dark:border-slate-600 dark:bg-slate-900 dark:text-white"
                   : "mt-1 h-10 w-full rounded-xl px-3 text-xs focus:outline-none"
               }
               style={
@@ -471,7 +471,7 @@ export function StudentPrivateNotesCard({
                   placeholder="9876543210"
                   className={
                     isDesktop
-                      ? "h-10 w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none dark:border-slate-600 dark:bg-slate-900 dark:text-white"
+                      ? "h-10 w-full rounded-xl border border-[#E1E5DF] bg-white pl-9 pr-3 text-xs text-[#1A2320] placeholder:text-[#5C6B64]/60 focus:border-[#2F3E46] focus:outline-none dark:border-slate-600 dark:bg-slate-900 dark:text-white"
                       : "h-10 w-full rounded-xl pl-9 pr-3 text-xs focus:outline-none"
                   }
                   style={
@@ -491,7 +491,7 @@ export function StudentPrivateNotesCard({
           <label
             className={
               isDesktop
-                ? "flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-4 text-center transition hover:border-slate-700 dark:border-slate-600 dark:bg-slate-900"
+                ? "flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[#52796F]/45 bg-white p-4 text-center transition hover:border-[#2F3E46] dark:border-slate-600 dark:bg-slate-900"
                 : "flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed p-4 text-center transition"
             }
             style={
@@ -561,7 +561,7 @@ export function StudentPrivateNotesCard({
             disabled={uploading || !file || !subject.trim()}
             className={
               isDesktop
-                ? "flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 text-xs font-semibold text-white transition hover:bg-black dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 disabled:opacity-50"
+                ? "flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#2F3E46] text-xs font-semibold text-white transition hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 disabled:opacity-50"
                 : "tap-btn flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full text-xs font-extrabold disabled:opacity-50"
             }
             style={
@@ -609,7 +609,7 @@ export function StudentPrivateNotesCard({
                   key={doc.id}
                   className={
                     isDesktop
-                      ? "flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-[#f7f8fa] px-3 py-2.5 dark:border-slate-700 dark:bg-slate-800/70"
+                      ? "flex items-center justify-between gap-2 rounded-2xl border border-[#E1E5DF] bg-[#EDF1EE] px-3.5 py-2.5 dark:border-slate-700 dark:bg-slate-800/70"
                       : "flex items-center justify-between gap-2 rounded-2xl px-3 py-2.5"
                   }
                   style={
@@ -656,7 +656,7 @@ export function StudentPrivateNotesCard({
                     )}
                     <Link
                       href={`/quiz/new?subject=${encodeURIComponent(doc.subject)}`}
-                      className="inline-flex min-h-[34px] items-center rounded-lg bg-slate-900 px-2.5 text-[11px] font-semibold text-white hover:bg-black dark:bg-amber-500 dark:text-slate-950"
+                      className="inline-flex min-h-[34px] items-center rounded-lg bg-[#2F3E46] px-2.5 text-[11px] font-semibold text-white hover:bg-[#1F2A28] dark:bg-amber-500 dark:text-slate-950"
                     >
                       Quiz
                     </Link>

@@ -88,24 +88,24 @@ export function Navbar() {
   const position = isHome ? "absolute sm:fixed" : "relative sm:sticky";
 
   const surface = !isHome
-    ? "border-b border-stone-200 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/95 sm:shadow-sm"
+    ? "border-b border-[#E1E5DF] bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/95 sm:shadow-sm"
     : transparent
       ? "border-b border-transparent bg-transparent"
-      : "border-b border-transparent bg-transparent sm:border-stone-200 sm:bg-white/90 sm:shadow-sm sm:backdrop-blur-md sm:dark:border-slate-800 sm:dark:bg-slate-950/95";
+      : "border-b border-transparent bg-transparent sm:border-[#E1E5DF] sm:bg-white/95 sm:shadow-sm sm:backdrop-blur-md sm:dark:border-slate-800 sm:dark:bg-slate-950/95";
 
   // "Log in" link colours follow the same on-hero / off-hero rules
   const loginColor = !isHome
-    ? "text-stone-700 hover:text-black dark:text-slate-200 dark:hover:text-white"
+    ? "text-[#2F3E46] hover:text-[#1A2320] dark:text-slate-200 dark:hover:text-white"
     : transparent
       ? "text-white hover:text-white/80"
-      : "text-white hover:text-white/80 sm:text-stone-700 sm:hover:text-black sm:dark:text-slate-200 sm:dark:hover:text-white";
+      : "text-white hover:text-white/80 sm:text-[#2F3E46] sm:hover:text-[#1A2320] sm:dark:text-slate-200 sm:dark:hover:text-white";
 
   // Avatar circle colours
   const avatarColor = !isHome
-    ? "bg-black text-white hover:bg-stone-800 dark:bg-white dark:text-slate-950 dark:hover:bg-stone-200"
+    ? "bg-[#2F3E46] text-white hover:bg-[#1F2A28] dark:bg-white dark:text-slate-950 dark:hover:bg-stone-200"
     : transparent
-      ? "bg-white text-black hover:bg-stone-100"
-      : "bg-white text-black hover:bg-stone-100 sm:bg-black sm:text-white sm:hover:bg-stone-800 sm:dark:bg-white sm:dark:text-slate-950 sm:dark:hover:bg-stone-200";
+      ? "bg-white text-[#1A2320] hover:bg-[#EDF1EE]"
+      : "bg-white text-[#1A2320] hover:bg-[#EDF1EE] sm:bg-[#2F3E46] sm:text-white sm:hover:bg-[#1F2A28] sm:dark:bg-white sm:dark:text-slate-950 sm:dark:hover:bg-stone-200";
 
   const initial = session?.user.name?.trim().charAt(0).toUpperCase() || "U";
   const isAdmin = session?.user?.role === "admin";
@@ -215,19 +215,19 @@ export function Navbar() {
                 </button>
 
                 {menuOpen && (
-                  <div className="absolute right-0 mt-2 w-60 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
-                    <div className="border-b border-stone-100 px-4 py-3 dark:border-slate-800">
-                      <p className="truncate text-sm font-bold text-stone-900 dark:text-white">
+                  <div className="absolute right-0 mt-2 w-60 overflow-hidden rounded-2xl border border-[#E1E5DF] bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
+                    <div className="border-b border-[#E1E5DF] px-4 py-3 dark:border-slate-800">
+                      <p className="truncate text-sm font-bold text-[#1A2320] dark:text-white">
                         {session.user.name}
                       </p>
-                      <p className="truncate text-xs text-stone-500 dark:text-slate-400">{session.user.email}</p>
+                      <p className="truncate text-xs text-[#5C6B64] dark:text-slate-400">{session.user.email}</p>
                     </div>
 
                     {/* Profile & Account */}
                     <Link
                       href="/profile"
                       onClick={() => setMenuOpen(false)}
-                      className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                      className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-[#1A2320] transition-colors hover:bg-[#EDF1EE] dark:text-slate-200 dark:hover:bg-slate-800"
                     >
                       <User className="h-4 w-4" />
                       My profile
@@ -237,7 +237,7 @@ export function Navbar() {
                     <Link
                       href="/history"
                       onClick={() => setMenuOpen(false)}
-                      className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                      className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-[#1A2320] transition-colors hover:bg-[#EDF1EE] dark:text-slate-200 dark:hover:bg-slate-800"
                     >
                       <History className="h-4 w-4" />
                       My history
@@ -248,7 +248,7 @@ export function Navbar() {
                       <Link
                         href="/admin"
                         onClick={() => setMenuOpen(false)}
-                        className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                        className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-[#1A2320] transition-colors hover:bg-[#EDF1EE] dark:text-slate-200 dark:hover:bg-slate-800"
                       >
                         <LayoutDashboard className="h-4 w-4" />
                         Admin Dashboard
@@ -257,7 +257,7 @@ export function Navbar() {
 
                     <button
                       onClick={handleLogout}
-                      className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                      className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-medium text-[#1A2320] transition-colors hover:bg-[#EDF1EE] dark:text-slate-200 dark:hover:bg-slate-800"
                     >
                       <LogOut className="h-4 w-4" />
                       Log out
@@ -279,8 +279,8 @@ export function Navbar() {
               href="/quiz/new"
               className={`hidden items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-base font-semibold transition-colors sm:inline-flex md:px-5 md:py-2.5 md:text-lg ${
                 transparent
-                  ? "bg-white text-black hover:bg-stone-100"
-                  : "bg-black text-white hover:bg-stone-800 dark:bg-white dark:text-slate-950 dark:hover:bg-stone-200"
+                  ? "bg-white text-[#1A2320] hover:bg-[#EDF1EE]"
+                  : "bg-[#2F3E46] text-white hover:bg-[#1F2A28] dark:bg-white dark:text-slate-950 dark:hover:bg-stone-200"
               }`}
             >
               Take a Quiz

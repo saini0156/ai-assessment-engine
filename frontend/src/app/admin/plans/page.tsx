@@ -283,14 +283,16 @@ export default function AdminPlansPage() {
       )}
 
       {loading ? (
-        <div className="space-y-3">
-          {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="h-28 animate-pulse rounded-2xl"
-              style={{ backgroundColor: "var(--ob-soft)" }}
-            />
-          ))}
+        <div className="space-y-4" aria-busy="true">
+          <div className="grid gap-3 md:grid-cols-2">
+            {[1, 2, 3, 4].map((i) => (
+              <div
+                key={i}
+                className="h-44 animate-pulse rounded-3xl"
+                style={{ backgroundColor: "var(--ob-soft)" }}
+              />
+            ))}
+          </div>
         </div>
       ) : tab === "packages" ? (
         <div className="grid gap-3 md:grid-cols-2">
