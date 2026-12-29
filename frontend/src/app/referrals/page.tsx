@@ -349,7 +349,7 @@ function ReferralsContent({ isMobile }: { isMobile: boolean }) {
   };
 
   const body = (
-    <div className={isMobile ? "space-y-4" : "mx-auto max-w-full space-y-6 px-6 py-7"}>
+    <div className={isMobile ? "w-full min-w-0 space-y-4" : "mx-auto max-w-full space-y-6 px-6 py-7"}>
       {/* Header Banner */}
       <section
         className="anim-enter rounded-3xl p-5 text-white sm:p-6"
@@ -546,26 +546,26 @@ function ReferralsContent({ isMobile }: { isMobile: boolean }) {
               return (
                 <div
                   key={stat.label}
-                  className="rounded-3xl p-4"
+                  className="min-w-0 rounded-3xl p-3.5 sm:p-4"
                   style={{
                     backgroundColor: "var(--ob-card)",
                     border: "1px solid var(--ob-border)",
                     boxShadow: "var(--card-shadow)",
                   }}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--ob-muted)" }}>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="truncate text-[10px] font-bold uppercase tracking-wider sm:text-[11px]" style={{ color: "var(--ob-muted)" }}>
                       {stat.label}
                     </span>
                     <span
-                      className="flex h-8 w-8 items-center justify-center rounded-xl"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl sm:h-8 sm:w-8"
                       style={{ backgroundColor: stat.soft, color: stat.accent }}
                     >
-                      <Icon className="h-4 w-4" />
+                      <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                     </span>
                   </div>
-                  <div className="mt-2 text-2xl font-black tabular-nums">{stat.value}</div>
-                  <div className="mt-0.5 text-[11px]" style={{ color: "var(--ob-muted)" }}>
+                  <div className="mt-1.5 truncate text-xl font-black tabular-nums sm:mt-2 sm:text-2xl">{stat.value}</div>
+                  <div className="mt-0.5 truncate text-[10px] sm:text-[11px]" style={{ color: "var(--ob-muted)" }}>
                     {stat.sub}
                   </div>
                 </div>
@@ -574,13 +574,13 @@ function ReferralsContent({ isMobile }: { isMobile: boolean }) {
           </div>
 
           {/* Two Column 50/50 Sticky Layout on Desktop */}
-          <div className="grid items-start gap-5 lg:grid-cols-2">
+          <div className="grid min-w-0 items-start gap-4 sm:gap-5 lg:grid-cols-2">
             {/* Left Column: Invite Code/Link + Milestones + Apply Code */}
-            <div className="space-y-5">
+            <div className="min-w-0 space-y-4 sm:space-y-5">
               {/* Share Invite Card */}
               {dashboard && (
                 <section
-                  className="space-y-4 rounded-3xl p-5"
+                  className="min-w-0 space-y-4 overflow-hidden rounded-3xl p-4 sm:p-5"
                   style={{
                     backgroundColor: "var(--ob-card)",
                     border: "1px solid var(--ob-border)",
@@ -588,7 +588,7 @@ function ReferralsContent({ isMobile }: { isMobile: boolean }) {
                   }}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <h2 className="text-base font-extrabold">Your Referral Invite</h2>
                       <p className="text-xs" style={{ color: "var(--ob-muted)" }}>
                         Share your link or code — friends get {dashboard.new_student_discount_percent}% off automatically.
@@ -597,7 +597,7 @@ function ReferralsContent({ isMobile }: { isMobile: boolean }) {
                     <button
                       type="button"
                       onClick={() => void handleShareLink()}
-                      className="tap-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-xs font-extrabold"
+                      className="tap-btn inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-extrabold"
                       style={{ backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }}
                     >
                       <Share2 className="h-3.5 w-3.5" />
@@ -605,16 +605,16 @@ function ReferralsContent({ isMobile }: { isMobile: boolean }) {
                     </button>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                     <div
-                      className="flex items-center justify-between gap-2 rounded-2xl p-3"
+                      className="flex min-w-0 items-center justify-between gap-2 overflow-hidden rounded-2xl p-3"
                       style={{ backgroundColor: "var(--ob-soft)", border: "1px solid var(--ob-border)" }}
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <span className="block text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--ob-muted)" }}>
                           Referral Code
                         </span>
-                        <span className="truncate font-mono text-base font-black tracking-wider">
+                        <span className="block truncate font-mono text-sm font-black tracking-wider sm:text-base">
                           {dashboard.referral_code}
                         </span>
                       </div>
@@ -633,10 +633,10 @@ function ReferralsContent({ isMobile }: { isMobile: boolean }) {
                     </div>
 
                     <div
-                      className="flex items-center justify-between gap-2 rounded-2xl p-3"
+                      className="flex min-w-0 items-center justify-between gap-2 overflow-hidden rounded-2xl p-3"
                       style={{ backgroundColor: "var(--ob-soft)", border: "1px solid var(--ob-border)" }}
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <span className="block text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--ob-muted)" }}>
                           Referral Link
                         </span>
@@ -664,7 +664,7 @@ function ReferralsContent({ isMobile }: { isMobile: boolean }) {
               {/* Milestones Progress & Choice */}
               {dashboard && (
                 <section
-                  className="space-y-4 rounded-3xl p-5"
+                  className="min-w-0 space-y-4 overflow-hidden rounded-3xl p-4 sm:p-5"
                   style={{
                     backgroundColor: "var(--ob-card)",
                     border: "1px solid var(--ob-border)",
@@ -771,7 +771,7 @@ function ReferralsContent({ isMobile }: { isMobile: boolean }) {
 
               {/* Apply Referral Code for Already Logged-In New Students */}
               <section
-                className="space-y-3 rounded-3xl p-5"
+                className="min-w-0 space-y-3 overflow-hidden rounded-3xl p-4 sm:p-5"
                 style={{
                   backgroundColor: "var(--ob-card)",
                   border: "1px solid var(--ob-border)",
@@ -779,19 +779,19 @@ function ReferralsContent({ isMobile }: { isMobile: boolean }) {
                 }}
               >
                 <div className="flex items-center gap-2">
-                  <Tag className="h-4 w-4" style={{ color: "var(--s8-sage)" }} />
+                  <Tag className="h-4 w-4 shrink-0" style={{ color: "var(--s8-sage)" }} />
                   <h2 className="text-sm font-extrabold">Have a friend&apos;s referral code?</h2>
                 </div>
                 <p className="text-xs" style={{ color: "var(--ob-muted)" }}>
                   Forgot to enter an invite code when signing up? New students can apply one here before their first purchase.
                 </p>
-                <form onSubmit={handleApplyReferral} className="flex flex-col gap-2 sm:flex-row">
+                <form onSubmit={handleApplyReferral} className="flex min-w-0 flex-col gap-2 sm:flex-row">
                   <input
                     type="text"
                     value={applyInput}
                     onChange={(e) => setApplyInput(e.target.value.toUpperCase())}
                     placeholder="Enter referral code (e.g. KPRAHUL)"
-                    className="min-h-[44px] flex-1 rounded-2xl px-4 text-sm uppercase tracking-wider placeholder:normal-case placeholder:tracking-normal focus:outline-none"
+                    className="min-h-[44px] w-full min-w-0 flex-1 rounded-2xl px-4 text-sm uppercase tracking-wider placeholder:normal-case placeholder:tracking-normal focus:outline-none"
                     style={{
                       backgroundColor: "var(--ob-soft)",
                       border: "1px solid var(--ob-border)",
@@ -821,7 +821,7 @@ function ReferralsContent({ isMobile }: { isMobile: boolean }) {
               {/* Activity Tabs: Referral History | Discount Vouchers */}
               {dashboard && (
                 <section
-                  className="space-y-4 rounded-3xl p-5"
+                  className="min-w-0 space-y-4 overflow-hidden rounded-3xl p-4 sm:p-5"
                   style={{
                     backgroundColor: "var(--ob-card)",
                     border: "1px solid var(--ob-border)",
@@ -829,13 +829,13 @@ function ReferralsContent({ isMobile }: { isMobile: boolean }) {
                   }}
                 >
                   <div
-                    className="grid grid-cols-3 gap-1 rounded-full p-1 text-xs font-bold"
+                    className="grid grid-cols-3 gap-1 rounded-full p-1 text-[11px] font-bold sm:text-xs"
                     style={{ backgroundColor: "var(--ob-soft)" }}
                   >
                     <button
                       type="button"
                       onClick={() => setActivityTab("history")}
-                      className="tap-btn min-h-[38px] rounded-full px-2 transition"
+                      className="tap-btn min-h-[38px] truncate rounded-full px-1.5 transition sm:px-2"
                       style={
                         activityTab === "history"
                           ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
@@ -847,7 +847,7 @@ function ReferralsContent({ isMobile }: { isMobile: boolean }) {
                     <button
                       type="button"
                       onClick={() => setActivityTab("vouchers")}
-                      className="tap-btn min-h-[38px] rounded-full px-2 transition"
+                      className="tap-btn min-h-[38px] truncate rounded-full px-1.5 transition sm:px-2"
                       style={
                         activityTab === "vouchers"
                           ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
@@ -859,7 +859,7 @@ function ReferralsContent({ isMobile }: { isMobile: boolean }) {
                     <button
                       type="button"
                       onClick={() => setActivityTab("wallet")}
-                      className="tap-btn min-h-[38px] rounded-full px-2 transition"
+                      className="tap-btn min-h-[38px] truncate rounded-full px-1.5 transition sm:px-2"
                       style={
                         activityTab === "wallet"
                           ? { backgroundColor: "var(--ob-pill)", color: "var(--ob-pill-fg)" }
@@ -997,10 +997,10 @@ function ReferralsContent({ isMobile }: { isMobile: boolean }) {
             </div>
 
             {/* Right Column: Wallet Balance, Withdrawals & Payout History */}
-            <div className="space-y-5 lg:sticky lg:top-20">
+            <div className="min-w-0 space-y-4 sm:space-y-5 lg:sticky lg:top-20">
               {/* Wallet Summary + Withdraw Form */}
               <section
-                className="space-y-4 rounded-3xl p-5"
+                className="min-w-0 space-y-4 overflow-hidden rounded-3xl p-4 sm:p-5"
                 style={{
                   backgroundColor: "var(--ob-card)",
                   border: "1px solid var(--ob-border)",
@@ -1353,13 +1353,13 @@ function ReferralsContent({ isMobile }: { isMobile: boolean }) {
 
   if (isMobile) {
     return (
-      <div className="flex flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden">
         <MobileStudentHeader
           streakDays={insights?.current_streak_days}
           totalXp={insights?.total_xp}
           isAdmin={user?.role === "admin"}
         />
-        <div className="flex-1 p-4 pb-6">{body}</div>
+        <div className="min-w-0 flex-1 overflow-x-hidden p-4 pb-6">{body}</div>
         <MobileBottomNav />
       </div>
     );
